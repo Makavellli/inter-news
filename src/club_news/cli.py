@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -12,20 +14,31 @@ from club_news import __version__
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.redaction import redact_yaml
 from club_news.logging_setup import configure_logging
-from club_news.storage.db import database_url_from_config
+from club_news.pipeline.collector import CollectSummary, collect_club
+from club_news.sources import build_default_registry
+from club_news.sources.base import SourceError
+from club_news.sources.http import HttpClient
+from club_news.storage.db import (
+    create_engine,
+    create_session_factory,
+    database_url_from_config,
+)
 from club_news.storage.migrations import current_revision, upgrade_to_head
+from club_news.storage.models import JobStatus
 
 app = typer.Typer(
     name="club-news",
-    help="俱乐部新闻生产系统 (Phase 1: 配置与数据库基础)。",
+    help="俱乐部新闻生产系统 (Phase 2: 采集框架)。",
     invoke_without_command=True,
     no_args_is_help=False,
 )
 
 config_app = typer.Typer(help="配置校验与查看。")
 db_app = typer.Typer(help="SQLite 数据库迁移与状态。")
+source_app = typer.Typer(help="信源管理与测试。")
 app.add_typer(config_app, name="config")
 app.add_typer(db_app, name="db")
+app.add_typer(source_app, name="source")
 
 
 def _version_callback(value: bool) -> None:
@@ -116,3 +129,119 @@ def db_status(
         raise typer.Exit(code=2) from exc
     typer.echo(f"数据库: {database_url}")
     typer.echo(f"当前迁移版本: {revision or '(未迁移)'}")
+
+
+@source_app.command("list")
+def source_list(
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """List configured sources and their enabled state."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    for source in bundle.sources:
+        marker = "on " if source.enabled else "off"
+        roles = ",".join(source.roles) or "-"
+        typer.echo(
+            f"{marker} {source.id:<22} {source.type:<10} "
+            f"p{source.priority:>3} {source.verification_status:<8} {roles}"
+        )
+
+
+@source_app.command("test")
+def source_test(
+    source_id: Annotated[str, typer.Argument(help="要测试的信源 ID。")],
+    since_hours: Annotated[
+        int,
+        typer.Option("--since-hours", min=1, max=168, help="采集窗口小时数。"),
+    ] = 30,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Fetch one source once without persisting anything."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        source = next((item for item in bundle.sources if item.id == source_id), None)
+        if source is None:
+            typer.secho(f"信源不存在: {source_id}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        registry = build_default_registry()
+        adapter = registry.resolve(source)
+        since = datetime.now(UTC) - timedelta(hours=since_hours)
+        result = asyncio.run(adapter.collect(source, since, HttpClient()))
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SourceError as exc:
+        typer.secho(f"测试失败 ({exc.kind}): {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] {source_id}: 采集 {len(result.items)} 条", fg=typer.colors.GREEN)
+    for item in result.items[:5]:
+        published = item.published_at.strftime("%Y-%m-%d %H:%M") if item.published_at else "?"
+        typer.echo(f"  - {published}Z | {item.title[:70]}")
+
+
+@app.command("collect")
+def collect_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    since_hours: Annotated[
+        int | None,
+        typer.Option("--since-hours", min=1, max=168, help="采集窗口小时数。"),
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Collect all enabled sources for a club and persist NewsItems."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = club or bundle.app.default_club
+        if club_id is None:
+            typer.secho("未指定 --club 且配置缺少 default_club", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        hours = since_hours if since_hours is not None else bundle.app.job.lookback_hours
+        since = datetime.now(UTC) - timedelta(hours=hours)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        engine = create_engine(database_url)
+        session_factory = create_session_factory(engine)
+        summary = asyncio.run(
+            collect_club(
+                bundle=bundle,
+                club_id=club_id,
+                since=since,
+                session_factory=session_factory,
+                registry=build_default_registry(),
+                http=HttpClient(),
+            )
+        )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"采集失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    _print_collect_summary(summary)
+    if summary.status == JobStatus.FAILED:
+        raise typer.Exit(code=2)
+
+
+def _print_collect_summary(summary: CollectSummary) -> None:
+    status = summary.status.value
+    color = (
+        typer.colors.GREEN
+        if summary.status == JobStatus.SUCCESS
+        else typer.colors.YELLOW
+        if summary.status == JobStatus.PARTIAL_SUCCESS
+        else typer.colors.RED
+    )
+    typer.secho(f"[{status.upper()}] 俱乐部 {summary.club_id} 采集完成", fg=color)
+    typer.echo(f"  Job: {summary.job_run_id}")
+    typer.echo(f"  新增文章: {summary.total_items}")
+    for outcome in summary.sources:
+        state = "ok " if outcome.ok else "ERR"
+        detail = f"{outcome.item_count} 条 (新增 {outcome.inserted})"
+        if outcome.error_message:
+            detail = f"失败: {outcome.error_message}"
+        typer.echo(f"  {state} {outcome.source_id:<22} {detail}")

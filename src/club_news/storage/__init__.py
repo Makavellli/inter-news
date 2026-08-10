@@ -6,6 +6,8 @@ from club_news.storage.models import (
     ErrorCategory,
     JobRun,
     JobStatus,
+    NewsItemRecord,
+    RetrievedArtifactRecord,
     SourceRun,
     SourceStatus,
     StageRun,
@@ -14,6 +16,8 @@ from club_news.storage.models import (
 )
 from club_news.storage.repository import (
     JobRunRepository,
+    NewsItemRepository,
+    RetrievedArtifactRepository,
     SourceRunRepository,
     StageRunRepository,
 )
@@ -24,6 +28,10 @@ __all__ = [
     "JobRun",
     "JobRunRepository",
     "JobStatus",
+    "NewsItemRecord",
+    "NewsItemRepository",
+    "RetrievedArtifactRecord",
+    "RetrievedArtifactRepository",
     "SourceRun",
     "SourceRunRepository",
     "SourceStatus",

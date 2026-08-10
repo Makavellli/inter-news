@@ -76,10 +76,20 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                     "homepage": "https://www.inter.it/en/news",
                     "roles": ["authority", "primary"],
                     "priority": 100,
-                    "enabled": False,
-                    "verification_status": "pending",
+                    "enabled": True,
+                    "verification_status": "verified",
                     "config": {"api_key": "secret-value"},
-                }
+                },
+                {
+                    "id": "fcinternews",
+                    "club_id": "inter",
+                    "name": "FCInterNews",
+                    "type": "rss",
+                    "feed_url": "https://www.fcinternews.it/rss/",
+                    "priority": 85,
+                    "enabled": True,
+                    "verification_status": "verified",
+                },
             ],
         },
     )

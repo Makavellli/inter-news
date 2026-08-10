@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.1.0 / Phase 1 Foundation`。已完成 V0 工程初始化和 Phase 1 基础平台：类型化配置校验、SQLite 运行状态表与 Alembic 迁移、结构化日志。尚未包含真实新闻采集、去重、聚类、事实抽取、AI 写稿、日报或自动发布。
+> 当前状态：`0.1.0 / Phase 2 Sources`。已完成工程初始化、基础平台与首批真实信源采集（Inter Official + FCInterNews）。尚未包含去重聚类、来源追踪、事实抽取、AI 写稿、日报与自动发布。
 
 ## 核心原则
 
@@ -15,16 +15,17 @@
 
 ## 当前已完成
 
-- Python 3.12/3.13、`src` layout、Typer CLI；
-- `uv` 锁定依赖，Ruff、mypy、pytest、pre-commit；
-- GitHub Actions CI、Dependabot、PR 模板；
-- 配置草案与类型化校验（`schema_version: 1`、时区/URL/枚举/跨文件引用校验、脱敏输出）；
-- SQLite 引擎（WAL、busy timeout、UTC 时间列）与 Alembic 迁移；
-- 运行状态表：`job_runs`、`stage_runs`、`source_runs`；
-- structlog 结构化日志、密钥脱敏与 run/club 上下文；
-- 需求审核、架构、ADR、迭代路线与 onboarding 文档。
+- Python 3.12/3.13、`src` layout、Typer CLI、uv 锁定依赖；
+- Ruff、mypy、pytest、pre-commit、GitHub Actions CI；
+- 类型化配置（`schema_version: 1`）与脱敏输出；
+- SQLite + Alembic：运行状态表、`news_items`、`retrieved_artifacts`；
+- 安全 HTTP 基座：重试/退避、限速、响应大小限制、SSRF 防护；
+- Source Adapter SPI 与 Registry；RSS、Inter Official、FCInterNews 适配器；
+- `source list/test`、`collect --club inter` 与单源失败隔离；
+- structlog 结构化日志与密钥脱敏；
+- Source Dossier、需求审核、架构、ADR、路线图与 onboarding 文档。
 
-当前明确不包含：Source Adapter、网页抓取、去重、聚类、事实抽取、评分、日报、图片和调度业务实现，这些按 `ROADMAP.md` 后续阶段推进。
+当前明确不包含：去重、Story 聚类、来源追踪、事实抽取、评分、日报、图片和调度，按 `ROADMAP.md` 后续阶段推进。
 
 ## 快速开始
 
@@ -32,10 +33,11 @@
 
 ```powershell
 uv sync --dev
-uv run club-news --help
 uv run club-news config validate
-uv run club-news config show
 uv run club-news db upgrade
+uv run club-news source list
+uv run club-news source test fcinternews --since-hours 12
+uv run club-news collect --club inter --since-hours 12
 uv run club-news db status
 ```
 
@@ -51,14 +53,15 @@ uv run pytest
 ## 仓库地图
 
 ```text
-config/             配置草案；schema_version=1，由 CLI 校验，候选信源默认关闭
+config/             配置；schema_version=1，Inter Official 与 FCInterNews 已启用
 prompts/            Prompt 治理说明；当前无业务 Prompt
-src/club_news/      config/storage/logging/CLI 基础已实现；业务模块为边界
-tests/              单元与契约测试；默认完全离线
+src/club_news/      config/storage/logging/sources/pipeline/CLI 基础已实现
+tests/              48 个离线单元/契约测试；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物，不入 Git
+docs/dossiers/      已启用信源的合规与技术验证档案
 docs/               审核、架构、ADR、onboarding 与运行文档
-migrations/         Alembic 迁移脚本
+migrations/         Alembic 迁移脚本（0001 运行表，0002 新闻/证据表）
 ```
 
 ## 文档阅读顺序

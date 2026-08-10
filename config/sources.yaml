@@ -1,7 +1,7 @@
 schema_version: 1
 status: draft
 
-# 候选源默认关闭；Phase 2 完成逐源验证后再启用。
+# 已通过 Source Dossier 验证并启用的信源：Inter Official + FCInterNews。
 sources:
   - id: inter_official_news
     club_id: inter
@@ -10,19 +10,21 @@ sources:
     homepage: https://www.inter.it/en/news
     roles: [authority, primary]
     priority: 100
-    enabled: false
-    verification_status: pending
+    language: en
+    enabled: true
+    verification_status: verified
 
   - id: fcinternews
     club_id: inter
     name: FCInterNews
     type: rss
     homepage: https://www.fcinternews.it/
+    feed_url: https://www.fcinternews.it/rss/
     roles: [reporting, discovery]
     priority: 85
     language: it
-    enabled: false
-    verification_status: pending
+    enabled: true
+    verification_status: verified
 
   - id: football_italia
     club_id: inter

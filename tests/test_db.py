@@ -21,6 +21,15 @@ from club_news.storage.repository import (
     StageRunRepository,
 )
 
+EXPECTED_TABLES = {
+    "job_runs",
+    "stage_runs",
+    "source_runs",
+    "news_items",
+    "retrieved_artifacts",
+    "alembic_version",
+}
+
 
 def test_upgrade_creates_runtime_tables(tmp_db_url: str) -> None:
     upgrade_to_head(tmp_db_url)
@@ -29,8 +38,8 @@ def test_upgrade_creates_runtime_tables(tmp_db_url: str) -> None:
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
 
-    assert {"job_runs", "stage_runs", "source_runs", "alembic_version"} <= tables
-    assert current_revision(tmp_db_url) == "0001"
+    assert tables >= EXPECTED_TABLES
+    assert current_revision(tmp_db_url) == "0002"
 
 
 def test_upgrade_is_idempotent(tmp_db_url: str) -> None:
@@ -39,13 +48,8 @@ def test_upgrade_is_idempotent(tmp_db_url: str) -> None:
 
     engine = create_engine(tmp_db_url)
     inspector = inspect(engine)
-    assert set(inspector.get_table_names()) == {
-        "job_runs",
-        "stage_runs",
-        "source_runs",
-        "alembic_version",
-    }
-    assert current_revision(tmp_db_url) == "0001"
+    assert set(inspector.get_table_names()) == EXPECTED_TABLES
+    assert current_revision(tmp_db_url) == "0002"
 
 
 def test_current_revision_is_none_before_upgrade(tmp_db_url: str) -> None:
@@ -69,8 +73,7 @@ def test_run_repositories_roundtrip(tmp_db_url: str) -> None:
 
     run_id: str
     with session_factory() as session:
-        session_impl = session
-        jobs = JobRunRepository(session_impl)
+        jobs = JobRunRepository(session)
         run = jobs.create(
             club_id="inter",
             config_version="1",
@@ -80,12 +83,12 @@ def test_run_repositories_roundtrip(tmp_db_url: str) -> None:
         )
         jobs.start(run)
 
-        stages = StageRunRepository(session_impl)
+        stages = StageRunRepository(session)
         stage = stages.create(job_run_id=run.id, stage="collect", ordering=1)
         stages.start(stage)
         stages.finish(stage, status=StageStatus.SUCCESS, stats={"items": 3})
 
-        sources = SourceRunRepository(session_impl)
+        sources = SourceRunRepository(session)
         source = sources.create(job_run_id=run.id, source_id="fcinternews", club_id="inter")
         sources.start(source)
         sources.finish(
@@ -100,8 +103,7 @@ def test_run_repositories_roundtrip(tmp_db_url: str) -> None:
         session.commit()
 
     with session_factory() as session:
-        session_impl = session
-        persisted = session_impl.get(JobRun, run_id)
+        persisted = session.get(JobRun, run_id)
         assert persisted is not None
         assert persisted.status == JobStatus.SUCCESS.value
         assert persisted.started_at is not None
@@ -110,10 +112,10 @@ def test_run_repositories_roundtrip(tmp_db_url: str) -> None:
         assert persisted.error_category is None
         assert persisted.data == {"note": "smoke"}
 
-        stage_count = session_impl.scalar(
+        stage_count = session.scalar(
             select(func.count()).select_from(StageRun).where(StageRun.job_run_id == run_id)
         )
-        source_count = session_impl.scalar(
+        source_count = session.scalar(
             select(func.count()).select_from(SourceRun).where(SourceRun.job_run_id == run_id)
         )
         assert stage_count == 1

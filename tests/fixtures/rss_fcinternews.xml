@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>FC Inter News</title>
+    <link>https://www.fcinternews.it</link>
+    <description>FC Inter News news</description>
+    <language>it</language>
+    <item>
+      <guid isPermaLink="false">https://www.fcinternews.it/?action=read&amp;idnotizia=101</guid>
+      <pubDate>Mon, 10 Aug 2026 10:00:00 +0200</pubDate>
+      <title>Inter target confirmed: first item</title>
+      <link>https://www.fcinternews.it/mercato/inter-target-confirmed-101</link>
+      <description>Summary of the first item.</description>
+      <category>Mercato</category>
+      <enclosure url="https://example.com/image1.jpg" type="image/jpeg" length="100"/>
+    </item>
+    <item>
+      <guid isPermaLink="false">https://www.fcinternews.it/?action=read&amp;idnotizia=100</guid>
+      <pubDate>Wed, 01 Jul 2026 09:00:00 +0200</pubDate>
+      <title>Old story outside window</title>
+      <link>https://www.fcinternews.it/news/old-story-100?utm_source=rss&amp;utm_medium=feed#frag</link>
+      <description>Old summary.</description>
+    </item>
+    <item>
+      <guid isPermaLink="false">https://www.fcinternews.it/?action=read&amp;idnotizia=99</guid>
+      <title>No date provided</title>
+      <link>https://www.fcinternews.it/news/no-date-99</link>
+      <description>No date summary.</description>
+    </item>
+  </channel>
+</rss>

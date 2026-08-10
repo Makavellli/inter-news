@@ -17,7 +17,10 @@ def test_repo_config_loads(repo_config_dir: Path) -> None:
     assert bundle.schema_version == 1
     assert bundle.app.default_club == "inter"
     assert [club.id for club in bundle.clubs] == ["inter"]
-    assert all(not source.enabled for source in bundle.sources)
+    assert {source.id for source in bundle.sources if source.enabled} == {
+        "inter_official_news",
+        "fcinternews",
+    }
 
 
 def test_missing_file_is_rejected(tmp_path: Path) -> None:

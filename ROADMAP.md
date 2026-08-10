@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | V0（已完成） | 工程初始化 | 包骨架、配置草案、CI、文档 | 本地质量门禁全通过，私有仓库可复现 |
 | Phase 1（已完成） | 基础平台 | 类型化配置、CLI、迁移、日志、Job/SourceRun | 配置/DB/运行骨架可离线验证 |
-| Phase 2 | 两个信源采集 | Source SPI、HTTP 基座、Inter Official、FCInterNews | 可重复采集并保留证据，单源失败隔离 |
+| Phase 2（已完成） | 两个信源采集 | Source SPI、HTTP 基座、Inter Official、FCInterNews | 可重复采集并保留证据，单源失败隔离 |
 | Phase 3 | 标准化与精确去重 | URL/时间/正文规范化、hash、幂等写入 | 同文不同入口只保留一份，规则可版本化 |
 | Phase 4 | 来源追踪 | Reporter 字典、转载/原始来源图谱 | 多篇转载同一记者只计一个独立来源 |
 | Phase 5 | Story 聚类与生命周期 | 候选聚类、复核、状态、Daily Delta | 同事件聚合且不同事件不误合并 |
@@ -93,7 +93,10 @@ uv run pytest
 
 ---
 
-## Phase 2：Source Framework 与首批采集（预计 4～7 个开发日）
+## Phase 2：Source Framework 与首批采集（已完成，2026-08-10）
+
+> 状态：已完成。两个信源 Source Dossier 通过决策门；Source SPI、HTTP 基座与 RSS/Inter Official/FCInterNews 适配器已实现并真实冒烟验证。
+
 
 ### 前置决策门
 
@@ -128,6 +131,13 @@ uv run pytest
 - 一个来源失败时另一个来源仍完成；
 - 每条记录有 source、original URL、collected_at 和解析状态；
 - 实网 smoke test 由人工显式执行，默认测试完全离线。
+### 验收结果（2026-08-10）
+
+- `source list/test` 与 `collect --club inter` 全部可用；
+- Inter Official 与 FCInterNews 真实冒烟采集 24 条并落库（4 + 20）；
+- Job/SourceRun 状态正确，单源失败隔离有测试覆盖；
+- 48 个离线测试通过，mypy/Ruff 零告警。
+
 
 ---
 

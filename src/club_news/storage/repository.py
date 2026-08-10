@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
+import hashlib
+from collections.abc import Sequence
+from typing import Any, cast
 
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from club_news.domain.news import NewsItem
+from club_news.sources.base import RetrievedArtifact
 from club_news.storage.models import (
     ErrorCategory,
     JobRun,
     JobStatus,
+    NewsItemRecord,
+    RetrievedArtifactRecord,
     SourceRun,
     SourceStatus,
     StageRun,
@@ -156,3 +164,66 @@ class SourceRunRepository:
             run.stats = stats
         self._session.flush()
         return run
+
+
+class NewsItemRepository:
+    """Upsert normalized articles keyed by (source_id, external_id)."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def upsert(self, items: Sequence[NewsItem]) -> int:
+        records: list[dict[str, Any]] = []
+        for item in items:
+            external_id = item.external_id or (
+                f"url:{hashlib.sha256(item.canonical_url.encode()).hexdigest()}"
+            )
+            records.append(
+                {
+                    "club_id": item.club_id,
+                    "source_id": item.source_id,
+                    "source_type": item.source_type,
+                    "external_id": external_id,
+                    "title": item.title,
+                    "url": item.url,
+                    "canonical_url": item.canonical_url,
+                    "published_at": item.published_at,
+                    "published_raw": item.published_raw,
+                    "collected_at": item.collected_at,
+                    "author": item.author,
+                    "language": item.language,
+                    "summary": item.summary,
+                    "content": item.content,
+                    "image_url": item.image_url,
+                    "category": item.category,
+                    "data": item.data,
+                }
+            )
+        if not records:
+            return 0
+        statement = sqlite_insert(NewsItemRecord).values(records)
+        statement = statement.on_conflict_do_nothing(index_elements=["source_id", "external_id"])
+        result = cast(CursorResult[Any], self._session.execute(statement))
+        self._session.flush()
+        return max(result.rowcount or 0, 0)
+
+
+class RetrievedArtifactRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create(self, *, source_id: str, artifact: RetrievedArtifact) -> RetrievedArtifactRecord:
+        record = RetrievedArtifactRecord(
+            source_id=source_id,
+            url=artifact.url,
+            status_code=artifact.status_code,
+            content_type=artifact.content_type,
+            headers=artifact.headers,
+            body_hash=artifact.body_hash,
+            body_preview=artifact.body_preview,
+            body_size=artifact.body_size,
+            fetched_at=artifact.fetched_at,
+        )
+        self._session.add(record)
+        self._session.flush()
+        return record

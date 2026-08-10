@@ -72,6 +72,7 @@ class FetchSettings(BaseModel):
     interval_minutes: int = Field(default=30, ge=5, le=1440)
     timeout_seconds: int = Field(default=20, ge=1, le=120)
     max_retries: int = Field(default=2, ge=0, le=5)
+    include_detail: bool = True
 
 
 class SourceConfig(BaseModel):

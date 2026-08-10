@@ -6,15 +6,18 @@
 uv sync --dev
 uv run club-news config validate
 uv run club-news db upgrade
+uv run club-news source list
+uv run club-news source test fcinternews --since-hours 12
+uv run club-news collect --club inter --since-hours 12
 uv run club-news db status
 uv run pytest
 ```
 
-当前 CLI 提供配置校验/查看与数据库迁移/状态能力，不采集新闻或生成日报。
+`source test` 只验证采集不落库；`collect` 会执行迁移、采集并写入 `news_items` 与 `retrieved_artifacts`。
 
 ## 当前 CI
 
-GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytest 和覆盖率。Dependabot 每周检查 uv 与 Actions 依赖。
+GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytest 和覆盖率；测试默认完全离线。
 
 ## 目标运行方式
 
@@ -24,8 +27,7 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 
 ## 运维基线（后续实现）
 
-- Job/Stage/Source 结构化状态与失败分类；
-- Source health、延迟、采集量；
+- Source health、延迟、采集量、失败分类面板；
 - 配置/数据库备份与恢复演练；
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。
