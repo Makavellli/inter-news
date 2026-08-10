@@ -254,6 +254,28 @@ class ClusteringConfig(BaseModel):
     stale_days: int = Field(default=7, ge=1, le=90)
 
 
+class QualityTargets(BaseModel):
+    """MVP quality targets used by the shadow-run evaluation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    recall: float = Field(default=0.90, ge=0.0, le=1.0)
+    serious_errors: int = Field(default=0, ge=0)
+    duplicate_story_rate: float = Field(default=0.05, ge=0.0, le=1.0)
+    no_source_facts: int = Field(default=0, ge=0)
+    job_success_rate: float = Field(default=0.95, ge=0.0, le=1.0)
+
+
+class QualityConfig(BaseModel):
+    """Shadow-run evaluation settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = Field(default="1", pattern=r"^\d+$")
+    shadow_days: int = Field(default=14, ge=1, le=90)
+    targets: QualityTargets = Field(default_factory=QualityTargets)
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
@@ -280,6 +302,7 @@ class ConfigBundle(BaseModel):
     scoring: ScoringConfig
     normalization: NormalizationConfig
     clustering: ClusteringConfig
+    quality: QualityConfig
     prompts: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

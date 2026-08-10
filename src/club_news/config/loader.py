@@ -16,6 +16,7 @@ from club_news.config.models import (
     ClusteringConfig,
     ConfigBundle,
     NormalizationConfig,
+    QualityConfig,
     ReporterConfig,
     ScoringConfig,
     SourceConfig,
@@ -29,6 +30,7 @@ CONFIG_FILES: dict[str, str] = {
     "scoring": "scoring.yaml",
     "normalization": "normalization.yaml",
     "clustering": "clustering.yaml",
+    "quality": "quality.yaml",
     "prompts": "prompts.yaml",
 }
 
@@ -108,6 +110,7 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             scoring=ScoringConfig(**_strip_meta(loaded["scoring"])),
             normalization=NormalizationConfig(**_strip_meta(loaded["normalization"])),
             clustering=ClusteringConfig(**_strip_meta(loaded["clustering"])),
+            quality=QualityConfig(**_strip_meta(loaded["quality"])),
             prompts=loaded["prompts"].get("prompts", {}),
         )
     except ValidationError as exc:

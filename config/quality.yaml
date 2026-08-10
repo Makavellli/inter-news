@@ -1,0 +1,10 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+shadow_days: 14
+targets:
+  recall: 0.90
+  serious_errors: 0
+  duplicate_story_rate: 0.05
+  no_source_facts: 0
+  job_success_rate: 0.95

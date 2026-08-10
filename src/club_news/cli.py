@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy import func, select
 from club_news import __version__
 from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
-from club_news.config.models import ConfigBundle
+from club_news.config.models import ConfigBundle, QualityTargets
 from club_news.config.redaction import redact_yaml
 from club_news.jobs import run_pipeline
 from club_news.jobs.runner import STAGES
@@ -23,6 +24,12 @@ from club_news.logging_setup import configure_logging
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.evaluate import (
+    EvaluationInputs,
+    compute_metrics,
+    latest_evaluation,
+    save_evaluation,
+)
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
@@ -37,7 +44,12 @@ from club_news.storage.db import (
     database_url_from_config,
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
-from club_news.storage.models import JobLockRecord, JobStatus, StageStatus, StoryDecisionRecord
+from club_news.storage.models import (
+    JobLockRecord,
+    JobStatus,
+    StageStatus,
+    StoryDecisionRecord,
+)
 from club_news.storage.repository import JobRunRepository, StageRunRepository
 
 app = typer.Typer(
@@ -670,6 +682,107 @@ def locks_cmd(
         return
     for lock in locks:
         typer.echo(f"  {lock.lock_key} run={lock.run_id} expires={lock.expires_at.isoformat()}")
+
+
+@app.command("evaluate")
+def evaluate_cmd(
+    gold: Annotated[Path, typer.Option("--gold", help="Gold Set JSON 文件路径。")],
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="评测日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Record a daily human evaluation and compare against targets."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        payload = json.loads(gold.read_text(encoding="utf-8"))
+        inputs = EvaluationInputs(
+            gold_count=int(payload["gold_count"]),
+            captured_count=int(payload["captured_count"]),
+            overlaps=int(payload["overlaps"]),
+            duplicate_story_count=int(payload.get("duplicate_story_count", 0)),
+            fact_errors=int(payload.get("fact_errors", 0)),
+            serious_errors=int(payload.get("serious_errors", 0)),
+            note=payload.get("note"),
+        )
+        metrics = compute_metrics(inputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            save_evaluation(
+                session, club_id=club_id, report_date=date_value, inputs=inputs, metrics=metrics
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"评测失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 已记录 {date_value} 评测", fg=typer.colors.GREEN)
+    _print_metrics_vs_targets(metrics, inputs, bundle.quality.targets)
+
+
+@app.command("quality")
+def quality_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Show the latest shadow-run quality evaluation."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            record = latest_evaluation(session, club_id=club_id)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if record is None:
+        typer.echo("暂无评测记录")
+        return
+    typer.echo(f"最新评测: {record.report_date}")
+    typer.echo(
+        f"  Recall={record.recall:.2%} Precision={record.precision:.2%} "
+        f"Duplicate={record.duplicate_rate:.2%} FactErrors={record.fact_error_rate:.2%} "
+        f"Serious={record.serious_errors}"
+    )
+
+
+def _print_metrics_vs_targets(
+    metrics: dict[str, float], inputs: EvaluationInputs, targets: QualityTargets
+) -> None:
+    checks = [
+        (
+            f"Recall {metrics['recall']:.2%} >= {targets.recall:.0%}",
+            metrics["recall"] >= targets.recall,
+        ),
+        (
+            f"Serious errors {inputs.serious_errors} == {targets.serious_errors}",
+            inputs.serious_errors <= targets.serious_errors,
+        ),
+        (
+            f"Duplicate rate {metrics['duplicate_rate']:.2%} <= {targets.duplicate_story_rate:.0%}",
+            metrics["duplicate_rate"] <= targets.duplicate_story_rate,
+        ),
+        (f"Fact error rate {metrics['fact_error_rate']:.2%} == 0", metrics["fact_error_rate"] == 0),
+    ]
+    for label, passed in checks:
+        mark = "PASS" if passed else "FAIL"
+        color = typer.colors.GREEN if passed else typer.colors.RED
+        typer.secho(f"  [{mark}] {label}", fg=color)
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:

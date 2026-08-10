@@ -167,6 +167,23 @@ def tmp_config_dir(tmp_path: Path) -> Path:
             "stale_days": 7,
         },
     )
+
+    write_yaml(
+        root / "quality.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "shadow_days": 14,
+            "targets": {
+                "recall": 0.90,
+                "serious_errors": 0,
+                "duplicate_story_rate": 0.05,
+                "no_source_facts": 0,
+                "job_success_rate": 0.95,
+            },
+        },
+    )
     return root
 
 

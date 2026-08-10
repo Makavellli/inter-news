@@ -1,0 +1,16 @@
+# ADR-0011：日报、渲染与流水线编排
+
+- 状态：Accepted
+- 日期：2026-08-10
+
+## 决策
+
+- `daily_reports` 保存结构化日报 JSON；Markdown/HTML/卡片是确定性渲染，空栏目不输出。
+- `run` 命令按 collect→normalize→dedupe→provenance→stories→facts→score→report→cards 顺序执行，受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`。
+- 执行报告 `execution-report.json` 记录每个 stage 的耗时与错误。
+- 卡片先渲染 HTML（1080×1440 样式）；PNG 依赖可选 Playwright，不进入 CI。
+
+## 后果
+
+- 优点：一次命令完成每日生产，失败可定位可重放；渲染与数据分离。
+- 代价：单一流水线耦合较高，阶段拆分需要额外 ADR。

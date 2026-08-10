@@ -1,0 +1,11 @@
+{
+  "club_id": "inter",
+  "report_date": "2026-08-10",
+  "gold_count": 8,
+  "captured_count": 7,
+  "overlaps": 7,
+  "duplicate_story_count": 1,
+  "fact_errors": 0,
+  "serious_errors": 0,
+  "note": "人工评测表汇总: 重大新闻 8, 捕获 7, 遗漏 1, 重复 1"
+}

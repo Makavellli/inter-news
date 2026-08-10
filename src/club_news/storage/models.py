@@ -413,3 +413,26 @@ class JobLockRecord(Base):
     heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class QualityEvaluationRecord(Base):
+    """One daily human evaluation used for shadow-run acceptance."""
+
+    __tablename__ = "quality_evaluations"
+    __table_args__ = (UniqueConstraint("club_id", "report_date", name="uq_quality_eval_club_date"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    report_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    gold_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    captured_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    overlaps: Mapped[int] = mapped_column(Integer, nullable=False)
+    duplicate_story_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    fact_errors: Mapped[int] = mapped_column(Integer, nullable=False)
+    serious_errors: Mapped[int] = mapped_column(Integer, nullable=False)
+    recall: Mapped[float] = mapped_column(Float, nullable=False)
+    precision: Mapped[float] = mapped_column(Float, nullable=False)
+    duplicate_rate: Mapped[float] = mapped_column(Float, nullable=False)
+    fact_error_rate: Mapped[float] = mapped_column(Float, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)

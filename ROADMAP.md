@@ -10,13 +10,13 @@
 | Phase 1（已完成） | 基础平台 | 类型化配置、CLI、迁移、日志、Job/SourceRun | 配置/DB/运行骨架可离线验证 |
 | Phase 2（已完成） | 两个信源采集 | Source SPI、HTTP 基座、Inter Official、FCInterNews | 可重复采集并保留证据，单源失败隔离 |
 | Phase 3（已完成） | 标准化与精确去重 | URL/时间/正文规范化、hash、幂等写入 | 同文不同入口只保留一份，规则可版本化 |
-| Phase 4 | 来源追踪 | Reporter 字典、转载/原始来源图谱 | 多篇转载同一记者只计一个独立来源 |
-| Phase 5 | Story 聚类与生命周期 | 候选聚类、复核、状态、Daily Delta | 同事件聚合且不同事件不误合并 |
-| Phase 6 | Fact Ledger | 事实、证据、冲突、结构化 AI Provider | 无来源事实为零，冲突不被覆盖 |
-| Phase 7 | 评分与编辑选择 | Confidence、Importance、门槛、解释 | 标注集上达到批准阈值 |
-| Phase 8 | 日报与渲染 | DailyReport、JSON/MD/HTML | 输出稳定、可点击来源、无格式幻觉 |
-| Phase 9 | 卡片、调度与运维 | 图片模板、锁、调度、告警、重放 | 每日无人值守生成草稿，失败可诊断 |
-| Phase 10 | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
+| Phase 4（已完成） | 来源追踪 | Reporter 字典、转载/原始来源图谱 | 多篇转载同一记者只计一个独立来源 |
+| Phase 5（已完成） | Story 聚类与生命周期 | 候选聚类、复核、状态、Daily Delta | 同事件聚合且不同事件不误合并 |
+| Phase 6（已完成） | Fact Ledger | 事实、证据、冲突、结构化 AI Provider | 无来源事实为零，冲突不被覆盖 |
+| Phase 7（已完成） | 评分与编辑选择 | Confidence、Importance、门槛、解释 | 标注集上达到批准阈值 |
+| Phase 8（已完成） | 日报与渲染 | DailyReport、JSON/MD/HTML | 输出稳定、可点击来源、无格式幻觉 |
+| Phase 9（已完成） | 卡片、调度与运维 | 图片模板、锁、调度、告警、重放 | 每日无人值守生成草稿，失败可诊断 |
+| Phase 10（实现完成，观察待执行） | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
 | V1+ | 产品化 | 多俱乐部、Web、自动发布、扩容 | 由实际用户与容量数据驱动 |
 
 ---
@@ -178,7 +178,7 @@ uv run pytest
 
 ---
 
-## Phase 4：Origin / Provenance（预计 4～7 个开发日）
+## Phase 4：Origin / Provenance（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -197,7 +197,7 @@ uv run pytest
 
 ---
 
-## Phase 5：Story Cluster + Lifecycle（预计 5～8 个开发日）
+## Phase 5：Story Cluster + Lifecycle（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -218,7 +218,7 @@ uv run pytest
 
 ---
 
-## Phase 6：Fact Ledger + Verification（预计 5～8 个开发日）
+## Phase 6：Fact Ledger + Verification（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -239,7 +239,7 @@ uv run pytest
 
 ---
 
-## Phase 7：Scoring + Editorial Policy（预计 3～5 个开发日）
+## Phase 7：Scoring + Editorial Policy（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -259,7 +259,7 @@ uv run pytest
 
 ---
 
-## Phase 8：DailyReport + Renderers（预计 3～6 个开发日）
+## Phase 8：DailyReport + Renderers（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -280,7 +280,7 @@ uv run pytest
 
 ---
 
-## Phase 9：Cards + Scheduling + Operations（预计 4～7 个开发日）
+## Phase 9：Cards + Scheduling + Operations（已完成，2026-08-10）
 
 ### 具体内容
 
@@ -301,7 +301,7 @@ uv run pytest
 
 ---
 
-## Phase 10：7～14 天影子运行与 MVP 1.0（至少 2 周）
+## Phase 10：7～14 天影子运行与 MVP 1.0（实现完成，观察待执行）
 
 ### 每日人工记录
 

@@ -4,27 +4,20 @@
 
 ### 已确认
 
-- 迁移版本：`0003`。
-- 运行表：`job_runs`、`stage_runs`、`source_runs`、`alembic_version`。
-- 采集表：`news_items`（幂等唯一键 `(source_id, external_id)`）、`retrieved_artifacts`。
-- 规范化列：`normalized_title`、`normalized_body`、`body_hash`、`url/time/text_normalization_version`。
-- 去重候选表：`dedup_candidates`（`content_hash` / `canonical_url`，只标记不合并）。
-- 尚无 Story、Fact、Report 等编辑/语义表。
+- 迁移版本：`0010`。
+- 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
+- 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
+- 质量表：`quality_evaluations`。
+- 去重候选表：`dedup_candidates`（只标记不合并）。
 - 时间列统一 UTC；SQLite 通过 `UTCDateTime` 保持时区语义。
-
-## 目标存储分工
-
-- Git/YAML：静态业务配置与版本历史。
-- SQLite：运行记录、文章、证据、去重候选、Story、Fact、Report 和关系。
-- `outputs/`：面向人工检查/分发的结构化产物。
 
 ## 契约演进原则
 
-- 配置、数据库、Prompt 和 DailyReport 分别版本化。
-- 数据库通过 Alembic 迁移演进。
-- 规范化规则以 `config/normalization.yaml` 的 `rules_version` 版本化，重复执行幂等。
-- `news_items.external_id` 缺失时由 `canonical_url` 哈希生成。
+- 配置、数据库、Prompt 和 DailyReport 分别版本化；数据库通过 Alembic 迁移演进。
+- 规范化/聚类/评分规则均以 `rules_version` 版本化，重复执行幂等。
+- 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/inter/execution-report.json`。
 
-## 待确认的 ERD
+## 待确认
 
-Phase 4～8 增量加入 Provenance、Story、Fact 和 Report。
+- Story 聚类阈值与评分权重需人工 Gold Set 校准。
+- `CodexProvider` 需在真实环境验证后替换 MockProvider。
