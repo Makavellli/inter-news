@@ -1,0 +1,44 @@
+schema_version: 0
+status: draft
+
+# 候选源默认关闭；Phase 2 完成逐源验证后再启用。
+sources:
+  - id: inter_official_news
+    club_id: inter
+    name: Inter Official Website
+    type: webpage
+    homepage: https://www.inter.it/en/news
+    roles: [authority, primary]
+    priority: 100
+    enabled: false
+    verification_status: pending
+
+  - id: fcinternews
+    club_id: inter
+    name: FCInterNews
+    type: rss
+    homepage: https://www.fcinternews.it/
+    roles: [reporting, discovery]
+    priority: 85
+    language: it
+    enabled: false
+    verification_status: pending
+
+  - id: football_italia
+    club_id: inter
+    name: Football Italia
+    type: webpage
+    roles: [reporting]
+    priority: 75
+    language: en
+    enabled: false
+    verification_status: pending
+
+  - id: inter_web_search
+    club_id: inter
+    name: Inter Web Search Discovery
+    type: web_search
+    roles: [discovery_only]
+    priority: 40
+    enabled: false
+    verification_status: pending

@@ -1,0 +1,15 @@
+schema_version: 0
+status: draft
+
+# 仅记录策略形状；阈值须经人工标注集校准后启用。
+confidence:
+  publish_thresholds:
+    main: null
+    news: null
+    brief: null
+
+importance:
+  publish_thresholds:
+    headline: null
+    body: null
+    brief: null

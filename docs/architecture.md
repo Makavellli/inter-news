@@ -1,0 +1,130 @@
+# 系统架构
+
+## 1. 架构定位
+
+采用单仓库、单进程优先的模块化单体（modular monolith）与端口/适配器边界。这样保留 MVP 的低运维成本，同时避免将 HTTP、SQLite、Codex 或具体俱乐部写进领域核心。
+
+```mermaid
+flowchart LR
+  Trigger["外部触发器<br/>手工 / Scheduled task / cron"] --> CLI["CLI / Job Orchestrator"]
+  CLI --> Sources["Source Adapters"]
+  Sources --> Normalize["Normalize + Exact Deduplicate"]
+  Normalize --> Provenance["Origin / Provenance Resolver"]
+  Provenance --> Story["Story Cluster + Lifecycle"]
+  Story --> Facts["Fact Ledger + Verification"]
+  Facts --> Score["Confidence + Importance"]
+  Score --> Report["Structured DailyReport"]
+  Report --> Render["Markdown / HTML / JSON / Cards"]
+  Sources --> DB[("SQLite")]
+  Normalize --> DB
+  Provenance --> DB
+  Story --> DB
+  Facts --> DB
+  Report --> DB
+  Render --> Outputs["Versioned outputs/"]
+```
+
+当前图是目标架构；V0 只有 CLI 外壳和包边界，图中业务节点均未实现。
+
+## 2. 模块职责与依赖方向
+
+| 模块 | 职责 | 不应负责 |
+| --- | --- | --- |
+| `config` | 读取、组合、验证、版本化配置 | HTTP、数据库业务逻辑 |
+| `domain` | 值对象、实体、枚举、纯策略 | SQLAlchemy、Typer、具体 Provider |
+| `sources` | 将外部协议转换为采集契约 | 聚类、评分、写稿 |
+| `extraction` | 正文、元数据和基础出处线索 | 决定新闻是否发布 |
+| `pipeline` | 用例编排与阶段契约 | 直接创建网络客户端/全局状态 |
+| `storage` | 迁移、Repository、事务与查询 | 编辑规则和 Prompt |
+| `ai` | 结构化语义能力端口与 Provider | 抓网页、持久化、调度 |
+| `render` | 从 DailyReport 渲染确定格式 | 自行补事实或改变评分 |
+| `jobs` | 锁、重跑、阶段状态、失败策略 | 具体解析选择器 |
+
+依赖规则：外层适配器可以依赖领域契约，领域层不得反向依赖 Typer、SQLAlchemy、httpx、Playwright 或任何 LLM SDK。
+
+## 3. 目标数据链路
+
+```text
+SourceConfig
+  → RetrievedArtifact（原始响应元数据/内容引用）
+  → NewsItem（标准化文章）
+  → ProvenanceEdge（发布者/转载/原始记者关系）
+  → Story（现实事件及生命周期）
+  → Fact + FactEvidence（声明与支持/反驳证据）
+  → StoryDecision（可信度、重要度、发布层级与解释）
+  → DailyReport（结构化编辑结果）
+  → Renderer Output（JSON/Markdown/HTML/PNG）
+```
+
+关键改动：原文中的 `StorySource` 与 `FactSource` 不只是简单关联表，而是需要承载关系类型、证据角色、解析方法和人工修订来源的可审计记录。
+
+## 4. 静态配置与运行数据
+
+### YAML（Git 管理）
+
+- club、source、reporter、category、评分策略、Prompt 注册；
+- 每份配置含 `schema_version`；
+- 评审和发布通过 Git 完成。
+
+### SQLite（运行时）
+
+- NewsItem、Story、Fact、Report、JobRun、SourceRun、证据关系；
+- 每次 Job 保存配置 commit/版本/hash，不复制一套可编辑静态配置；
+- Schema 通过迁移工具演进，不靠 `create_all()` 代替正式迁移。
+
+## 5. 确定性与语义能力边界
+
+确定性 Python 逻辑：
+
+- HTTP/RSS、解析、时间与 URL 规范化；
+- hash/唯一键、持久化、锁、重试、评分规则；
+- Schema 验证、渲染和来源链接。
+
+LLM 语义逻辑：
+
+- 规则无法解决的分类和同事件复核；
+- 事实候选抽取、矛盾描述、受约束摘要；
+- 基于已批准 Fact 的中文表达。
+
+LLM 必须接收结构化材料并输出 JSON Schema。采集内容放入“材料”字段，不得拼成可执行指令；模型记忆不能成为事实来源。
+
+## 6. 调度决策
+
+业务系统只暴露可重复执行的 CLI。触发器是可替换适配器：
+
+- 个人验证：ChatGPT/Codex Scheduled task；
+- 本机稳定运行：Windows Task Scheduler 或 cron；
+- CI/服务器：GitHub Actions、容器 CronJob 或云调度（后续评估）。
+
+OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依赖机器开机、App 运行和项目路径存在，因此它适合 MVP 验证，但不能成为领域逻辑或唯一生产 SLO 基础。`codex exec` 可作为 AI Provider 的一种实现，但 Provider 契约不能绑定 CLI 事件格式。
+
+## 7. 时间语义
+
+- 所有数据库时间存 UTC 且带时区；
+- 保存来源原始时间文本和解析结果，解析失败不得伪造时间；
+- 抓取窗口默认 30 小时以覆盖失败重跑；
+- 日报业务日期按 `Asia/Shanghai`；俱乐部事件解释保留 `Europe/Rome`；
+- 去重键和幂等键必须包含明确的业务日期与配置版本。
+
+## 8. 安全与合规边界
+
+- URL 仅允许 `http/https`，解析 DNS 后阻止本机、内网、云元数据地址；
+- 限制重定向次数、响应体大小、MIME、超时、并发和 User-Agent；
+- 不绕过验证码、登录、付费墙、robots 或技术限制；
+- 密钥从环境/密钥服务读取并日志脱敏；
+- 来源合规清单记录许可、ToS、robots、引用方式、全文/图片留存和复核日期；
+- 原图和俱乐部商标默认不进入对外产物，除非取得明确授权。
+
+## 9. 运行状态与失败策略
+
+建议状态层级：`JobRun → StageRun → SourceRun`。每层都保存开始/结束、状态、计数、错误分类和重试次数。
+
+- 可选源失败：继续，Job 可为 `PARTIAL_SUCCESS`；
+- 必需权威源失败：日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；
+- AI 失败：保留确定性中间产物，可重跑语义阶段；
+- Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
+- 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。
+
+## 10. 演进边界
+
+SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。

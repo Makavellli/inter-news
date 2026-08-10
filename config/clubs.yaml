@@ -1,0 +1,23 @@
+schema_version: 0
+status: draft
+
+clubs:
+  - id: inter
+    enabled: true
+    name:
+      zh: 国际米兰
+      en: Inter Milan
+      official: FC Internazionale Milano
+    country: IT
+    league: Serie A
+    timezone: Europe/Rome
+    output_language: zh-CN
+    aliases:
+      - Inter
+      - Inter Milan
+      - Internazionale
+      - FC Internazionale
+      - FC Internazionale Milano
+      - Nerazzurri
+      - 国米
+      - 国际米兰

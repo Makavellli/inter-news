@@ -1,0 +1,28 @@
+schema_version: 0
+status: draft
+
+# 信誉分是初始化假设，不是客观概率；Phase 5 需以样本校准。
+reporters:
+  - id: fabrizio_romano
+    name: Fabrizio Romano
+    aliases: [Romano, "@FabrizioRomano"]
+    topics: [transfer]
+    reliability:
+      transfer: null
+    verification_status: pending
+
+  - id: gianluca_di_marzio
+    name: Gianluca Di Marzio
+    aliases: [Di Marzio]
+    topics: [transfer]
+    reliability:
+      transfer: null
+    verification_status: pending
+
+  - id: matteo_moretto
+    name: Matteo Moretto
+    aliases: [Moretto]
+    topics: [transfer]
+    reliability:
+      transfer: null
+    verification_status: pending

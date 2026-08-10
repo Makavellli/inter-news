@@ -1,0 +1,5 @@
+schema_version: 0
+status: draft
+
+# Prompt 文件与其输出 JSON Schema 将在需要 LLM 的阶段按版本登记。
+prompts: {}

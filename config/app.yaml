@@ -1,0 +1,15 @@
+schema_version: 0
+status: draft
+
+environment: development
+default_club: inter
+
+paths:
+  data: data
+  outputs: outputs
+
+job:
+  timezone: Asia/Shanghai
+  daily_run_at: "08:00"
+  lookback_hours: 30
+  max_runtime_minutes: 60
