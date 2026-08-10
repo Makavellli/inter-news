@@ -1,0 +1,121 @@
+"""Shared fixtures for configuration and database tests."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def write_yaml(path: Path, data: dict[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+@pytest.fixture()
+def repo_config_dir() -> Path:
+    return REPO_ROOT / "config"
+
+
+@pytest.fixture()
+def tmp_config_dir(tmp_path: Path) -> Path:
+    root = tmp_path / "config"
+    write_yaml(
+        root / "app.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "environment": "test",
+            "default_club": "inter",
+            "paths": {"data": str(tmp_path / "data"), "outputs": str(tmp_path / "outputs")},
+            "job": {
+                "timezone": "Asia/Shanghai",
+                "daily_run_at": "08:00",
+                "lookback_hours": 30,
+                "max_runtime_minutes": 60,
+            },
+        },
+    )
+    write_yaml(
+        root / "clubs.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "clubs": [
+                {
+                    "id": "inter",
+                    "enabled": True,
+                    "name": {
+                        "zh": "国际米兰",
+                        "en": "Inter Milan",
+                        "official": "FC Internazionale Milano",
+                    },
+                    "country": "IT",
+                    "league": "Serie A",
+                    "timezone": "Europe/Rome",
+                    "output_language": "zh-CN",
+                    "aliases": ["Inter"],
+                }
+            ],
+        },
+    )
+    write_yaml(
+        root / "sources.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "sources": [
+                {
+                    "id": "inter_official_news",
+                    "club_id": "inter",
+                    "name": "Inter Official Website",
+                    "type": "webpage",
+                    "homepage": "https://www.inter.it/en/news",
+                    "roles": ["authority", "primary"],
+                    "priority": 100,
+                    "enabled": False,
+                    "verification_status": "pending",
+                    "config": {"api_key": "secret-value"},
+                }
+            ],
+        },
+    )
+    write_yaml(
+        root / "reporters.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "reporters": [
+                {
+                    "id": "fabrizio_romano",
+                    "name": "Fabrizio Romano",
+                    "aliases": ["Romano"],
+                    "topics": ["transfer"],
+                    "reliability": {"transfer": None},
+                    "verification_status": "pending",
+                }
+            ],
+        },
+    )
+    write_yaml(
+        root / "scoring.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "confidence": {"publish_thresholds": {"main": None, "news": None, "brief": None}},
+            "importance": {"publish_thresholds": {"headline": None, "body": None, "brief": None}},
+        },
+    )
+    write_yaml(
+        root / "prompts.yaml",
+        {"schema_version": 1, "status": "draft", "prompts": {}},
+    )
+    return root
+
+
+@pytest.fixture()
+def tmp_db_url(tmp_path: Path) -> str:
+    return f"sqlite:///{(tmp_path / 'club_news.db').as_posix()}"

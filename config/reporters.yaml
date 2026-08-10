@@ -1,4 +1,4 @@
-schema_version: 0
+schema_version: 1
 status: draft
 
 # 信誉分是初始化假设，不是客观概率；Phase 5 需以样本校准。

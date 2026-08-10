@@ -1,0 +1,226 @@
+"""Type-safe configuration models for the news pipeline.
+
+Static configuration (YAML) is the single source of truth. These models
+validate schema version, field types, timezones, URLs and cross-file
+references without reaching out to the network.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+
+SourceType = Literal["rss", "webpage", "api", "social", "youtube", "web_search"]
+SourceRole = Literal[
+    "authority",
+    "primary",
+    "reporting",
+    "discovery",
+    "discovery_only",
+    "transfer_authority",
+    "media",
+    "secondary",
+]
+VerificationStatus = Literal["pending", "verified", "blocked"]
+
+EXPECTED_SCHEMA_VERSION = 1
+
+
+class ClubNames(BaseModel):
+    """Localized club names."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    zh: str
+    en: str
+    official: str
+
+
+class ClubConfig(BaseModel):
+    """A football club configured by YAML."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    enabled: bool = True
+    name: ClubNames
+    country: str = Field(min_length=1)
+    league: str = Field(min_length=1)
+    timezone: str
+    output_language: str = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
+    hashtags: list[str] = Field(default_factory=list)
+    categories: list[str] = Field(default_factory=list)
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"unknown timezone: {value}") from exc
+        return value
+
+
+class FetchSettings(BaseModel):
+    """Safe defaults for source fetching; overridable per source."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    interval_minutes: int = Field(default=30, ge=5, le=1440)
+    timeout_seconds: int = Field(default=20, ge=1, le=120)
+    max_retries: int = Field(default=2, ge=0, le=5)
+
+
+class SourceConfig(BaseModel):
+    """A news source adapter configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    club_id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    name: str = Field(min_length=1)
+    type: SourceType
+    homepage: HttpUrl | None = None
+    feed_url: HttpUrl | None = None
+    platform: str | None = None
+    account: str | None = None
+    channel: str | None = None
+    roles: list[SourceRole] = Field(default_factory=list)
+    priority: int = Field(default=0, ge=0, le=100)
+    language: str | None = None
+    enabled: bool = False
+    verification_status: VerificationStatus = "pending"
+    fetch: FetchSettings = Field(default_factory=FetchSettings)
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReporterConfig(BaseModel):
+    """A reporter/journalist dictionary entry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    name: str = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
+    topics: list[str] = Field(default_factory=list)
+    reliability: dict[str, float | None] = Field(default_factory=dict)
+    verification_status: VerificationStatus = "pending"
+
+
+class PublishThresholds(BaseModel):
+    """Optional editorial thresholds; null means not yet calibrated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    main: float | None = None
+    news: float | None = None
+    brief: float | None = None
+    headline: float | None = None
+    body: float | None = None
+
+
+class ThresholdSet(BaseModel):
+    """Named threshold group (confidence or importance)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    publish_thresholds: PublishThresholds = Field(default_factory=PublishThresholds)
+
+
+class ScoringConfig(BaseModel):
+    """Scoring policy shape; thresholds stay null until calibrated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confidence: ThresholdSet
+    importance: ThresholdSet
+
+
+class PathsConfig(BaseModel):
+    """Runtime directories resolved from config; env vars may override."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    data: str = Field(min_length=1)
+    outputs: str = Field(min_length=1)
+
+
+class JobConfig(BaseModel):
+    """Daily job window and schedule settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    timezone: str
+    daily_run_at: str = Field(default="08:00", pattern=r"^\d{2}:\d{2}$")
+    lookback_hours: int = Field(default=30, ge=1, le=168)
+    max_runtime_minutes: int = Field(default=60, ge=1, le=1440)
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"unknown timezone: {value}") from exc
+        return value
+
+
+class AppConfig(BaseModel):
+    """Top-level application configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = EXPECTED_SCHEMA_VERSION
+    status: Literal["draft", "active", "archived"] = "draft"
+    environment: str = "development"
+    default_club: str | None = None
+    paths: PathsConfig
+    job: JobConfig
+
+
+class ConfigBundle(BaseModel):
+    """All loaded YAML files combined into one validated bundle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: int = EXPECTED_SCHEMA_VERSION
+    app: AppConfig
+    clubs: list[ClubConfig]
+    sources: list[SourceConfig]
+    reporters: list[ReporterConfig]
+    scoring: ScoringConfig
+    prompts: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_cross_references(self) -> ConfigBundle:
+        club_ids = {club.id for club in self.clubs}
+        if not club_ids:
+            raise ValueError("at least one club must be configured")
+
+        if self.app.default_club is not None:
+            if self.app.default_club not in club_ids:
+                raise ValueError(f"default_club {self.app.default_club!r} is not configured")
+            default_club = next(club for club in self.clubs if club.id == self.app.default_club)
+            if not default_club.enabled:
+                raise ValueError(f"default_club {self.app.default_club!r} must be enabled")
+
+        source_ids: set[str] = set()
+        for source in self.sources:
+            if source.club_id not in club_ids:
+                raise ValueError(
+                    f"source {source.id!r} references unknown club_id {source.club_id!r}"
+                )
+            if source.id in source_ids:
+                raise ValueError(f"duplicate source id: {source.id!r}")
+            source_ids.add(source.id)
+
+        reporter_ids: set[str] = set()
+        for reporter in self.reporters:
+            if reporter.id in reporter_ids:
+                raise ValueError(f"duplicate reporter id: {reporter.id!r}")
+            reporter_ids.add(reporter.id)
+
+        return self

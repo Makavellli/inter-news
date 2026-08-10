@@ -1,4 +1,4 @@
-schema_version: 0
+schema_version: 1
 status: draft
 
 # 候选源默认关闭；Phase 2 完成逐源验证后再启用。

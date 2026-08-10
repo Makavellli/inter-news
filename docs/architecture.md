@@ -24,7 +24,7 @@ flowchart LR
   Render --> Outputs["Versioned outputs/"]
 ```
 
-当前图是目标架构；V0 只有 CLI 外壳和包边界，图中业务节点均未实现。
+当前图是目标架构。V0 完成工程骨架；Phase 1 已实现配置模型与校验、SQLite 运行状态表和结构化日志，图中采集/去重/聚类/Fact/评分/日报等业务节点尚未实现。
 
 ## 2. 模块职责与依赖方向
 

@@ -4,8 +4,10 @@
 
 ### 已确认
 
-- 当前没有数据库和业务表；`data/` 只有占位文件且运行内容不入 Git。
-- `config/*.yaml` 是 `schema_version: 0` 草案，尚未由程序加载。
+- Phase 1 已通过 Alembic 创建运行状态表：`job_runs`、`stage_runs`、`source_runs` 与 `alembic_version`。
+- `config/*.yaml` 为 `schema_version: 1`，由 `club-news config validate` 校验。
+- 尚未创建新闻业务表：无 `news_items`、`stories`、`facts`、`reports`。
+- SQLite 使用 WAL、busy timeout，时间列统一 UTC 且读写保持时区语义。
 
 ## 目标存储分工
 
@@ -16,10 +18,10 @@
 ## 契约演进原则
 
 - 配置、数据库、Prompt 和 DailyReport 分别版本化。
-- 数据库通过迁移工具升级。
+- 数据库通过迁移工具升级，不使用 `create_all()` 代替正式迁移。
 - 枚举新增优先向后兼容；重命名需迁移。
 - 每个 Job 保存配置 hash、代码版本、规则版本和 Prompt 版本。
 
 ## 待确认的 ERD
 
-Phase 1/2 评审 `JobRun/StageRun/SourceRun/NewsItem`，Phase 4～8 再增量加入 Provenance、Story、Fact 和 Report；不在初始化阶段一次性创建所有表。
+Phase 2 评审 `NewsItem` 与原始响应元数据；Phase 4～8 再增量加入 Provenance、Story、Fact 和 Report；不在当前阶段一次性创建所有表。

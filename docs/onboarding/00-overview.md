@@ -8,9 +8,9 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 
 ### 已确认
 
-- 当前版本是 V0 工程初始化；证据：`pyproject.toml`、`src/club_news/`、`ROADMAP.md`。
-- 已建立 Python 包、最小 CLI、质量门禁、配置草案和 CI。
-- 尚未实现真实采集、数据库业务表、AI、日报和调度。
+- 已完成 V0 工程初始化与 Phase 1 Foundation；证据：`pyproject.toml`、`src/club_news/config/`、`src/club_news/storage/`、`migrations/`、`ROADMAP.md`。
+- 已实现配置校验 CLI、SQLite 运行状态表、Alembic 迁移和结构化日志。
+- 尚未实现真实采集、AI、日报和调度。
 
 ## 系统边界
 
@@ -22,12 +22,12 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 
 | 模块 | 目标职责 | 当前状态 |
 | --- | --- | --- |
-| `config` | 类型化配置与版本迁移 | 空边界 |
+| `config` | 类型化配置与版本迁移 | 已实现 Phase 1 |
 | `domain` | 领域对象与纯策略 | 空边界 |
 | `sources` | 外部信源适配 | 空边界 |
 | `extraction` | 正文/元数据/出处线索 | 空边界 |
 | `pipeline` | 阶段编排 | 空边界 |
-| `storage` | 迁移和 Repository | 空边界 |
+| `storage` | 迁移和 Repository | 已实现运行状态表 Phase 1 |
 | `ai` | 结构化 AI Provider | 空边界 |
 | `render` | JSON/Markdown/HTML/卡片 | 空边界 |
 | `jobs` | 锁、重跑、状态与失败策略 | 空边界 |

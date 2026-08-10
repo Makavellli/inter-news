@@ -18,6 +18,8 @@ flowchart TD
 - 采用模块化单体和适配器边界；证据：`docs/adr/0001-modular-monolith.md`。
 - YAML 是静态配置唯一事实源；证据：`docs/adr/0002-config-source-of-truth.md`。
 - AI 和调度均可替换；证据：`docs/adr/0003-ai-and-scheduling-boundaries.md`。
+- SQLite 通过 Alembic 迁移演进；证据：`docs/adr/0004-sqlite-and-migrations.md`。
+- Phase 1 已实现配置、运行状态存储与结构化日志。
 
 ### 关键依赖纪律
 

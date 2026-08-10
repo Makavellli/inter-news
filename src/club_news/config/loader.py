@@ -1,0 +1,108 @@
+"""Load and validate the YAML configuration bundle."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError
+
+from club_news.config.models import (
+    EXPECTED_SCHEMA_VERSION,
+    AppConfig,
+    ClubConfig,
+    ConfigBundle,
+    ReporterConfig,
+    ScoringConfig,
+    SourceConfig,
+)
+
+CONFIG_FILES: dict[str, str] = {
+    "app": "app.yaml",
+    "clubs": "clubs.yaml",
+    "sources": "sources.yaml",
+    "reporters": "reporters.yaml",
+    "scoring": "scoring.yaml",
+    "prompts": "prompts.yaml",
+}
+
+
+class ConfigLoadError(Exception):
+    """Raised when configuration cannot be loaded or validated."""
+
+
+def _load_yaml_file(path: Path) -> dict[str, Any]:
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = yaml.safe_load(handle)
+    except yaml.YAMLError as exc:
+        raise ConfigLoadError(f"{path}: invalid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigLoadError(f"{path}: top-level YAML value must be a mapping")
+    return data
+
+
+def _apply_env_overrides(app_data: dict[str, Any]) -> dict[str, Any]:
+    """Only runtime environment, paths and secret references may come from env."""
+    if os.getenv("CLUB_NEWS_ENV"):
+        app_data["environment"] = os.environ["CLUB_NEWS_ENV"]
+    if os.getenv("CLUB_NEWS_DATA_DIR"):
+        app_data.setdefault("paths", {})["data"] = os.environ["CLUB_NEWS_DATA_DIR"]
+    if os.getenv("CLUB_NEWS_OUTPUT_DIR"):
+        app_data.setdefault("paths", {})["outputs"] = os.environ["CLUB_NEWS_OUTPUT_DIR"]
+    return app_data
+
+
+def _strip_meta(data: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in data.items() if key not in {"schema_version", "status"}}
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    parts: list[str] = []
+    for error in exc.errors():
+        location = ".".join(str(part) for part in error["loc"])
+        parts.append(f"{location}: {error['msg']}")
+    return "; ".join(parts)
+
+
+def load_config(config_dir: str | Path = "config") -> ConfigBundle:
+    """Load every YAML file from ``config_dir`` and validate the bundle."""
+    root = Path(config_dir)
+    loaded: dict[str, Any] = {}
+    versions: set[int] = set()
+
+    for key, filename in CONFIG_FILES.items():
+        path = root / filename
+        if not path.is_file():
+            raise ConfigLoadError(f"missing config file: {path}")
+        data = _load_yaml_file(path)
+        if "schema_version" not in data:
+            raise ConfigLoadError(f"{path}: missing schema_version")
+        try:
+            versions.add(int(data["schema_version"]))
+        except (TypeError, ValueError) as exc:
+            raise ConfigLoadError(f"{path}: schema_version must be an integer") from exc
+        loaded[key] = data
+
+    if len(versions) != 1:
+        raise ConfigLoadError(f"schema_version mismatch across files: {sorted(versions)}")
+    version = versions.pop()
+    if version != EXPECTED_SCHEMA_VERSION:
+        raise ConfigLoadError(
+            f"unsupported schema_version {version}, expected {EXPECTED_SCHEMA_VERSION}"
+        )
+
+    try:
+        return ConfigBundle(
+            schema_version=version,
+            app=AppConfig(**_apply_env_overrides(loaded["app"])),
+            clubs=[ClubConfig(**item) for item in loaded["clubs"].get("clubs", [])],
+            sources=[SourceConfig(**item) for item in loaded["sources"].get("sources", [])],
+            reporters=[ReporterConfig(**item) for item in loaded["reporters"].get("reporters", [])],
+            scoring=ScoringConfig(**_strip_meta(loaded["scoring"])),
+            prompts=loaded["prompts"].get("prompts", {}),
+        )
+    except ValidationError as exc:
+        raise ConfigLoadError(_format_validation_error(exc)) from exc

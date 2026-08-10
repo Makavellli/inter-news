@@ -6,8 +6,8 @@
 
 | 阶段 | 目标 | 主要交付 | 退出条件 |
 | --- | --- | --- | --- |
-| V0（当前） | 工程初始化 | 包骨架、配置草案、CI、文档 | 本地质量门禁全通过，私有仓库可复现 |
-| Phase 1 | 基础平台 | 类型化配置、CLI、迁移、日志、Job/SourceRun | 配置/DB/运行骨架可离线验证 |
+| V0（已完成） | 工程初始化 | 包骨架、配置草案、CI、文档 | 本地质量门禁全通过，私有仓库可复现 |
+| Phase 1（已完成） | 基础平台 | 类型化配置、CLI、迁移、日志、Job/SourceRun | 配置/DB/运行骨架可离线验证 |
 | Phase 2 | 两个信源采集 | Source SPI、HTTP 基座、Inter Official、FCInterNews | 可重复采集并保留证据，单源失败隔离 |
 | Phase 3 | 标准化与精确去重 | URL/时间/正文规范化、hash、幂等写入 | 同文不同入口只保留一份，规则可版本化 |
 | Phase 4 | 来源追踪 | Reporter 字典、转载/原始来源图谱 | 多篇转载同一记者只计一个独立来源 |
@@ -21,7 +21,7 @@
 
 ---
 
-## V0：Project Bootstrap（本次完成）
+## V0：Project Bootstrap（已完成，2026-08-10）
 
 ### 内容
 
@@ -48,7 +48,9 @@ uv run pytest
 
 ---
 
-## Phase 1：Foundation（预计 2～4 个开发日）
+## Phase 1：Foundation（已完成，2026-08-10）
+
+> 状态：已完成。V0 已推送至 GitHub 私有仓库 `Makavellli/inter-news`，Phase 1 通过全部质量门禁与离线测试。
 
 ### 目标
 
@@ -80,6 +82,14 @@ uv run pytest
 - 新空目录可创建数据库并迁移，二次执行无副作用；
 - 不存在真实 HTTP 调用或新闻业务表；
 - 迁移、配置 Schema 和 CLI 文档齐全。
+
+### 验收结果（2026-08-10）
+
+- `club-news config validate/show` 与 `db upgrade/status` 全部可用；
+- Alembic 迁移从空库创建 `job_runs/stage_runs/source_runs` 且重复执行幂等；
+- 26 个离线测试通过，mypy/Ruff 零告警；
+- 不包含任何真实 HTTP 调用或新闻业务表。
+
 
 ---
 

@@ -4,11 +4,13 @@
 
 ```powershell
 uv sync --dev
-uv run club-news --help
+uv run club-news config validate
+uv run club-news db upgrade
+uv run club-news db status
 uv run pytest
 ```
 
-当前 CLI 仅提供帮助和版本，不会采集或生成日报。
+当前 CLI 提供配置校验/查看与数据库迁移/状态能力，不采集新闻或生成日报。
 
 ## 当前 CI
 
@@ -22,8 +24,8 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 
 ## 运维基线（后续实现）
 
-- Job/Stage/Source 结构化状态；
-- Source health、延迟、采集量、失败分类；
+- Job/Stage/Source 结构化状态与失败分类；
+- Source health、延迟、采集量；
 - 配置/数据库备份与恢复演练；
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。

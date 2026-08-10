@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "inter-news"
-version = "0.0.0"
+version = "0.1.0"
 description = "Configuration-driven football club news production pipeline, starting with Inter."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -20,7 +20,9 @@ dependencies = [
   "pydantic-settings>=2.10",
   "pyyaml>=6.0.2",
   "sqlalchemy>=2.0.43",
-  "structlog>=25.4",
+    "structlog>=25.4",
+  "tzdata>=2025.2",
+  "alembic>=1.16",
   "typer>=0.16",
 ]
 
@@ -32,7 +34,8 @@ dev = [
   "mypy>=1.17",
   "pre-commit>=4.3",
   "pytest>=8.4",
-  "pytest-cov>=6.2",
+    "pytest-cov>=6.2",
+  "types-PyYAML>=6.0.12",
   "ruff>=0.12.11",
 ]
 
@@ -64,3 +67,4 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
+plugins = ["sqlalchemy.ext.mypy.plugin"]
