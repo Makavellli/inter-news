@@ -8,7 +8,8 @@
 
 1. `V0 Project Bootstrap`：本次完成，只建骨架、工具链与设计基线；
 2. `Phase 1 Foundation`：已完成（2026-08-10），实现配置、CLI、迁移、日志和运行状态表；
-3. `Phase 2 Sources`：已完成（2026-08-10），实现 Source SPI、HTTP 基座与 Inter Official/FCInterNews 采集。
+3. Phase 2 Sources：已完成（2026-08-10），实现 Source SPI、HTTP 基座与 Inter Official/FCInterNews 采集。
+4. Phase 3 Normalize + Dedupe：已完成（2026-08-10），实现版本化规范化、内容 hash 与精确去重候选（只标记不合并）。
 
 V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phase 2 开始实施。
 

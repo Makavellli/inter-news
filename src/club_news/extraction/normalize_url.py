@@ -17,7 +17,7 @@ TRACKING_PARAMS = {
 }
 
 
-def normalize_url(url: str) -> str:
+def normalize_url(url: str, tracking_params: set[str] | None = None) -> str:
     """Normalize scheme/host/case, drop fragments and tracking params."""
     parsed = urlparse(url)
     scheme = parsed.scheme.lower()
@@ -31,7 +31,7 @@ def normalize_url(url: str) -> str:
     query_items = [
         (key, value)
         for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-        if key.lower() not in TRACKING_PARAMS
+        if key.lower() not in (tracking_params or TRACKING_PARAMS)
     ]
     query = urlencode(sorted(query_items))
 

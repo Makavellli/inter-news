@@ -8,7 +8,7 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 
 ### 已确认
 
-- 已完成 V0、Phase 1 Foundation 与 Phase 2 Sources；证据：`src/club_news/sources/`、`src/club_news/pipeline/`、`migrations/versions/0002_news_items.py`、`docs/dossiers/`、`ROADMAP.md`。
+- 已完成 V0、Phase 1 Foundation、Phase 2 Sources 与 Phase 3 Normalize + Dedupe；证据：`src/club_news/sources/`、`src/club_news/pipeline/`、`migrations/versions/0002_news_items.py`、`docs/dossiers/`、`ROADMAP.md`。
 - 已启用 Inter Official 与 FCInterNews 两个信源，真实冒烟采集 24 条并落库。
 - 尚未实现去重聚类、来源追踪、AI、日报和调度。
 
@@ -25,9 +25,9 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 | `config` | 类型化配置与版本迁移 | 已实现 Phase 1 |
 | `domain` | 领域对象与纯策略 | NewsItem 已实现 |
 | `sources` | 外部信源适配 | 已实现 RSS/Inter/FCInterNews |
-| `extraction` | 正文/元数据/出处线索 | URL/时间规范化已实现 |
-| `pipeline` | 阶段编排 | collect 编排已实现 |
-| `storage` | 迁移和 Repository | 运行表 + 新闻/证据表已实现 |
+| `extraction` | 正文/元数据/出处线索 | URL/时间/文本规范化已实现 |
+| `pipeline` | 阶段编排 | collect/normalize/dedupe 已实现 |
+| `storage` | 迁移和 Repository | 运行表 + 新闻/证据/去重候选表已实现 |
 | `ai` | 结构化 AI Provider | 空边界 |
 | `render` | JSON/Markdown/HTML/卡片 | 空边界 |
 | `jobs` | 锁、重跑、状态与失败策略 | Job/SourceRun 记录已实现 |

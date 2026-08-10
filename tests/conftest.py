@@ -123,6 +123,19 @@ def tmp_config_dir(tmp_path: Path) -> Path:
         root / "prompts.yaml",
         {"schema_version": 1, "status": "draft", "prompts": {}},
     )
+
+    write_yaml(
+        root / "normalization.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "url": {
+                "tracking_params": ["fbclid", "utm_source", "utm_medium"],
+            },
+            "text": {"normalize_unicode": True, "collapse_whitespace": True},
+        },
+    )
     return root
 
 

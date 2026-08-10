@@ -1,0 +1,17 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+url:
+  tracking_params:
+    - fbclid
+    - gclid
+    - utm_campaign
+    - utm_content
+    - utm_medium
+    - utm_source
+    - utm_term
+    - ref
+    - ref_src
+text:
+  normalize_unicode: true
+  collapse_whitespace: true

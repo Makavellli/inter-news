@@ -9,11 +9,16 @@ uv run club-news db upgrade
 uv run club-news source list
 uv run club-news source test fcinternews --since-hours 12
 uv run club-news collect --club inter --since-hours 12
+uv run club-news normalize --club inter
+uv run club-news dedupe --club inter
 uv run club-news db status
 uv run pytest
 ```
 
-`source test` 只验证采集不落库；`collect` 会执行迁移、采集并写入 `news_items` 与 `retrieved_artifacts`。
+- `collect`：采集并写入 `news_items` / `retrieved_artifacts`。
+- `normalize`：重算 URL/正文规范化与 `body_hash`（按规则版本幂等）。
+- `dedupe`：生成精确去重候选（只标记，不合并）。
+- `source test` 只验证采集不落库。
 
 ## 当前 CI
 
@@ -27,7 +32,7 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 
 ## 运维基线（后续实现）
 
-- Source health、延迟、采集量、失败分类面板；
+- Source health、延迟、采集量、去重候选数、失败分类面板；
 - 配置/数据库备份与恢复演练；
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。

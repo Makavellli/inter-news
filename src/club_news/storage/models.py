@@ -187,6 +187,12 @@ class NewsItemRecord(Base):
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     category: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    normalized_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    normalized_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    url_normalization_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    time_normalization_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    text_normalization_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
     data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
@@ -206,4 +212,31 @@ class RetrievedArtifactRecord(Base):
     body_preview: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_size: Mapped[int] = mapped_column(Integer, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class DedupCandidateRecord(Base):
+    """Exact-duplicate candidate pair; marked, never merged at this stage."""
+
+    __tablename__ = "dedup_candidates"
+    __table_args__ = (
+        UniqueConstraint(
+            "left_news_item_id",
+            "right_news_item_id",
+            "reason",
+            "rules_version",
+            name="uq_dedup_candidates_pair",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    left_news_item_id: Mapped[str] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    right_news_item_id: Mapped[str] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="candidate")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)

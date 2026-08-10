@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.1.0 / Phase 2 Sources`。已完成工程初始化、基础平台与首批真实信源采集（Inter Official + FCInterNews）。尚未包含去重聚类、来源追踪、事实抽取、AI 写稿、日报与自动发布。
+> 当前状态：`0.2.0 / Phase 3 Normalize + Dedupe`。已完成真实采集（Inter Official + FCInterNews）、版本化规范化与精确去重候选。尚未包含 Story 聚类、来源追踪、事实抽取、AI 写稿、日报与自动发布。
 
 ## 核心原则
 
@@ -15,17 +15,16 @@
 
 ## 当前已完成
 
-- Python 3.12/3.13、`src` layout、Typer CLI、uv 锁定依赖；
-- Ruff、mypy、pytest、pre-commit、GitHub Actions CI；
+- Python 3.12/3.13、Typer CLI、uv、Ruff、mypy、pytest、pre-commit、GitHub Actions CI；
 - 类型化配置（`schema_version: 1`）与脱敏输出；
-- SQLite + Alembic：运行状态表、`news_items`、`retrieved_artifacts`；
-- 安全 HTTP 基座：重试/退避、限速、响应大小限制、SSRF 防护；
-- Source Adapter SPI 与 Registry；RSS、Inter Official、FCInterNews 适配器；
-- `source list/test`、`collect --club inter` 与单源失败隔离；
-- structlog 结构化日志与密钥脱敏；
-- Source Dossier、需求审核、架构、ADR、路线图与 onboarding 文档。
+- SQLite + Alembic（0001 运行表 / 0002 新闻与证据 / 0003 规范化与去重候选）；
+- 安全 HTTP 基座与 Source Adapter SPI；RSS、Inter Official、FCInterNews 适配器；
+- `collect`、`source list/test`、`normalize`、`dedupe` CLI；
+- 版本化规范化（URL/Unicode/空白）与 `body_hash`；
+- 精确去重候选表 `dedup_candidates`（只标记不合并）；
+- Source Dossier、ADR、路线图与 onboarding 文档。
 
-当前明确不包含：去重、Story 聚类、来源追踪、事实抽取、评分、日报、图片和调度，按 `ROADMAP.md` 后续阶段推进。
+当前明确不包含：Story 聚类、来源追踪、事实抽取、评分、日报、图片和调度，按 `ROADMAP.md` 后续阶段推进。
 
 ## 快速开始
 
@@ -38,6 +37,8 @@ uv run club-news db upgrade
 uv run club-news source list
 uv run club-news source test fcinternews --since-hours 12
 uv run club-news collect --club inter --since-hours 12
+uv run club-news normalize --club inter
+uv run club-news dedupe --club inter
 uv run club-news db status
 ```
 
@@ -53,15 +54,15 @@ uv run pytest
 ## 仓库地图
 
 ```text
-config/             配置；schema_version=1，Inter Official 与 FCInterNews 已启用
+config/             配置；normalization.yaml 为版本化规范化规则
 prompts/            Prompt 治理说明；当前无业务 Prompt
-src/club_news/      config/storage/logging/sources/pipeline/CLI 基础已实现
-tests/              48 个离线单元/契约测试；默认不访问真实网络
+src/club_news/      config/storage/sources/pipeline/extraction/CLI
+tests/              56 个离线测试；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物，不入 Git
 docs/dossiers/      已启用信源的合规与技术验证档案
 docs/               审核、架构、ADR、onboarding 与运行文档
-migrations/         Alembic 迁移脚本（0001 运行表，0002 新闻/证据表）
+migrations/         0001 运行表 / 0002 新闻与证据 / 0003 规范化与去重候选
 ```
 
 ## 文档阅读顺序
@@ -77,6 +78,6 @@ migrations/         Alembic 迁移脚本（0001 运行表，0002 新闻/证据�
 ## 版本策略
 
 - `0.1.x`：基础平台与可重复采集（Phase 1/2）；
-- `0.2.x`：去重、来源追踪、Story 和 Fact；
+- `0.2.x`：去重、来源追踪、Story 和 Fact（Phase 3～6）；
 - `0.3.x`：日报、卡片、调度与影子运行；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。

@@ -24,7 +24,7 @@ flowchart LR
   Render --> Outputs["Versioned outputs/"]
 ```
 
-当前图是目标架构。V0 完成工程骨架；Phase 1 实现配置、SQLite 运行状态表和结构化日志；Phase 2 已实现 Source Adapter SPI、安全 HTTP 基座与 Inter/FCInterNews 采集，图中去重/聚类/Fact/评分/日报等后续节点尚未实现。
+当前图是目标架构。V0 完成工程骨架；Phase 1 实现配置、SQLite 运行状态表和结构化日志；Phase 2 实现 Source Adapter SPI、安全 HTTP 基座与 Inter/FCInterNews 采集；Phase 3 实现版本化规范化与精确去重候选（只标记不合并）。图中聚类/Fact/评分/日报等后续节点尚未实现。
 
 ## 2. 模块职责与依赖方向
 

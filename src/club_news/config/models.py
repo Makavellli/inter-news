@@ -169,6 +169,45 @@ class JobConfig(BaseModel):
         return value
 
 
+class URLNormalizationRules(BaseModel):
+    """URL normalization rule set."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tracking_params: list[str] = Field(
+        default_factory=lambda: [
+            "fbclid",
+            "gclid",
+            "utm_campaign",
+            "utm_content",
+            "utm_medium",
+            "utm_source",
+            "utm_term",
+            "ref",
+            "ref_src",
+        ]
+    )
+
+
+class TextNormalizationRules(BaseModel):
+    """Text normalization rule set."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    normalize_unicode: bool = True
+    collapse_whitespace: bool = True
+
+
+class NormalizationConfig(BaseModel):
+    """Versioned normalization rules for URL, time and text fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = Field(default="1", pattern=r"^\d+$")
+    url: URLNormalizationRules = Field(default_factory=URLNormalizationRules)
+    text: TextNormalizationRules = Field(default_factory=TextNormalizationRules)
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
@@ -193,6 +232,7 @@ class ConfigBundle(BaseModel):
     sources: list[SourceConfig]
     reporters: list[ReporterConfig]
     scoring: ScoringConfig
+    normalization: NormalizationConfig
     prompts: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

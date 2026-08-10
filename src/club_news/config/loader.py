@@ -14,6 +14,7 @@ from club_news.config.models import (
     AppConfig,
     ClubConfig,
     ConfigBundle,
+    NormalizationConfig,
     ReporterConfig,
     ScoringConfig,
     SourceConfig,
@@ -25,6 +26,7 @@ CONFIG_FILES: dict[str, str] = {
     "sources": "sources.yaml",
     "reporters": "reporters.yaml",
     "scoring": "scoring.yaml",
+    "normalization": "normalization.yaml",
     "prompts": "prompts.yaml",
 }
 
@@ -102,6 +104,7 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             sources=[SourceConfig(**item) for item in loaded["sources"].get("sources", [])],
             reporters=[ReporterConfig(**item) for item in loaded["reporters"].get("reporters", [])],
             scoring=ScoringConfig(**_strip_meta(loaded["scoring"])),
+            normalization=NormalizationConfig(**_strip_meta(loaded["normalization"])),
             prompts=loaded["prompts"].get("prompts", {}),
         )
     except ValidationError as exc:

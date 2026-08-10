@@ -81,9 +81,10 @@ class InterOfficialSourceAdapter(SourceAdapter):
                 artifacts.append(_artifact(detail_response))
                 detail_data = parse_next_data(detail_response.text)
                 if detail_data is not None:
-                    page = detail_data.get("props", {}).get("pageProps", {}).get("page", {}) or {}
-                    if isinstance(page, dict):
-                        content = page.get("totalText") or None
+                    detail_props = detail_data.get("props", {}).get("pageProps", {}) or {}
+                    page = detail_props.get("page", {}) or {}
+                    if isinstance(detail_props, dict) and isinstance(page, dict):
+                        content = detail_props.get("totalText") or page.get("totalText") or None
                         if not published_raw:
                             published_raw = page.get("date")
                             published_at = parse_datetime(published_raw)

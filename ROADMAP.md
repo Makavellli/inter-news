@@ -9,7 +9,7 @@
 | V0（已完成） | 工程初始化 | 包骨架、配置草案、CI、文档 | 本地质量门禁全通过，私有仓库可复现 |
 | Phase 1（已完成） | 基础平台 | 类型化配置、CLI、迁移、日志、Job/SourceRun | 配置/DB/运行骨架可离线验证 |
 | Phase 2（已完成） | 两个信源采集 | Source SPI、HTTP 基座、Inter Official、FCInterNews | 可重复采集并保留证据，单源失败隔离 |
-| Phase 3 | 标准化与精确去重 | URL/时间/正文规范化、hash、幂等写入 | 同文不同入口只保留一份，规则可版本化 |
+| Phase 3（已完成） | 标准化与精确去重 | URL/时间/正文规范化、hash、幂等写入 | 同文不同入口只保留一份，规则可版本化 |
 | Phase 4 | 来源追踪 | Reporter 字典、转载/原始来源图谱 | 多篇转载同一记者只计一个独立来源 |
 | Phase 5 | Story 聚类与生命周期 | 候选聚类、复核、状态、Daily Delta | 同事件聚合且不同事件不误合并 |
 | Phase 6 | Fact Ledger | 事实、证据、冲突、结构化 AI Provider | 无来源事实为零，冲突不被覆盖 |
@@ -141,7 +141,9 @@ uv run pytest
 
 ---
 
-## Phase 3：Normalize + Exact Deduplicate（预计 3～5 个开发日）
+## Phase 3：Normalize + Exact Deduplicate（已完成，2026-08-10）
+
+> 状态：已完成。规范化规则版本化、`body_hash` 与 `dedup_candidates` 已实现；真实数据 24 条全部规范化，重复候选仅标记不合并。
 
 ### 具体内容
 
@@ -165,6 +167,14 @@ uv run pytest
 - 人工定义的 exact-duplicate fixture 召回 100%；
 - 非重复 fixture 无误删；
 - 相同输入与规则版本得到相同结果。
+
+### 验收结果（2026-08-10）
+
+- `normalize` / `dedupe` CLI 可用且按规则版本幂等；
+- 真实采集 24 条全部完成规范化，Inter 正文完整落库；
+- 去重候选表只标记不合并，跨源同正文/同 canonical URL 有测试覆盖；
+- 56 个离线测试通过，mypy/Ruff 零告警。
+
 
 ---
 

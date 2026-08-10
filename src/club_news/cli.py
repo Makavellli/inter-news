@@ -12,9 +12,12 @@ import typer
 
 from club_news import __version__
 from club_news.config.loader import ConfigLoadError, load_config
+from club_news.config.models import ConfigBundle
 from club_news.config.redaction import redact_yaml
 from club_news.logging_setup import configure_logging
-from club_news.pipeline.collector import CollectSummary, collect_club
+from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
+from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.normalizer import normalize_club
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
 from club_news.sources.http import HttpClient
@@ -24,7 +27,8 @@ from club_news.storage.db import (
     database_url_from_config,
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
-from club_news.storage.models import JobStatus
+from club_news.storage.models import JobStatus, StageStatus
+from club_news.storage.repository import JobRunRepository, StageRunRepository
 
 app = typer.Typer(
     name="club-news",
@@ -63,6 +67,14 @@ def main(
 
 def _resolve_config_dir(value: str | None) -> Path:
     return Path(value) if value else Path(os.getenv("CLUB_NEWS_CONFIG_DIR", "config"))
+
+
+def _require_club(club: str | None, bundle: ConfigBundle) -> str:
+    club_id = club or bundle.app.default_club
+    if club_id is None:
+        typer.secho("未指定 --club 且配置缺少 default_club", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    return club_id
 
 
 @config_app.command("validate")
@@ -225,6 +237,94 @@ def collect_cmd(
     _print_collect_summary(summary)
     if summary.status == JobStatus.FAILED:
         raise typer.Exit(code=2)
+
+
+@app.command("normalize")
+def normalize_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Recompute normalization fields and content hashes for a club."""
+    updated = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="normalize",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="normalize", ordering=1)
+            stages.start(stage)
+            updated = normalize_club(session, club_id=club_id, rules=bundle.normalization)
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"updated": updated})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"规范化失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 规范化完成: 更新 {updated} 条", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("dedupe")
+def dedupe_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Detect exact-duplicate candidates; nothing is merged or removed."""
+    created = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="dedupe",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="dedupe", ordering=1)
+            stages.start(stage)
+            created = dedupe_club(
+                session, club_id=club_id, rules_version=bundle.normalization.rules_version
+            )
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"created": created})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"去重失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 去重候选完成: 新增 {created} 对", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:
