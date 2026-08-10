@@ -125,6 +125,14 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 - Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
 - 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。
 
+## 9.1 当前存储表
+
+- 运行：`job_runs`、`stage_runs`、`source_runs`、`job_locks`。
+- 采集：`news_items`、`retrieved_artifacts`、`dedup_candidates`。
+- 语义：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
+- 质量：`quality_evaluations`。
+
+Schema 只通过 Alembic 迁移演进（0001～0010），不使用 `create_all()` 代替正式迁移。
 ## 10. 演进边界
 
 SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。

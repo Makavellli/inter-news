@@ -28,6 +28,17 @@
 - 恢复：先回滚代码/配置，再恢复数据库，最后重跑 `run`。
 - 排障：先看 `execution-report.json` 的 stage error，再按 `docs/onboarding/07-debugging-faq.md` 定位。
 
+## 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `CLUB_NEWS_ENV` | `development` | 运行环境标签 |
+| `CLUB_NEWS_CONFIG_DIR` | `config` | 配置目录 |
+| `CLUB_NEWS_DATA_DIR` | `app.yaml paths.data` | 数据目录 |
+| `CLUB_NEWS_OUTPUT_DIR` | `app.yaml paths.outputs` | 输出目录 |
+| `CLUB_NEWS_DATABASE_URL` | `sqlite:///data/club_news.db` | SQLite 连接串 |
+
+密钥只从环境变量读取；`.env` 不提交，样例见 `.env.example`。
 ## 已知限制
 
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。

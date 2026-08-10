@@ -11,13 +11,23 @@ uv run club-news source test fcinternews --since-hours 12
 uv run club-news collect --club inter --since-hours 12
 uv run club-news normalize --club inter
 uv run club-news dedupe --club inter
+uv run club-news provenance --club inter
+uv run club-news stories --club inter
+uv run club-news facts --club inter
+uv run club-news score --club inter
+uv run club-news report --club inter
+uv run club-news run --club inter
+uv run club-news evaluate --club inter --gold <gold.json>
+uv run club-news quality --club inter
+uv run club-news locks
 uv run club-news db status
 uv run pytest
 ```
 
 - `collect`：采集并写入 `news_items` / `retrieved_artifacts`。
 - `normalize`：重算 URL/正文规范化与 `body_hash`（按规则版本幂等）。
-- `dedupe`：生成精确去重候选（只标记，不合并）。
+- dedupe：生成精确去重候选（只标记，不合并）。
+- un：完整流水线；evaluate / quality：影子运行评测；locks：查看活动锁。
 - `source test` 只验证采集不落库。
 
 ## 当前 CI

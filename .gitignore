@@ -31,3 +31,6 @@ logs/
 # Browser artifacts
 playwright-report/
 test-results/
+
+# Local evaluation sheets
+gold-*.json

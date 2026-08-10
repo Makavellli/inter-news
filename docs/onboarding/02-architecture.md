@@ -19,7 +19,8 @@ flowchart TD
 - YAML 是静态配置唯一事实源；证据：`docs/adr/0002-config-source-of-truth.md`。
 - AI 和调度均可替换；证据：`docs/adr/0003-ai-and-scheduling-boundaries.md`。
 - SQLite 通过 Alembic 迁移演进；证据：`docs/adr/0004-sqlite-and-migrations.md`。
-- Phase 1 已实现配置、运行状态存储与结构化日志。
+- 来源追踪、Story、Fact、评分、日报与流水线编排决策见 `docs/adr/0005..0011`。
+- Phase 1～9 已实现；Phase 10 影子运行观察待执行。
 
 ### 关键依赖纪律
 
