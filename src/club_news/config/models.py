@@ -208,6 +208,17 @@ class NormalizationConfig(BaseModel):
     text: TextNormalizationRules = Field(default_factory=TextNormalizationRules)
 
 
+class ClusteringConfig(BaseModel):
+    """Versioned story clustering rules."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = Field(default="1", pattern=r"^\d+$")
+    title_similarity_threshold: float = Field(default=0.78, ge=0.0, le=1.0)
+    min_shared_tokens: int = Field(default=2, ge=1, le=10)
+    stale_days: int = Field(default=7, ge=1, le=90)
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
@@ -233,6 +244,7 @@ class ConfigBundle(BaseModel):
     reporters: list[ReporterConfig]
     scoring: ScoringConfig
     normalization: NormalizationConfig
+    clustering: ClusteringConfig
     prompts: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

@@ -136,6 +136,18 @@ def tmp_config_dir(tmp_path: Path) -> Path:
             "text": {"normalize_unicode": True, "collapse_whitespace": True},
         },
     )
+
+    write_yaml(
+        root / "clustering.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "title_similarity_threshold": 0.78,
+            "min_shared_tokens": 2,
+            "stale_days": 7,
+        },
+    )
     return root
 
 

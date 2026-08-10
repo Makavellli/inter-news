@@ -15,9 +15,11 @@ from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle
 from club_news.config.redaction import redact_yaml
 from club_news.logging_setup import configure_logging
+from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.normalizer import normalize_club
+from club_news.pipeline.provenance import analyze_provenance
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
 from club_news.sources.http import HttpClient
@@ -324,6 +326,102 @@ def dedupe_cmd(
         typer.secho(f"去重失败: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     typer.secho(f"[OK] 去重候选完成: 新增 {created} 对", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("provenance")
+def provenance_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Derive publisher and origin/reporter edges for a club."""
+    created = 0
+    unknown = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="provenance",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="provenance", ordering=1)
+            stages.start(stage)
+            created, unknown = analyze_provenance(
+                session, club_id=club_id, reporters=bundle.reporters
+            )
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"created": created})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"来源追踪失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(
+        f"[OK] 来源追踪完成: 生成 {created} 条关系 (未知来源 {unknown})", fg=typer.colors.GREEN
+    )
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("stories")
+def stories_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Cluster news items into stories and refresh lifecycle."""
+    created = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="stories",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="stories", ordering=1)
+            stages.start(stage)
+            created, total = cluster_stories(session, club_id=club_id, rules=bundle.clustering)
+            updated = update_story_lifecycle(session, club_id=club_id, rules=bundle.clustering)
+            stages.finish(
+                stage,
+                status=StageStatus.SUCCESS,
+                stats={"created": created, "total": total, "lifecycle": updated},
+            )
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"Story 聚类失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] Story 聚类完成: 新建 {created} 个", fg=typer.colors.GREEN)
     typer.echo(f"  Job: {job_id}")
 
 

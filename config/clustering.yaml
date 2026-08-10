@@ -1,0 +1,6 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+title_similarity_threshold: 0.78
+min_shared_tokens: 2
+stale_days: 7
