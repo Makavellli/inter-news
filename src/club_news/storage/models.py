@@ -378,3 +378,23 @@ class StoryDecisionRecord(Base):
     explanation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     decided_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class DailyReportRecord(Base):
+    """One generated daily report."""
+
+    __tablename__ = "daily_reports"
+    __table_args__ = (
+        UniqueConstraint("club_id", "report_date", name="uq_daily_reports_club_date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    report_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    render_paths: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )

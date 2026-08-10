@@ -7,6 +7,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import typer
 from sqlalchemy import func, select
@@ -23,6 +24,7 @@ from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
+from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.scorer import score_stories
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
@@ -520,6 +522,67 @@ def score_cmd(
         raise typer.Exit(code=2) from exc
     level_summary = ", ".join(f"{level}={count}" for level, count in rows)
     typer.secho(f"[OK] 评分完成: 处理 {scored} 个 Story ({level_summary})", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("report")
+def report_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="日报日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Build and render the daily report for a club."""
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="report",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="report", ordering=1)
+            stages.start(stage)
+            record, paths = build_daily_report(
+                session,
+                club_id=club_id,
+                report_date=date_value,
+                outputs_root=outputs_root,
+            )
+            stages.finish(
+                stage,
+                status=StageStatus.SUCCESS,
+                stats={"items": sum(len(v) for v in record.data["sections"].values())},
+            )
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"日报生成失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 日报生成完成: {date_value}", fg=typer.colors.GREEN)
+    for name, path in paths.items():
+        typer.echo(f"  {name}: {path}")
     typer.echo(f"  Job: {job_id}")
 
 

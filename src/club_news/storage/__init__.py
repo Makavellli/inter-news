@@ -3,6 +3,7 @@
 from club_news.storage.db import create_engine, create_session_factory, database_url_from_config
 from club_news.storage.models import (
     Base,
+    DailyReportRecord,
     DedupCandidateRecord,
     ErrorCategory,
     FactEvidenceRecord,
@@ -31,6 +32,7 @@ from club_news.storage.repository import (
 
 __all__ = [
     "Base",
+    "DailyReportRecord",
     "DedupCandidateRecord",
     "ErrorCategory",
     "FactEvidenceRecord",
