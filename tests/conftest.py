@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture()
+def tmp_path() -> Path:
+    """沙箱内可写的临时目录: 放于仓库 .pytest-tmp 下, 不入 Git。"""
+    root = REPO_ROOT / ".pytest-tmp" / uuid.uuid4().hex
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 def write_yaml(path: Path, data: dict[str, object]) -> None:

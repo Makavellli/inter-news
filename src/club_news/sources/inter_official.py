@@ -1,3 +1,5 @@
+# 中文业务说明: Inter 官网适配器, 解析 __NEXT_DATA__。
+
 """Inter.it official news adapter (Next.js __NEXT_DATA__ based)."""
 
 from __future__ import annotations

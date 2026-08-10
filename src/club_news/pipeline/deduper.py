@@ -1,3 +1,5 @@
+# 中文业务说明: 精确去重候选, 只标记不合并。
+
 """Exact duplicate candidate detection (mark only, no merging)."""
 
 from __future__ import annotations

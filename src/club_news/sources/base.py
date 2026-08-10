@@ -1,3 +1,5 @@
+# 中文业务说明: 信源适配器统一契约。
+
 """Source adapter contracts shared by all collectors."""
 
 from __future__ import annotations

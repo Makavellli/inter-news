@@ -1,3 +1,5 @@
+# 中文业务说明: 从已评分 Story 构建结构化日报并渲染。
+
 """Daily report builder: select scored stories and render JSON/Markdown/HTML."""
 
 from __future__ import annotations

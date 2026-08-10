@@ -1,3 +1,5 @@
+# 中文业务说明: 安全 HTTP 客户端, 含重试/限速/SSRF 防护。
+
 """Safe async HTTP client with retries, rate limiting and SSRF guard."""
 
 from __future__ import annotations

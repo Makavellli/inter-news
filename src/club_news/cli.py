@@ -785,6 +785,47 @@ def _print_metrics_vs_targets(
         typer.secho(f"  [{mark}] {label}", fg=color)
 
 
+@app.command("progress")
+def progress_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="日报日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """查看当前流水线采集进度。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        progress_path = outputs_root / date_value / "inter" / "progress.json"
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not progress_path.is_file():
+        typer.echo("暂无进行中的任务进度")
+        return
+    payload = json.loads(progress_path.read_text(encoding="utf-8"))
+    stage = payload.get("stage") or "-"
+    index = payload.get("stage_index", 0)
+    total = payload.get("stage_total", 0)
+    typer.echo(f"当前阶段: {stage} ({index}/{total})")
+    for source in payload.get("sources", []):
+        mark = {"success": "ok", "failed": "ERR", "running": "RUN", "pending": "--"}.get(
+            source.get("status"), "??"
+        )
+        items = source.get("items", 0)
+        error = f" ({source.get('error')})" if source.get("error") else ""
+        typer.echo(f"  {mark} {source.get('source_id')} 采集 {items} 条{error}")
+    typer.echo(f"更新时间: {payload.get('updated_at')}")
+
+
 def _print_collect_summary(summary: CollectSummary) -> None:
     status = summary.status.value
     color = (

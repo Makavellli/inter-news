@@ -1,3 +1,5 @@
+# 中文业务说明: 数据库锁, 防止同一任务重复触发。
+
 """Simple database-backed job lock with heartbeat and expiry."""
 
 from __future__ import annotations

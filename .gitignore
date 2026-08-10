@@ -34,3 +34,6 @@ test-results/
 
 # Local evaluation sheets
 gold-*.json
+.pytest-tmp/
+.uv-cache/
+.pre-commit-cache/

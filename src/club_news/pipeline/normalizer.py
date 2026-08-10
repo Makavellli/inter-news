@@ -1,3 +1,5 @@
+# 中文业务说明: URL/正文规范化与内容 hash, 按规则版本幂等。
+
 """Normalization stage: versioned URL/text normalization and content hash."""
 
 from __future__ import annotations

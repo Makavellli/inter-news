@@ -1,3 +1,5 @@
+# 中文业务说明: 仓储层, 负责幂等写入与查询。
+
 """Small repositories over runtime run tables used by later phases."""
 
 from __future__ import annotations

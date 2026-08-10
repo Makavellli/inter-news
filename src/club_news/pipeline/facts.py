@@ -1,3 +1,5 @@
+# 中文业务说明: 事实账本, 候选必须绑定证据, 冲突分组保留。
+
 """Fact ledger stage: rule + AI candidates, evidence binding and conflicts."""
 
 from __future__ import annotations

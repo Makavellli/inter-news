@@ -1,3 +1,5 @@
+# 中文业务说明: 来源追踪, 区分发布者/原始记者/转载。
+
 """Provenance stage: publisher and origin/reporter edges from article text."""
 
 from __future__ import annotations

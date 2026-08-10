@@ -1,3 +1,5 @@
+# 中文业务说明: 单俱乐部采集编排, 单信源失败不影响其他源。
+
 """Club collection orchestration with per-source failure isolation."""
 
 from __future__ import annotations

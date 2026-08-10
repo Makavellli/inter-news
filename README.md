@@ -84,10 +84,12 @@ migrations/         Alembic 迁移（0001～0010）
 1. [需求与 MVP 文档审核](docs/requirements-review.md)
 2. [系统架构](docs/architecture.md)
 3. [阶段性迭代计划](ROADMAP.md)
-4. [架构决策记录](docs/adr/README.md)
-5. [运行手册](docs/operations/runbook.md)
-6. [变更日志](docs/CHANGELOG.md)
-7. [新成员手册](docs/onboarding/00-overview.md)
+4. [公众号/视频演进计划](docs/EVOLUTION_PLAN.md)
+5. [架构决策记录](docs/adr/README.md)
+6. [运行手册](docs/operations/runbook.md)
+7. [采集进度说明](docs/collection-progress.md)
+8. [新成员手册](docs/onboarding/00-overview.md)
+9. [变更日志](docs/CHANGELOG.md)
 
 ## 版本策略
 

@@ -1,19 +1,22 @@
 # 变更日志
 
-## 0.3.0（2026-08-10）
+## 0.3.0（2026-08-10/11）
 
-- Phase 7～10：评分、日报/卡片、流水线编排、锁、执行报告与质量评测。
-- 新增命令：`report`、`run`、`locks`、`evaluate`、`quality`。
-- 新增迁移 0007～0010：`story_decisions`、`daily_reports`、`job_locks`、`quality_evaluations`。
+- 新增采集进度：`progress.json` 实时写入 + `club-news progress` 查看。
+- 新增公众号/视频演进计划：`docs/EVOLUTION_PLAN.md`。
+- 新增业务流程图与数据流程图：`docs/architecture.md`。
+- 日报输出改为国际米兰黑蓝主题。
+- 业务代码补充简洁中文注释。
+- Phase 4～10 功能交付：来源追踪、Story、Fact、评分、日报、卡片、编排、评测。
 
 ## 0.2.0（2026-08-10）
 
-- Phase 3～6：规范化与去重候选、来源追踪、Story、Fact 与 AI Provider 边界。
-- 新增命令：`normalize`、`dedupe`、`provenance`、`stories`、`facts`、`score`。
-- 新增迁移 0003～0006。
+- Phase 3：版本化规范化、内容 hash、精确去重候选。
 
 ## 0.1.0（2026-08-10）
 
-- Phase 1～2：工程初始化、配置与数据库基础、Inter Official 与 FCInterNews 采集。
-- 新增命令：`config`、`db`、`source`、`collect`。
-- 新增迁移 0001～0002。
+- Phase 1/2：配置、SQLite 迁移、采集框架与 Inter/FCInterNews 适配器。
+
+## 0.0.0（2026-08-10）
+
+- V0：工程初始化、文档与 CI。

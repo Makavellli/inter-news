@@ -136,3 +136,39 @@ Schema 只通过 Alembic 迁移演进（0001～0010），不使用 `create_all()
 ## 10. 演进边界
 
 SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。
+
+
+## 11. 每日业务流程图（端到端）
+
+```mermaid
+flowchart LR
+  T["定时触发<br/>每日早晨"] --> R["run 全流水线"]
+  R --> C["采集<br/>Inter Official + FCInterNews"]
+  C --> N["规范化 + 精确去重候选"]
+  N --> P["来源追踪<br/>Publisher/Origin/Reporter"]
+  P --> S["Story 聚类 + 生命周期"]
+  S --> F["Fact Ledger + 冲突组"]
+  F --> SC["评分<br/>Confidence/Importance"]
+  SC --> D["DailyReport JSON"]
+  D --> RD["Markdown / HTML / 卡片"]
+  RD --> H["人工审核"]
+  H -->|"MVP 1.0"| W["公众号草稿/发布（规划中）"]
+  W -.->|"后期"| V["视频版日报（规划中）"]
+```
+
+## 12. 数据流程图
+
+```mermaid
+flowchart LR
+  SRC["信源 (RSS/HTML)"] --> ART["retrieved_artifacts<br/>响应证据 hash + 预览"]
+  SRC --> NI["news_items<br/>幂等 (source_id, external_id)"]
+  NI --> DC["dedup_candidates<br/>只标记不合并"]
+  NI --> PE["provenance_edges<br/>publisher/origin/reporter"]
+  NI --> SM["story_members"]
+  SM --> ST["stories"]
+  ST --> FA["facts + fact_evidence"]
+  ST --> SD["story_decisions"]
+  SD --> DR["daily_reports"]
+  DR --> OUT["outputs/<date>/inter/<br/>JSON/MD/HTML/cards"]
+  RUN["job_runs/stage_runs/source_runs<br/>job_locks/quality_evaluations"] -. 审计与进度 .-> OUT
+```

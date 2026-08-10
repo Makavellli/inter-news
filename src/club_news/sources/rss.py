@@ -1,3 +1,5 @@
+# 中文业务说明: 通用 RSS/Atom 列表适配器。
+
 """Generic RSS/Atom list adapter."""
 
 from __future__ import annotations

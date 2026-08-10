@@ -1,3 +1,5 @@
+# 中文业务说明: 影子运行人工评测指标与记录。
+
 """Shadow-run evaluation: metrics computation and persistence."""
 
 from __future__ import annotations

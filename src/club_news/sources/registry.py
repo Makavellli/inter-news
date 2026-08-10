@@ -1,3 +1,5 @@
+# 中文业务说明: 信源适配器注册表。
+
 """Source adapter registry."""
 
 from __future__ import annotations

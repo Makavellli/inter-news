@@ -47,7 +47,7 @@ dev = [
 packages = ["src/club_news"]
 
 [tool.pytest.ini_options]
-addopts = "-ra --strict-config --strict-markers"
+addopts = "-ra --strict-config --strict-markers -p no:cacheprovider"
 testpaths = ["tests"]
 
 [tool.coverage.run]

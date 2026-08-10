@@ -1,3 +1,5 @@
+# 中文业务说明: FCInterNews 适配器, RSS 列表 + 详情正文。
+
 """FCInterNews adapter: RSS list plus detail page body extraction."""
 
 from __future__ import annotations

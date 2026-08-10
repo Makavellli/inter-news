@@ -1,3 +1,5 @@
+# 中文业务说明: 置信度与重要度分离, 输出可解释的发布层级。
+
 """Scoring stage: confidence, importance and editorial publish level."""
 
 from __future__ import annotations

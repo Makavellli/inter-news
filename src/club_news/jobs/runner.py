@@ -1,3 +1,5 @@
+# 中文业务说明: 全流水线编排, 含锁/断点续跑/进度/执行报告。
+
 """End-to-end pipeline runner with lock, resume and execution report."""
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from club_news.ai.providers import MockProvider
 from club_news.config.models import ConfigBundle
 from club_news.jobs.locker import acquire_lock, release_lock
+from club_news.jobs.progress import ProgressTracker
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import config_hash
 from club_news.pipeline.deduper import dedupe_club
@@ -101,11 +104,19 @@ def run_pipeline(
         if not acquire_lock(session, lock_key=lock_key, run_id=run.id):
             raise RuntimeError(f"lock busy: {lock_key}")
         jobs.start(run)
+        tracker = ProgressTracker(
+            outputs_root / report_date / "inter" / "progress.json",
+            run_id=run.id,
+            club_id=club_id,
+            report_date=report_date,
+            stages=STAGES,
+        )
         try:
             resume_index = STAGES.index(resume_from) if resume_from in STAGES else 0
             for index, stage in enumerate(STAGES):
                 if index < resume_index:
                     continue
+                tracker.begin_stage(stage, index)
                 outcome = _run_stage(
                     session,
                     run_id=run.id,
@@ -117,6 +128,7 @@ def run_pipeline(
                     outputs_root=outputs_root,
                     registry=registry,
                     http=http,
+                    tracker=tracker,
                 )
                 outcomes.append(outcome)
                 if not outcome.ok:
@@ -165,6 +177,7 @@ def _run_stage(
     outputs_root: Path,
     registry: SourceRegistry,
     http: HttpClient,
+    tracker: ProgressTracker,
 ) -> StageOutcome:
     stages = StageRunRepository(session)
     stage_run = stages.create(job_run_id=run_id, stage=stage, ordering=STAGES.index(stage))
@@ -181,6 +194,7 @@ def _run_stage(
             report_date=report_date,
             outputs_root=outputs_root,
             registry=registry,
+            tracker=tracker,
             http=http,
         )
     except Exception as exc:
@@ -211,6 +225,7 @@ def _dispatch(
     outputs_root: Path,
     registry: SourceRegistry,
     http: HttpClient,
+    tracker: ProgressTracker,
 ) -> None:
     if stage == "collect":
         asyncio.run(
@@ -222,6 +237,7 @@ def _dispatch(
                 since=since,
                 registry=registry,
                 http=http,
+                tracker=tracker,
             )
         )
     elif stage == "normalize":
@@ -266,9 +282,11 @@ async def _collect_inline(
     since: datetime,
     registry: SourceRegistry,
     http: HttpClient,
+    tracker: ProgressTracker,
 ) -> None:
     sources = [source for source in bundle.sources if source.enabled and source.club_id == club_id]
     for source in sources:
+        tracker.begin_source(source.id)
         source_runs = SourceRunRepository(session)
         source_run = source_runs.create(
             job_run_id=run_id,
@@ -287,18 +305,21 @@ async def _collect_inline(
                 status=SourceStatus.SUCCESS,
                 fetched_count=len(result.items),
             )
+            tracker.finish_source(source.id, ok=True, items=len(result.items))
         except SourceError as exc:
             source_runs.finish(
                 source_run,
                 status=SourceStatus.FAILED,
                 error_message=str(exc),
             )
+            tracker.finish_source(source.id, ok=False, error=str(exc))
         except Exception as exc:
             source_runs.finish(
                 source_run,
                 status=SourceStatus.FAILED,
                 error_message=str(exc),
             )
+            tracker.finish_source(source.id, ok=False, error=str(exc))
 
 
 def _write_execution_report(

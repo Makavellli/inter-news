@@ -1,4 +1,4 @@
-"""Safe, deterministic HTML rendering of a daily report."""
+"""每日日报 HTML 渲染(国际米兰黑蓝主题, 自包含样式)。"""
 
 from __future__ import annotations
 
@@ -7,16 +7,65 @@ from typing import Any
 
 _SECTION_TITLES = {"headline": "今日头条", "news": "新闻", "brief": "简讯"}
 
+_THEME_CSS = """
+:root {
+  --navy: #0b1e3f;
+  --blue: #3b82f6;
+  --gold: #ffd75e;
+  --bg: #f4f6fb;
+  --text: #1c2430;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Microsoft YaHei", sans-serif;
+}
+.brand {
+  background: linear-gradient(135deg, var(--navy), #142a55);
+  color: #fff;
+  padding: 36px 28px;
+}
+.brand h1 { margin: 0; font-size: 34px; letter-spacing: 2px; }
+.brand .date { opacity: 0.85; margin-top: 6px; }
+main { max-width: 760px; margin: 0 auto; padding: 24px; }
+h2 {
+  color: var(--navy);
+  border-left: 6px solid var(--blue);
+  padding-left: 10px;
+}
+article {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+article h3 { color: var(--navy); margin: 0 0 8px; }
+article .tag {
+  color: var(--gold);
+  background: var(--navy);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+a { color: var(--blue); }
+"""
+
 
 def render_html(report: dict[str, Any]) -> str:
+    """把结构化日报渲染为自包含 HTML, 空栏目不输出。"""
     parts = [
         "<!DOCTYPE html>",
         '<html lang="zh-CN">',
-        '<head><meta charset="utf-8"><title>',
-        html.escape(f"国际米兰每日新闻 {report['report_date']}"),
-        "</title></head>",
-        "<body>",
-        f"<h1>国际米兰每日新闻 {html.escape(report['report_date'])}</h1>",
+        '<head><meta charset="utf-8">',
+        "<title>INTER DAILY</title>",
+        f"<style>{_THEME_CSS}</style>",
+        "</head><body>",
+        '<div class="brand">',
+        "<h1>INTER DAILY</h1>",
+        f'<div class="date">国际米兰每日新闻 · {html.escape(report["report_date"])}</div>',
+        "</div><main>",
     ]
     for section_key, items in report["sections"].items():
         if not items:
@@ -24,7 +73,12 @@ def render_html(report: dict[str, Any]) -> str:
         parts.append(f"<h2>{html.escape(_SECTION_TITLES.get(section_key, section_key))}</h2>")
         for item in items:
             parts.append("<article>")
-            parts.append(f"<h3>{html.escape(item['title'])}</h3>")
+            tags = []
+            if item.get("qualifier"):
+                tags.append('<span class="tag">单一来源</span>')
+            if item.get("delta") == "new":
+                tags.append('<span class="tag">新</span>')
+            parts.append(f"<h3>{html.escape(item['title'])} {' '.join(tags)}</h3>")
             if item.get("summary"):
                 parts.append(f"<p>{html.escape(item['summary'])}</p>")
             for source in item.get("sources", []):
@@ -33,5 +87,5 @@ def render_html(report: dict[str, Any]) -> str:
                     f"{html.escape(source['source_name'])}</a></p>"
                 )
             parts.append("</article>")
-    parts.append("</body></html>")
+    parts.append("</main></body></html>")
     return "\n".join(parts)

@@ -1,3 +1,5 @@
+# 中文业务说明: Story 聚类与生命周期, 重复(文章)与事件(Story)分离。
+
 """Story clustering and lifecycle management."""
 
 from __future__ import annotations
