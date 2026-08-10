@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from sqlalchemy import func, select
 
 from club_news import __version__
+from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle
 from club_news.config.redaction import redact_yaml
@@ -18,8 +20,10 @@ from club_news.logging_setup import configure_logging
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
+from club_news.pipeline.scorer import score_stories
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
 from club_news.sources.http import HttpClient
@@ -29,7 +33,7 @@ from club_news.storage.db import (
     database_url_from_config,
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
-from club_news.storage.models import JobStatus, StageStatus
+from club_news.storage.models import JobStatus, StageStatus, StoryDecisionRecord
 from club_news.storage.repository import JobRunRepository, StageRunRepository
 
 app = typer.Typer(
@@ -422,6 +426,100 @@ def stories_cmd(
         typer.secho(f"Story 聚类失败: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     typer.secho(f"[OK] Story 聚类完成: 新建 {created} 个", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("facts")
+def facts_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Extract facts with evidence and group contradictions."""
+    created = 0
+    conflicts = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="facts",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="facts", ordering=1)
+            stages.start(stage)
+            created, conflicts = build_facts(session, club_id=club_id, provider=MockProvider())
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"created": created})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"事实抽取失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 事实抽取完成: 新建 {created} 条 (冲突组 {conflicts})", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("score")
+def score_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Score stories and record editorial decisions."""
+    scored = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="score",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="score", ordering=1)
+            stages.start(stage)
+            scored = score_stories(session, club_id=club_id, rules=bundle.scoring)
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"scored": scored})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+        with session_factory() as session:
+            rows = session.execute(
+                select(StoryDecisionRecord.publish_level, func.count())
+                .where(StoryDecisionRecord.club_id == club_id)
+                .group_by(StoryDecisionRecord.publish_level)
+            ).all()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"评分失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    level_summary = ", ".join(f"{level}={count}" for level, count in rows)
+    typer.secho(f"[OK] 评分完成: 处理 {scored} 个 Story ({level_summary})", fg=typer.colors.GREEN)
     typer.echo(f"  Job: {job_id}")
 
 

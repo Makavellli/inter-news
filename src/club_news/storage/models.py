@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -309,3 +310,71 @@ class StoryMemberRecord(Base):
     )
     role: Mapped[str] = mapped_column(String(24), nullable=False, default="source")
     added_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class FactRecord(Base):
+    """A statement extracted from a story with bound evidence."""
+
+    __tablename__ = "facts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    story_id: Mapped[str] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    contradiction_group_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True, index=True
+    )
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class FactEvidenceRecord(Base):
+    """One news item supporting/contradicting a fact."""
+
+    __tablename__ = "fact_evidence"
+    __table_args__ = (
+        UniqueConstraint("fact_id", "news_item_id", "role", name="uq_fact_evidence_item_role"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    fact_id: Mapped[str] = mapped_column(
+        ForeignKey("facts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    news_item_id: Mapped[str] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class StoryDecisionRecord(Base):
+    """Audited scoring decision for one story."""
+
+    __tablename__ = "story_decisions"
+    __table_args__ = (
+        UniqueConstraint("story_id", "rules_version", name="uq_story_decisions_story_rules"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    story_id: Mapped[str] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    importance: Mapped[float] = mapped_column(Float, nullable=False)
+    publish_level: Mapped[str] = mapped_column(String(16), nullable=False)
+    rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    qualifier: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    explanation: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    decided_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)

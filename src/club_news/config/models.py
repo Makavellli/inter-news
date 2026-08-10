@@ -123,21 +123,56 @@ class PublishThresholds(BaseModel):
     body: float | None = None
 
 
-class ThresholdSet(BaseModel):
-    """Named threshold group (confidence or importance)."""
+class ConfidenceWeights(BaseModel):
+    """Confidence weights by evidence strength."""
 
     model_config = ConfigDict(extra="forbid")
 
+    official: float = 1.0
+    two_independent: float = 0.93
+    single_reported: float = 0.65
+    unknown: float = 0.25
+    conflict: float = 0.0
+
+
+class ImportanceWeights(BaseModel):
+    """Importance weights by story category."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    official: float = 95.0
+    transfer: float = 80.0
+    injury: float = 85.0
+    match: float = 70.0
+    interview: float = 60.0
+    training: float = 55.0
+    social: float = 30.0
+    other: float = 50.0
+
+
+class ConfidenceRules(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = Field(default="1", pattern=r"^\d+$")
+    weights: ConfidenceWeights = Field(default_factory=ConfidenceWeights)
+    publish_thresholds: PublishThresholds = Field(default_factory=PublishThresholds)
+
+
+class ImportanceRules(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = Field(default="1", pattern=r"^\d+$")
+    weights: ImportanceWeights = Field(default_factory=ImportanceWeights)
     publish_thresholds: PublishThresholds = Field(default_factory=PublishThresholds)
 
 
 class ScoringConfig(BaseModel):
-    """Scoring policy shape; thresholds stay null until calibrated."""
+    """Versioned confidence and importance scoring policy."""
 
     model_config = ConfigDict(extra="forbid")
 
-    confidence: ThresholdSet
-    importance: ThresholdSet
+    confidence: ConfidenceRules
+    importance: ImportanceRules
 
 
 class PathsConfig(BaseModel):

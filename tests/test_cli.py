@@ -73,7 +73,7 @@ def test_db_upgrade_and_status(tmp_config_dir: Path) -> None:
     status = runner.invoke(app, ["db", "status", "--config-dir", str(tmp_config_dir)])
 
     assert status.exit_code == 0
-    assert "0005" in status.stdout
+    assert "0007" in status.stdout
 
 
 def test_db_status_reports_unmigrated(tmp_config_dir: Path) -> None:

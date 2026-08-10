@@ -115,8 +115,27 @@ def tmp_config_dir(tmp_path: Path) -> Path:
         {
             "schema_version": 1,
             "status": "draft",
-            "confidence": {"publish_thresholds": {"main": None, "news": None, "brief": None}},
-            "importance": {"publish_thresholds": {"headline": None, "body": None, "brief": None}},
+            "confidence": {
+                "rules_version": "1",
+                "weights": {
+                    "official": 1.0,
+                    "two_independent": 0.93,
+                    "single_reported": 0.65,
+                    "unknown": 0.25,
+                    "conflict": 0.0,
+                },
+                "publish_thresholds": {"main": 0.9, "news": 0.7, "brief": 0.5},
+            },
+            "importance": {
+                "rules_version": "1",
+                "weights": {
+                    "official": 95,
+                    "transfer": 80,
+                    "injury": 85,
+                    "other": 50,
+                },
+                "publish_thresholds": {"headline": 85, "body": 65, "brief": 45},
+            },
         },
     )
     write_yaml(
