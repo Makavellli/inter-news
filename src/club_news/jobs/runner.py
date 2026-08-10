@@ -1,0 +1,332 @@
+"""End-to-end pipeline runner with lock, resume and execution report."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from club_news.ai.providers import MockProvider
+from club_news.config.models import ConfigBundle
+from club_news.jobs.locker import acquire_lock, release_lock
+from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
+from club_news.pipeline.collector import config_hash
+from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.facts import build_facts
+from club_news.pipeline.normalizer import normalize_club
+from club_news.pipeline.provenance import analyze_provenance
+from club_news.pipeline.report import build_daily_report
+from club_news.pipeline.scorer import score_stories
+from club_news.render.cards import render_cards
+from club_news.sources import SourceRegistry, build_default_registry
+from club_news.sources.base import SourceError
+from club_news.sources.http import HttpClient
+from club_news.storage.models import (
+    DailyReportRecord,
+    JobStatus,
+    SourceStatus,
+    StageStatus,
+)
+from club_news.storage.repository import (
+    JobRunRepository,
+    NewsItemRepository,
+    RetrievedArtifactRepository,
+    SourceRunRepository,
+    StageRunRepository,
+)
+
+STAGES = [
+    "collect",
+    "normalize",
+    "dedupe",
+    "provenance",
+    "stories",
+    "facts",
+    "score",
+    "report",
+    "cards",
+]
+
+
+@dataclass(frozen=True)
+class StageOutcome:
+    name: str
+    ok: bool
+    seconds: float
+    error: str | None
+
+
+@dataclass(frozen=True)
+class RunResult:
+    job_run_id: str
+    lock_key: str
+    status: JobStatus
+    stages: list[StageOutcome]
+    execution_report: Path
+
+
+def run_pipeline(
+    *,
+    bundle: ConfigBundle,
+    club_id: str,
+    since: datetime,
+    report_date: str,
+    session_factory: sessionmaker[Session],
+    outputs_root: Path,
+    resume_from: str | None = None,
+    dry_run: bool = False,
+    registry: SourceRegistry | None = None,
+    http: HttpClient | None = None,
+) -> RunResult:
+    lock_key = f"run:{club_id}:{report_date}"
+    registry = registry or build_default_registry()
+    http = http or HttpClient()
+
+    outcomes: list[StageOutcome] = []
+    job_status = JobStatus.SUCCESS
+    with session_factory() as session:
+        jobs = JobRunRepository(session)
+        run = jobs.create(
+            club_id=club_id,
+            config_version=str(bundle.schema_version),
+            config_hash=config_hash(bundle),
+            trigger="run",
+        )
+        if not acquire_lock(session, lock_key=lock_key, run_id=run.id):
+            raise RuntimeError(f"lock busy: {lock_key}")
+        jobs.start(run)
+        try:
+            resume_index = STAGES.index(resume_from) if resume_from in STAGES else 0
+            for index, stage in enumerate(STAGES):
+                if index < resume_index:
+                    continue
+                outcome = _run_stage(
+                    session,
+                    run_id=run.id,
+                    stage=stage,
+                    bundle=bundle,
+                    club_id=club_id,
+                    since=since,
+                    report_date=report_date,
+                    outputs_root=outputs_root,
+                    registry=registry,
+                    http=http,
+                )
+                outcomes.append(outcome)
+                if not outcome.ok:
+                    job_status = JobStatus.FAILED
+                    break
+            if dry_run:
+                session.rollback()
+            else:
+                jobs.finish(run, status=job_status)
+                session.commit()
+        except Exception as exc:
+            job_status = JobStatus.FAILED
+            if not any(outcome.name == "error" for outcome in outcomes):
+                outcomes.append(StageOutcome("error", False, 0.0, str(exc)))
+            session.rollback()
+        finally:
+            release_lock(session, lock_key=lock_key)
+            session.commit()
+
+    execution_report = _write_execution_report(
+        outputs_root,
+        report_date,
+        run_id=run.id,
+        club_id=club_id,
+        status=job_status,
+        outcomes=outcomes,
+    )
+    return RunResult(
+        job_run_id=run.id,
+        lock_key=lock_key,
+        status=job_status,
+        stages=outcomes,
+        execution_report=execution_report,
+    )
+
+
+def _run_stage(
+    session: Session,
+    *,
+    run_id: str,
+    stage: str,
+    bundle: ConfigBundle,
+    club_id: str,
+    since: datetime,
+    report_date: str,
+    outputs_root: Path,
+    registry: SourceRegistry,
+    http: HttpClient,
+) -> StageOutcome:
+    stages = StageRunRepository(session)
+    stage_run = stages.create(job_run_id=run_id, stage=stage, ordering=STAGES.index(stage))
+    stages.start(stage_run)
+    started = time.monotonic()
+    try:
+        _dispatch(
+            session,
+            run_id=run_id,
+            stage=stage,
+            bundle=bundle,
+            club_id=club_id,
+            since=since,
+            report_date=report_date,
+            outputs_root=outputs_root,
+            registry=registry,
+            http=http,
+        )
+    except Exception as exc:
+        stages.finish(
+            stage_run,
+            status=StageStatus.FAILED,
+            error_message=str(exc),
+            stats={"seconds": round(time.monotonic() - started, 3)},
+        )
+        return StageOutcome(stage, False, time.monotonic() - started, str(exc))
+    stages.finish(
+        stage_run,
+        status=StageStatus.SUCCESS,
+        stats={"seconds": round(time.monotonic() - started, 3)},
+    )
+    return StageOutcome(stage, True, time.monotonic() - started, None)
+
+
+def _dispatch(
+    session: Session,
+    *,
+    run_id: str,
+    stage: str,
+    bundle: ConfigBundle,
+    club_id: str,
+    since: datetime,
+    report_date: str,
+    outputs_root: Path,
+    registry: SourceRegistry,
+    http: HttpClient,
+) -> None:
+    if stage == "collect":
+        asyncio.run(
+            _collect_inline(
+                session,
+                run_id=run_id,
+                bundle=bundle,
+                club_id=club_id,
+                since=since,
+                registry=registry,
+                http=http,
+            )
+        )
+    elif stage == "normalize":
+        normalize_club(session, club_id=club_id, rules=bundle.normalization)
+    elif stage == "dedupe":
+        dedupe_club(session, club_id=club_id, rules_version=bundle.normalization.rules_version)
+    elif stage == "provenance":
+        analyze_provenance(session, club_id=club_id, reporters=bundle.reporters)
+    elif stage == "stories":
+        cluster_stories(session, club_id=club_id, rules=bundle.clustering)
+        update_story_lifecycle(session, club_id=club_id, rules=bundle.clustering)
+    elif stage == "facts":
+        build_facts(session, club_id=club_id, provider=MockProvider())
+    elif stage == "score":
+        score_stories(session, club_id=club_id, rules=bundle.scoring)
+    elif stage == "report":
+        record, _paths = build_daily_report(
+            session,
+            club_id=club_id,
+            report_date=report_date,
+            outputs_root=outputs_root,
+        )
+        session.flush()
+        render_cards(record.data, outputs_root / report_date / "inter" / "cards")
+    elif stage == "cards":
+        existing = session.scalar(
+            select(DailyReportRecord).where(
+                DailyReportRecord.club_id == club_id,
+                DailyReportRecord.report_date == report_date,
+            )
+        )
+        if existing is not None:
+            render_cards(existing.data, outputs_root / report_date / "inter" / "cards")
+
+
+async def _collect_inline(
+    session: Session,
+    *,
+    run_id: str,
+    bundle: ConfigBundle,
+    club_id: str,
+    since: datetime,
+    registry: SourceRegistry,
+    http: HttpClient,
+) -> None:
+    sources = [source for source in bundle.sources if source.enabled and source.club_id == club_id]
+    for source in sources:
+        source_runs = SourceRunRepository(session)
+        source_run = source_runs.create(
+            job_run_id=run_id,
+            source_id=source.id,
+            club_id=club_id,
+        )
+        source_runs.start(source_run)
+        try:
+            adapter = registry.resolve(source)
+            result = await adapter.collect(source, since, http)
+            NewsItemRepository(session).upsert(result.items)
+            for artifact in result.artifacts:
+                RetrievedArtifactRepository(session).create(source_id=source.id, artifact=artifact)
+            source_runs.finish(
+                source_run,
+                status=SourceStatus.SUCCESS,
+                fetched_count=len(result.items),
+            )
+        except SourceError as exc:
+            source_runs.finish(
+                source_run,
+                status=SourceStatus.FAILED,
+                error_message=str(exc),
+            )
+        except Exception as exc:
+            source_runs.finish(
+                source_run,
+                status=SourceStatus.FAILED,
+                error_message=str(exc),
+            )
+
+
+def _write_execution_report(
+    outputs_root: Path,
+    report_date: str,
+    *,
+    run_id: str,
+    club_id: str,
+    status: JobStatus,
+    outcomes: list[StageOutcome],
+) -> Path:
+    out_dir = outputs_root / report_date / "inter"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "execution-report.json"
+    payload = {
+        "run_id": run_id,
+        "club_id": club_id,
+        "report_date": report_date,
+        "status": status.value,
+        "stages": [
+            {
+                "name": outcome.name,
+                "ok": outcome.ok,
+                "seconds": round(outcome.seconds, 3),
+                "error": outcome.error,
+            }
+            for outcome in outcomes
+        ],
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path

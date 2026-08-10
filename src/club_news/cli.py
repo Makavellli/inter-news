@@ -17,6 +17,8 @@ from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle
 from club_news.config.redaction import redact_yaml
+from club_news.jobs import run_pipeline
+from club_news.jobs.runner import STAGES
 from club_news.logging_setup import configure_logging
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
@@ -35,7 +37,7 @@ from club_news.storage.db import (
     database_url_from_config,
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
-from club_news.storage.models import JobStatus, StageStatus, StoryDecisionRecord
+from club_news.storage.models import JobLockRecord, JobStatus, StageStatus, StoryDecisionRecord
 from club_news.storage.repository import JobRunRepository, StageRunRepository
 
 app = typer.Typer(
@@ -584,6 +586,90 @@ def report_cmd(
     for name, path in paths.items():
         typer.echo(f"  {name}: {path}")
     typer.echo(f"  Job: {job_id}")
+
+
+@app.command("run")
+def run_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="日报日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    since_hours: Annotated[
+        int | None, typer.Option("--since-hours", min=1, max=168, help="采集窗口小时数。")
+    ] = None,
+    resume_from: Annotated[
+        str | None, typer.Option("--resume-from", help="从指定阶段开始 (collect/normalize/...)。")
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="运行但不提交结果。")] = False,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Run the full pipeline under a job lock."""
+    if resume_from is not None and resume_from not in STAGES:
+        typer.secho(f"未知阶段: {resume_from}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        hours = since_hours if since_hours is not None else bundle.app.job.lookback_hours
+        since = datetime.now(UTC) - timedelta(hours=hours)
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        result = run_pipeline(
+            bundle=bundle,
+            club_id=club_id,
+            since=since,
+            report_date=date_value,
+            session_factory=session_factory,
+            outputs_root=outputs_root,
+            resume_from=resume_from,
+            dry_run=dry_run,
+        )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"运行失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(
+        f"[{result.status.value.upper()}] 流水线完成",
+        fg=typer.colors.GREEN if result.status != JobStatus.FAILED else typer.colors.RED,
+    )
+    for outcome in result.stages:
+        state = "ok " if outcome.ok else "ERR"
+        typer.echo(f"  {state} {outcome.name:<10} {outcome.seconds:.1f}s")
+    typer.echo(f"  执行报告: {result.execution_report}")
+    if result.status == JobStatus.FAILED:
+        raise typer.Exit(code=2)
+
+
+@app.command("locks")
+def locks_cmd(
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """List active job locks."""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            locks = list(session.scalars(select(JobLockRecord)))
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not locks:
+        typer.echo("无活动锁")
+        return
+    for lock in locks:
+        typer.echo(f"  {lock.lock_key} run={lock.run_id} expires={lock.expires_at.isoformat()}")
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:
