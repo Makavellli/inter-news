@@ -24,6 +24,7 @@
 - 日报：`daily_reports` + Markdown/HTML/JSON/卡片渲染；
 - 编排：`run` 全流水线、`job_locks`、`--resume-from`、执行报告；
 - 评测：`evaluate` / `quality`、Gold Set 模板与运行手册。
+- 中文润色：`config/ai.yaml` 多后端（Mock / Codex / DeepSeek/Kimi）。
 
 ## 快速开始
 
@@ -32,6 +33,7 @@
 ```powershell
 uv sync --dev
 uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)
+uv run club-news edit --club inter
 uv run club-news evaluate --club inter --date <date> --gold <gold.json>
 uv run club-news quality --club inter
 uv run club-news locks

@@ -9,6 +9,7 @@
 - 业务代码补充简洁中文注释。
 - 新增 edit 中文编辑/润色环节, 日报补充正文与附加信息(迁移 0011)。
 - 中文润色支持多后端: Mock / Codex CLI / OpenAI 兼容 API(DeepSeek/Kimi)。
+- 接入 DeepSeek 中文润色（deepseek-v4-flash）并启用完整翻译。
 - Phase 4～10 功能交付：来源追踪、Story、Fact、评分、日报、卡片、编排、评测。
 
 ## 0.2.0（2026-08-10）

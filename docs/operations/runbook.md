@@ -12,6 +12,7 @@
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`
 5. 查看指标：`uv run club-news quality --club inter`
 6. 发现问题时回灌 fixture，并更新对应规则版本。
+7. 中文润色校验：`run` 已自动执行 `edit`；如需重做运行 `uv run club-news edit --club inter`。后端在 `config/ai.yaml` 选择（mock/codex/openai_compat），密钥放环境变量或本地 `.env`。
 
 ## 影子运行门槛（连续 7 天达标）
 

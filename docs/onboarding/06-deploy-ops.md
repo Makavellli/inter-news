@@ -9,6 +9,7 @@ uv run club-news db upgrade
 uv run club-news source list
 uv run club-news source test fcinternews --since-hours 12
 uv run club-news collect --club inter --since-hours 12
+uv run club-news edit --club inter
 uv run club-news normalize --club inter
 uv run club-news dedupe --club inter
 uv run club-news provenance --club inter
