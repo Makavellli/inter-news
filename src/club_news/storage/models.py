@@ -484,6 +484,150 @@ class ReviewActionRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class TransferCaseRecord(Base):
+    """Phase 14: 转会事件(球员/方向/阶段/时间线), 官宣前消息演进的聚合单元。"""
+
+    __tablename__ = "transfer_cases"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id",
+            "player_name",
+            "direction",
+            name="uq_transfer_cases_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    direction: Mapped[str] = mapped_column(String(8), nullable=False)
+    from_club: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    to_club: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    current_stage: Mapped[str] = mapped_column(String(24), nullable=False, default="rumor")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    story_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class TransferClaimRecord(Base):
+    """Phase 14: 一个具体转会声称, 转载合并到 origin, 支持条件与时间范围。"""
+
+    __tablename__ = "transfer_claims"
+    __table_args__ = (
+        UniqueConstraint(
+            "case_id",
+            "story_id",
+            "claim_type",
+            "raw_hash",
+            name="uq_transfer_claims_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("transfer_cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    story_id: Mapped[str | None] = mapped_column(
+        ForeignKey("stories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    claim_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    direction: Mapped[str] = mapped_column(String(8), nullable=False)
+    from_club: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    to_club: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    amount_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
+    conditions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    valid_from: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    valid_to: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    raw_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    publisher: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    origin_claim_id: Mapped[str | None] = mapped_column(
+        ForeignKey("transfer_claims.id", ondelete="SET NULL"), nullable=True
+    )
+    is_duplicate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    parse_confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    extracted_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class TransferClaimEvidenceRecord(Base):
+    """Phase 14: Claim 证据(原文/链接/引用), 可追溯。"""
+
+    __tablename__ = "transfer_claim_evidence"
+    __table_args__ = (
+        UniqueConstraint(
+            "claim_id",
+            "news_item_id",
+            "evidence_type",
+            name="uq_transfer_claim_evidence_triple",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    claim_id: Mapped[str] = mapped_column(
+        ForeignKey("transfer_claims.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    news_item_id: Mapped[str] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class TransferClaimOutcomeRecord(Base):
+    """Phase 14: Claim 结果核验, aborted_external 不处罚来源。"""
+
+    __tablename__ = "transfer_claim_outcomes"
+    __table_args__ = (
+        UniqueConstraint(
+            "claim_id",
+            "source_type",
+            name="uq_transfer_outcomes_claim_source",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    claim_id: Mapped[str] = mapped_column(
+        ForeignKey("transfer_claims.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("transfer_cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    outcome_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    operator: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class TransferProbabilitySnapshotRecord(Base):
+    """Phase 14: 可回放的概率快照(追加写), 保存特征、模型版本与证据截止。"""
+
+    __tablename__ = "transfer_probability_snapshots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(
+        ForeignKey("transfer_cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    probability: Mapped[float] = mapped_column(Float, nullable=False)
+    interval_low: Mapped[float] = mapped_column(Float, nullable=False)
+    interval_high: Mapped[float] = mapped_column(Float, nullable=False)
+    level: Mapped[str] = mapped_column(String(16), nullable=False)
+    feature_breakdown: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    model_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence_cutoff: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class DailyReportRecord(Base):
     """One generated daily report."""
 

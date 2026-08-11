@@ -485,6 +485,31 @@ class RankingConfig(BaseModel):
     default_fan_interest: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
+class ProbabilityConfig(BaseModel):
+    """转会概率模型: 阶段基准、来源加成、冲突惩罚与区间。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_version: str = "1"
+    base_by_stage: dict[str, float] = Field(default_factory=dict)
+    independent_origin_boost: float = Field(default=0.05, ge=0.0, le=0.5)
+    max_origins_boost: int = Field(default=3, ge=0, le=10)
+    conflict_penalty: float = Field(default=0.2, ge=0.0, le=1.0)
+    freshness_half_life_hours: float = Field(default=72.0, gt=0)
+    interval_margin: float = Field(default=0.15, ge=0.0, le=0.5)
+
+
+class TransferRules(BaseModel):
+    """Transfer Case/Claim 抽取与概率规则。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    claim_keywords: dict[str, list[str]] = Field(default_factory=dict)
+    stage_by_claim: dict[str, str] = Field(default_factory=dict)
+    probability: ProbabilityConfig = Field(default_factory=ProbabilityConfig)
+
+
 class AIConfig(BaseModel):
     """中文润色/语义能力后端选择。"""
 
@@ -528,6 +553,7 @@ class ConfigBundle(BaseModel):
     classification: ClassificationConfig = Field(default_factory=ClassificationConfig)
     contexts: ContextsConfig = Field(default_factory=ContextsConfig)
     ranking: RankingConfig = Field(default_factory=RankingConfig)
+    transfers: TransferRules = Field(default_factory=TransferRules)
     prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")

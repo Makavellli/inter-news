@@ -20,7 +20,7 @@
 | Phase 11（已完成） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
 | Phase 12（已完成） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
 | Phase 13（已完成） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
-| Phase 14（规划） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
+| Phase 14（已完成） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
 | Phase 15（规划） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
 | Phase 16（规划） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
 | Phase 17（规划） | 渠道、多媒体与有限发布 | 公众号草稿、音频、视频、发布审计 | 审核闸门有效，失败不破坏事实产物 |
@@ -519,7 +519,7 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 
 ---
 
-## Phase 14：Transfer Intelligence Ledger（规划）
+## Phase 14：Transfer Intelligence Ledger（已完成，2026-08-11）
 
 ### 目标
 
@@ -560,6 +560,15 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 - 概率变化能回放并解释；
 - 官宣优先且覆盖普通传闻标题；
 - 无法核验的 Claim 不自动计为错误。
+
+### 验收结果（2026-08-11）
+
+- 迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`。
+- 新增 `config/transfers.yaml`（Claim 关键词含意语、阶段映射、概率模型）与 `club-news transfer / transfer-outcome` 命令；`rank` 的 breakdown 增加转会 Case/阶段/Claim 数引用。
+- 转载合并：四篇同一记者（Romano）的转载只形成一个独立 origin（测试覆盖）；`aborted_external`（体检失败等）不进入负面惩罚；`refuted` 会降低概率。
+- 概率快照追加写并保存 feature breakdown、模型版本与证据截止；相同输入重算结果一致，状态变化后新快照保留旧记录可回放；官宣终态 level=official、区间 [1,1]、Case 关闭。
+- 真实数据验收：当日 23 个转会类 Story 中抽取到 Diaby Case（阶段 bid、概率 45% [30%–60%]）；规则抽取英文优先、意语部分支持，LLM 辅助抽取留待迭代。
+- 新增 5 个 Phase 14 测试；全部质量门禁通过（97 测试）。
 
 ---
 

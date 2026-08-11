@@ -1,6 +1,6 @@
 # ADR-0014：以 Transfer Claim 为单位的转会情报与可靠度反馈
 
-- 状态：Proposed
+- 状态：Accepted（Phase 14 已实现，2026-08-11）
 - 日期：2026-08-11
 
 ## 背景
@@ -26,3 +26,12 @@
 ## 实施边界
 
 Phase 14 先建立 Claim/Outcome 账本和人工核验；样本不足时不得启用自动动态信誉。Phase 15 才评估可靠度快照和概率校准。
+
+
+## 实施边界与验收
+
+- 已实现：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`；`config/transfers.yaml`（Claim 关键词、阶段映射、概率模型）；`club-news transfer / transfer-outcome` 命令。
+- Claim 抽取为确定性规则版（英文为主，含少量意大利语模式），转载按 origin reporter 合并；LLM 辅助抽取留待后续迭代。
+- Outcome 支持 confirmed/partially_confirmed/refuted/fabricated_or_unfounded/aborted_external/changed_after_report/expired_unknown/superseded；`aborted_external` 与 `changed_after_report` 不进入负面惩罚。
+- 概率快照追加写并保存 feature breakdown、模型版本与证据截止时间，可回放解释；官宣终态不再输出区间。
+- 验收：四篇转载同一记者只形成一个独立 origin；外因中止不误罚 Claim；概率变化可回放；无法核验的 Claim 不自动计错。

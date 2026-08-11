@@ -6,7 +6,7 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from club_news.config.models import ContentModuleConfig, EditorialConfig, RankingConfig
@@ -19,6 +19,8 @@ from club_news.storage.models import (
     StoryDecisionRecord,
     StoryMemberRecord,
     StoryRecord,
+    TransferCaseRecord,
+    TransferClaimRecord,
 )
 
 SELECTED_LEVELS = ("main", "news", "brief")
@@ -65,6 +67,7 @@ def rank_stories(
     hidden = {row.story_id for row in reviews if row.action == "hide"}
     tier_index = {tier: index for index, tier in enumerate(ranking.tier_order)}
     module_hints = {module.id: module for module in editorial.modules}
+    transfer_cases = _transfer_case_map(session, club_id)
 
     pending: list[RankDecisionRecord] = []
     for decision in decisions:
@@ -86,6 +89,7 @@ def rank_stories(
             ranking,
             context_weights,
             module_hints,
+            transfer_cases.get(decision.story_id),
         )
         pending.append(
             RankDecisionRecord(
@@ -231,6 +235,7 @@ def _content_priority(
     ranking: RankingConfig,
     context_weights: dict[str, float],
     module_hints: dict[str, ContentModuleConfig],
+    transfer_case: TransferCaseRecord | None = None,
 ) -> tuple[dict[str, Any], float]:
     story = session.get(StoryRecord, decision.story_id)
     weights = ranking.weights
@@ -263,7 +268,30 @@ def _content_priority(
         "module": module_id,
         "topics": list(classification.topics) if classification else [],
     }
+    if transfer_case is not None:
+        claim_count = session.scalar(
+            select(func.count())
+            .select_from(TransferClaimRecord)
+            .where(TransferClaimRecord.case_id == transfer_case.id)
+        )
+        breakdown["transfer"] = {
+            "case_id": transfer_case.id,
+            "stage": transfer_case.current_stage,
+            "claim_count": int(claim_count or 0),
+            "direction": transfer_case.direction,
+        }
     return breakdown, priority
+
+
+def _transfer_case_map(session: Session, club_id: str) -> dict[str, TransferCaseRecord]:
+    """按 Story 建立 转会 Case 映射, 供排序与 Edition 输出引用。"""
+    mapping: dict[str, TransferCaseRecord] = {}
+    for case in session.scalars(
+        select(TransferCaseRecord).where(TransferCaseRecord.club_id == club_id)
+    ):
+        for story_id in case.story_ids or []:
+            mapping.setdefault(str(story_id), case)
+    return mapping
 
 
 def _context_match(

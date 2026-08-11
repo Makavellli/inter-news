@@ -4,7 +4,7 @@
 
 ### 已确认
 
-- 迁移版本：`0014`。
+- 迁移版本：`0015`。
 - 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
 - 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
@@ -12,6 +12,7 @@
 - 去重候选表：`dedup_candidates`（只标记不合并）。
 - Phase 11/12 表：`stage_artifacts`、`stage_artifact_inputs`、`input_snapshots`、`edition_runs`、`edition_modules`、`edition_items`、`render_artifacts`。
 - Phase 13 表：`story_classifications`、`editorial_contexts`、`rank_decisions`、`review_actions`。
+- Phase 14 表：`transfer_cases`、`transfer_claims`、`transfer_claim_evidence`、`transfer_claim_outcomes`、`transfer_probability_snapshots`。
 - 时间列统一 UTC；SQLite 通过 `UTCDateTime` 保持时区语义。
 
 ## 契约演进原则
@@ -22,11 +23,10 @@
 - 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/inter/execution-report.json`。
 - 输入快照（`input_snapshots`）按内容 hash 幂等复用；`compose` 支持 `--as-of/--input-run` 历史重放。
 
-## Phase 14+ 规划表（当前不存在）
+## Phase 15+ 规划表（当前不存在）
 
 | 阶段 | 表组 | 用途 |
 | --- | --- | --- |
-| 14 | `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots` | 转会事件、Claim、结果和概率时间线 |
 | 15 | `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots` | Discovery、健康度与动态可靠度 |
 | 16 | `fixtures/lineups/player_appearances/squad_memberships/national_team_callups` | 比赛和国家队结构化证据 |
 | 17 | `publication_records` 及媒体 Artifact | 审核、草稿、发布、音视频版本 |

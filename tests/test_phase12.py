@@ -356,6 +356,25 @@ def test_editorial_config_cross_references_rejected(tmp_path: Path) -> None:
         },
     )
     write_yaml(
+        tmp_path / "transfers.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "claim_keywords": {"official": ["official", "announced"]},
+            "stage_by_claim": {"official": "official"},
+            "probability": {
+                "model_version": "1",
+                "base_by_stage": {"official": 1.0},
+                "independent_origin_boost": 0.05,
+                "max_origins_boost": 3,
+                "conflict_penalty": 0.2,
+                "freshness_half_life_hours": 72,
+                "interval_margin": 0.15,
+            },
+        },
+    )
+    write_yaml(
         tmp_path / "editorial.yaml",
         {
             "schema_version": 1,

@@ -1,0 +1,50 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+
+# Claim 类型关键词(词首边界匹配, 大小写不敏感)。
+claim_keywords:
+  interest: [interested, monitoring, keen, target, wanted, interessate, vuole, segue]
+  contact: [contact, contacted, talks, approached, contatto, contatti]
+  negotiation: [negotiate, negotiation, discussing, in talks, trattativa, negoziato, al lavoro su]
+  bid: [bid, offer, submitted, proposal, offerta, offerte, proposta]
+  agreement: [agreement, agreed, done deal, reached, accordo, intesa]
+  travel: [travel, flying, arrived, heading]
+  medical: [medical, physical, visite mediche]
+  signed: [signed, completed, put pen]
+  official: [official, confirmed, unveiled, announced, ufficiale, annunciato]
+  negative: [denies, denied, no interest, ruled out, not for sale, smentisce]
+
+# Claim 类型 -> TransferCase 阶段。
+stage_by_claim:
+  interest: rumor
+  contact: contact
+  negotiation: negotiation
+  bid: bid
+  agreement: agreement
+  travel: travel_medical
+  medical: travel_medical
+  signed: signed
+  official: official
+  negative: refuted
+
+probability:
+  model_version: "1"
+  base_by_stage:
+    rumor: 0.15
+    contact: 0.25
+    negotiation: 0.35
+    bid: 0.45
+    agreement: 0.65
+    travel_medical: 0.75
+    signed: 0.90
+    official: 1.00
+    refuted: 0.00
+    stalled: 0.10
+    aborted: 0.05
+    aborted_external: 0.05
+  independent_origin_boost: 0.05
+  max_origins_boost: 3
+  conflict_penalty: 0.20
+  freshness_half_life_hours: 72
+  interval_margin: 0.15

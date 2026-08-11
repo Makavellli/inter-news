@@ -1,5 +1,15 @@
 # 变更日志
 
+## 0.6.0（2026-08-11）
+
+- Phase 14 完成：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`。
+- 新增 `config/transfers.yaml`（Claim 关键词、阶段映射、概率模型）与 `club-news transfer / transfer-outcome` 命令。
+- 确定性 Claim 抽取：转载按 origin reporter 合并，四篇同一记者只计一个独立 origin；Case 阶段按 rumo→contact→negotiation→bid→agreement→travel_medical→signed→official 演进，负面/外因中止为终态。
+- Outcome 人工核验支持八类；`aborted_external`/`changed_after_report` 不进入负面惩罚；无法核验的 Claim 不自动计错。
+- 概率快照追加写，保存 feature breakdown、模型版本与证据截止，可回放解释；官宣终态不再输出区间。
+- `rank` breakdown 增加转会 Case/阶段/Claim 数引用；真实数据抽取到 Diaby Case（45% [30%–60%]）。
+- ADR-0014 转 Accepted；版本升至 `0.6.0`；测试 92→97（新增 5 个 Phase 14 测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.5.0（2026-08-11）
 
 - Phase 13 完成：迁移 `0014` 新增 `story_classifications/editorial_contexts/rank_decisions/review_actions`。

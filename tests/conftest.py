@@ -354,6 +354,48 @@ def tmp_config_dir(tmp_path: Path) -> Path:
         },
     )
     write_yaml(
+        root / "transfers.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "claim_keywords": {
+                "interest": ["interested", "keen", "target"],
+                "agreement": ["agreement", "agreed", "done deal"],
+                "bid": ["bid", "offer"],
+                "medical": ["medical"],
+                "official": ["official", "confirmed", "announced"],
+                "negative": ["denies", "denied", "ruled out"],
+            },
+            "stage_by_claim": {
+                "interest": "rumor",
+                "agreement": "agreement",
+                "bid": "bid",
+                "medical": "travel_medical",
+                "official": "official",
+                "negative": "refuted",
+            },
+            "probability": {
+                "model_version": "1",
+                "base_by_stage": {
+                    "rumor": 0.15,
+                    "agreement": 0.65,
+                    "travel_medical": 0.75,
+                    "official": 1.0,
+                    "refuted": 0.0,
+                    "stalled": 0.1,
+                    "aborted": 0.05,
+                    "aborted_external": 0.05,
+                },
+                "independent_origin_boost": 0.05,
+                "max_origins_boost": 3,
+                "conflict_penalty": 0.2,
+                "freshness_half_life_hours": 72,
+                "interval_margin": 0.15,
+            },
+        },
+    )
+    write_yaml(
         root / "ai.yaml",
         {
             "schema_version": 1,

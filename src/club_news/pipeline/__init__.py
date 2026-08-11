@@ -23,6 +23,12 @@ from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.review import add_review_action, list_review_actions
 from club_news.pipeline.scorer import score_stories
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
+from club_news.pipeline.transfer import (
+    compute_probability,
+    extract_transfer_claims,
+    list_cases,
+    record_outcome,
+)
 
 __all__ = [
     "CodexPolishProvider",
@@ -44,13 +50,17 @@ __all__ = [
     "collect_club",
     "compose_edition",
     "compute_metrics",
+    "compute_probability",
     "dedupe_club",
     "edit_stories",
+    "extract_transfer_claims",
     "latest_evaluation",
+    "list_cases",
     "list_review_actions",
     "normalize_club",
     "rank_stories",
     "record_artifact",
+    "record_outcome",
     "render_edition_artifact",
     "save_evaluation",
     "score_stories",

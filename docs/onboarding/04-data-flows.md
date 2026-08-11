@@ -32,7 +32,15 @@ Phase 13 已实现链路：
 | Rank | Decision、Context、Review | RankDecision | 强规则、分项、版本、可解释 |
 | Review | 人工动作 | ReviewAction | 操作者/原因/失效时间审计 |
 
-Phase 14+ 规划链路：
+Phase 14 已实现链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Transfer Extract | 转会类 Story、来源 | TransferCase/Claim/Evidence | origin 合并、阶段推进、可追溯 |
+| Outcome | 人工核验 | ClaimOutcome | 八类口径、外因中止不处罚 |
+| Probability | Case、Outcome | ProbabilitySnapshot | 可回放、feature breakdown、区间 |
+
+Phase 15+ 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |

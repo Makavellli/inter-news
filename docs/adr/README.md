@@ -15,7 +15,7 @@
 | [0011](0011-reports-and-orchestration.md) | Accepted | 日报、渲染与流水线编排 |
 | [0012](0012-stage-artifacts-edition-spec.md) | Proposed | 版本化阶段 Artifact、EditionSpec 与多渲染 |
 | [0013](0013-editorial-context-ranking.md) | Accepted | Editorial Context、模块化编排与多维排序（Phase 13） |
-| [0014](0014-transfer-claims-reliability.md) | Proposed | Transfer Claim、Outcome、可靠度与概率边界 |
+| [0014](0014-transfer-claims-reliability.md) | Accepted | Transfer Claim、Outcome、可靠度与概率边界（Phase 14） |
 | [0015](0015-source-discovery-approval.md) | Proposed | 自动发现只提名候选，人工批准后才能启用 |
 | [0016](0016-editorial-profile-prompt-template.md) | Accepted | EditionProfile、Prompt 与渲染模板注册表（Phase 12） |
 

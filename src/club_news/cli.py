@@ -44,6 +44,12 @@ from club_news.pipeline.rank import rank_stories
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.review import add_review_action, list_review_actions
 from club_news.pipeline.scorer import score_stories
+from club_news.pipeline.transfer import (
+    compute_probability,
+    extract_transfer_claims,
+    list_cases,
+    record_outcome,
+)
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
 from club_news.sources.http import HttpClient
@@ -59,6 +65,8 @@ from club_news.storage.models import (
     JobStatus,
     StageStatus,
     StoryDecisionRecord,
+    TransferClaimRecord,
+    TransferProbabilitySnapshotRecord,
 )
 from club_news.storage.repository import JobRunRepository, StageRunRepository
 
@@ -1302,6 +1310,112 @@ def review_cmd(
             f"  {row.story_id} {row.action} module={row.module_id or '-'} "
             f"operator={row.operator or '-'} reason={row.reason or '-'}"
         )
+
+
+@app.command("transfer")
+def transfer_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    list_only: Annotated[bool, typer.Option("--list", help="列出转会 Case 与最新概率。")] = False,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 14: 抽取转会 Claim、推进 Case 并生成概率快照。"""
+    created = 0
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            classify_stories(
+                session,
+                club_id=club_id,
+                rules=bundle.classification,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            created = extract_transfer_claims(
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                rules=bundle.transfers,
+            )
+            cases = list_cases(session, club_id=club_id)
+            for case in cases:
+                compute_probability(session, case_id=case.id, rules=bundle.transfers)
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"转会抽取失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 转会 Claim 抽取完成: 新建 {created} 条", fg=typer.colors.GREEN)
+    if list_only:
+        with session_factory() as session:
+            for case in list_cases(session, club_id=club_id):
+                latest = session.scalar(
+                    select(TransferProbabilitySnapshotRecord)
+                    .where(TransferProbabilitySnapshotRecord.case_id == case.id)
+                    .order_by(TransferProbabilitySnapshotRecord.created_at.desc())
+                    .limit(1)
+                )
+                prob = (
+                    f"{latest.probability:.0%} "
+                    f"[{latest.interval_low:.0%}-{latest.interval_high:.0%}]"
+                    if latest
+                    else "-"
+                )
+                claims = session.scalar(
+                    select(func.count())
+                    .select_from(TransferClaimRecord)
+                    .where(TransferClaimRecord.case_id == case.id)
+                )
+                typer.echo(
+                    f"  {case.player_name:<24} {case.direction:<4} stage={case.current_stage:<14} "
+                    f"prob={prob} claims={claims}"
+                )
+
+
+@app.command("transfer-outcome")
+def transfer_outcome_cmd(
+    claim: Annotated[str, typer.Option("--claim", help="Claim ID。")],
+    outcome: Annotated[
+        str, typer.Option("--outcome", help="confirmed|refuted|aborted_external|...")
+    ],
+    operator: Annotated[str, typer.Option("--operator", help="核验人标识。")],
+    reason: Annotated[str | None, typer.Option("--reason", help="核验说明。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 14: 记录 Claim 人工核验结果(外因中止不处罚来源)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            record = record_outcome(
+                session,
+                claim_id=claim,
+                outcome_type=outcome,
+                operator=operator,
+                reason=reason,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"Outcome 记录失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 已记录 Outcome: {record.outcome_type}", fg=typer.colors.GREEN)
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

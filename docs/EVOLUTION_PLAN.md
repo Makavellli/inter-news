@@ -1,8 +1,8 @@
 # 产品演进总览：从固定日报到模块化多渠道新闻平台
 
-- 状态：规划文档（Phase 11/12/13 已实现）
+- 状态：规划文档（Phase 11/12/13/14 已实现）
 - 更新日期：2026-08-11
-- 当前阶段：Phase 10 影子运行观察待执行；Phase 11/12/13（可重放 EditionSpec、多 Profile/Prompt/模板、Story 分类 + Context + 排序）已实现
+- 当前阶段：Phase 10 影子运行观察待执行；Phase 11/12/13/14（可重放 EditionSpec、多 Profile/Prompt/模板、Story 分类 + Context + 排序、转会 Claim 账本）已实现
 
 ## 1. 文档职责
 
@@ -13,13 +13,13 @@
 - 当前已实现架构：`docs/architecture.md`。
 - 关键决策：`docs/adr/README.md`。
 
-本文中的 Phase 14～17 为规划，不表示已经实现；Phase 11/12/13 已按 ROADMAP 实现（EditionSpec、输入快照重放、Profile/Prompt/模板注册表、多模板渲染、Story 分类 + Editorial Context + 可解释排序）。
+本文中的 Phase 15～17 为规划，不表示已经实现；Phase 11/12/13/14 已按 ROADMAP 实现（EditionSpec、输入快照重放、Profile/Prompt/模板注册表、多模板渲染、Story 分类 + Editorial Context + 可解释排序、转会 Claim 账本与概率快照）。
 
 ## 2. 总体方向
 
 ```mermaid
 flowchart LR
-  A["0.5.0 固定日报 + EditionSpec + 情境排序"] --> B["Phase 10 质量验收"]
+  A["0.6.0 固定日报 + EditionSpec + 情境排序 + 转会账本"] --> B["Phase 10 质量验收"]
   B --> C["可重放 EditionSpec"]
   C --> D["多 Profile / Prompt / Template"]
   D --> E["情境化模块与排序"]
