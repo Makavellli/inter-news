@@ -317,6 +317,45 @@ def test_editorial_config_cross_references_rejected(tmp_path: Path) -> None:
         payload.update(data)
         write_yaml(tmp_path / f"{name}.yaml", payload)
     write_yaml(
+        tmp_path / "classification.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "default_category": "general",
+            "default_team_scope": "first_team",
+            "categories": [{"id": "general", "keywords": []}],
+            "team_scopes": [{"id": "first_team", "keywords": []}],
+        },
+    )
+    write_yaml(
+        tmp_path / "contexts.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "regular_context_id": "regular_day",
+            "regular_weight": 0.5,
+            "strong_threshold": 0.5,
+            "contexts": [
+                {"id": "regular_day", "label": "常规日", "default_weight": 0.5, "signals": []}
+            ],
+        },
+    )
+    write_yaml(
+        tmp_path / "ranking.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "tier_order": ["P0", "P1", "P2", "P3", "HOLD"],
+            "weights": {},
+            "freshness": {"half_life_hours": 24},
+            "team_scope_weights": {},
+            "strong_rules": [],
+        },
+    )
+    write_yaml(
         tmp_path / "editorial.yaml",
         {
             "schema_version": 1,

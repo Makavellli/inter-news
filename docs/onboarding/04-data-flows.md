@@ -23,13 +23,20 @@ Phase 11/12 已实现链路：
 | Compose | 快照、Profile | EditionSpec | Fact/Source 引用完整、确定性 |
 | Render | EditionSpec、Template | Markdown/HTML Artifact | 模板不增事实、manifest/hash |
 
-Phase 13+ 规划链路：
+Phase 13 已实现链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Classify | Story 材料、Source 角色 | StoryClassification | 关键词规则版本、权威源兜底 |
+| Context | 分类密度、人工覆盖 | EditorialContext | 信号证据、可叠加权重 |
+| Rank | Decision、Context、Review | RankDecision | 强规则、分项、版本、可解释 |
+| Review | 人工动作 | ReviewAction | 操作者/原因/失效时间审计 |
+
+Phase 14+ 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |
 | Artifact | 上游阶段结果 | 固定输入快照/DAG | Schema、hash、`as_of` |
-| Context | 日期、赛历、活跃 Story | EditorialContext | 信号证据、人工覆盖审计 |
-| Rank | Decision、Context | ModuleCandidate/RankDecision | 强规则、分项、版本 |
 | Compose | 排序结果、Profile | EditionSpec | Fact/Source 引用完整 |
 | Render/Produce | EditionSpec | 文稿/音频/视频 Artifact | 模板/Provider/素材许可/QC |
 | Review/Publish | Artifact | 审核与发布记录 | 人工闸门、幂等、失败审计 |

@@ -26,6 +26,81 @@ profiles:
     layout_template: inter-navy
     channel_profile: markdown-default
 
+# 内容模块注册表: 由 Story 分类映射, 空模块不输出。
+modules:
+  - id: official_alert
+    label: 官宣速递
+    boost_contexts: []
+    min_tier: P1
+  - id: transfer_radar
+    label: 转会雷达
+    boost_contexts: [transfer_window]
+    min_tier: P2
+  - id: match_center
+    label: 比赛中心
+    boost_contexts: [matchday, post_match, pre_match]
+    min_tier: P1
+  - id: press_conference
+    label: 发布会/采访
+    boost_contexts: [pre_match, post_match]
+    min_tier: P3
+  - id: availability
+    label: 伤病与复出
+    boost_contexts: [crisis_or_breaking]
+    min_tier: P2
+  - id: national_team_watch
+    label: 国家队观察
+    boost_contexts: [international_break, major_tournament]
+    min_tier: P2
+  - id: training
+    label: 训练备战
+    boost_contexts: []
+    min_tier: P3
+  - id: academy_watch
+    label: 青训观察
+    boost_contexts: []
+    min_tier: P3
+  - id: player_life
+    label: 球员生活
+    boost_contexts: []
+    min_tier: P3
+  - id: club_business
+    label: 俱乐部经营
+    boost_contexts: []
+    min_tier: P3
+  - id: history_data
+    label: 历史数据
+    boost_contexts: []
+    min_tier: P3
+  - id: fact_check
+    label: 辟谣与澄清
+    boost_contexts: []
+    min_tier: P2
+  - id: next_up
+    label: 下一场
+    boost_contexts: [pre_match]
+    min_tier: P2
+  - id: general_news
+    label: 综合新闻
+    boost_contexts: []
+    min_tier: P3
+
+category_to_module:
+  official: official_alert
+  transfer: transfer_radar
+  match: match_center
+  press: press_conference
+  availability: availability
+  national: national_team_watch
+  training: training
+  academy: academy_watch
+  player_life: player_life
+  business: club_business
+  history: history_data
+  fact_check: fact_check
+  next_up: next_up
+  general: general_news
+
 # 渲染模板注册表: 模板只决定表达, 不增加事实。
 templates:
   - id: daily-clean

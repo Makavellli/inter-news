@@ -1,5 +1,14 @@
 # 变更日志
 
+## 0.5.0（2026-08-11）
+
+- Phase 13 完成：迁移 `0014` 新增 `story_classifications/editorial_contexts/rank_decisions/review_actions`。
+- 新增 `config/classification.yaml`（类别/球队范围）、`config/contexts.yaml`（10 个可叠加 Context 与信号）、`config/ranking.yaml`（P0～P3/HOLD、八项分项权重、强规则）。
+- 新增 `club-news classify/context/rank/review` 命令；`compose` 在存在排序时按内容模块编排（头条守卫禁止低可信传闻进入事实型头条），空模块不输出；无排序时保留旧兼容路径。
+- Story 分类按配置关键词与 Source `authority` 角色确定性生成；Context 支持 `--override` 人工覆盖并保留操作者/原因审计。
+- 人工 hide/pin/boost/demote/change_module 形成 `review_actions` 并可参与重排；RankDecision 保存分项、权重、强规则命中与规则版本。
+- ADR-0013 转 Accepted；版本升至 `0.5.0`；测试 88→92（新增 4 个 Phase 13 测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.4.0（2026-08-11）
 
 - Phase 11 完成：迁移 `0013` 新增 `input_snapshots` 固定输入快照；`compose` 支持 `--input-snapshot/--as-of/--input-run` 历史重放；Artifact DAG（快照→Edition→Render）与保留清理策略；同日多 Profile 并列；同一身份幂等复用 Edition。

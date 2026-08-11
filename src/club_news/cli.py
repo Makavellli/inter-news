@@ -24,9 +24,11 @@ from club_news.config.redaction import redact_yaml
 from club_news.jobs import run_pipeline
 from club_news.jobs.runner import STAGES
 from club_news.logging_setup import configure_logging
+from club_news.pipeline.classify import classify_stories
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
+from club_news.pipeline.context import apply_context_override, build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.evaluate import (
@@ -38,7 +40,9 @@ from club_news.pipeline.evaluate import (
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
+from club_news.pipeline.rank import rank_stories
 from club_news.pipeline.report import build_daily_report
+from club_news.pipeline.review import add_review_action, list_review_actions
 from club_news.pipeline.scorer import score_stories
 from club_news.sources import build_default_registry
 from club_news.sources.base import SourceError
@@ -601,6 +605,7 @@ def report_cmd(
                 profile_id=bundle.editorial.default_profile,
                 source_run_id=job.id,
                 authority_source_ids=_authority_sources(bundle),
+                editorial=bundle.editorial,
             )
             default_template = next(
                 (
@@ -990,6 +995,7 @@ def compose_cmd(
                 input_run_id=input_run,
                 source_run_id=job.id,
                 authority_source_ids=_authority_sources(bundle),
+                editorial=bundle.editorial,
             )
             stages.finish(stage, status=StageStatus.SUCCESS, stats={"edition": edition.id})
             jobs.finish(job, status=JobStatus.SUCCESS)
@@ -1089,6 +1095,212 @@ def snapshots_cmd(
         typer.echo(
             f"  {row.id}  items={items}  as_of={as_of}  run={row.source_run_id or '-'}  "
             f"hash={row.content_hash[:12]}"
+        )
+
+
+@app.command("classify")
+def classify_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 13: 对 Story 做确定性分类(类别/球队范围/主题)。"""
+    classified = 0
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            classified = classify_stories(
+                session,
+                club_id=club_id,
+                rules=bundle.classification,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"分类失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 分类完成: 处理 {classified} 个 Story", fg=typer.colors.GREEN)
+
+
+@app.command("context")
+def context_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    override: Annotated[
+        str | None, typer.Option("--override", help="人工覆盖的 Context ID。")
+    ] = None,
+    weight: Annotated[
+        float | None, typer.Option("--weight", min=0.0, max=1.0, help="覆盖权重 0-1。")
+    ] = None,
+    operator: Annotated[
+        str | None, typer.Option("--operator", help="操作者标识(必填, 人工覆盖时)。")
+    ] = None,
+    reason: Annotated[str | None, typer.Option("--reason", help="覆盖原因。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 13: 计算可叠加 Editorial Context; --override 可人工覆盖。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            if override is not None:
+                if not operator:
+                    typer.secho("人工覆盖需要 --operator", fg=typer.colors.RED, err=True)
+                    raise typer.Exit(code=2)
+                apply_context_override(
+                    session,
+                    club_id=club_id,
+                    business_date=date_value,
+                    context_id=override,
+                    weight=weight if weight is not None else 1.0,
+                    operator=operator,
+                    reason=reason,
+                    rules=bundle.contexts,
+                )
+            rows = build_editorial_contexts(
+                session, club_id=club_id, business_date=date_value, rules=bundle.contexts
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"Context 计算失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] Context 已更新: {date_value}", fg=typer.colors.GREEN)
+    for row in sorted(rows, key=lambda r: -r.weight):
+        source = row.evidence.get("source", "-")
+        typer.echo(f"  {row.context_id:<22} weight={row.weight:.2f} source={source}")
+
+
+@app.command("rank")
+def rank_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 13: 分类→Context→排序, 生成可解释 RankDecision。"""
+    ranked = 0
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            classify_stories(
+                session,
+                club_id=club_id,
+                rules=bundle.classification,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            build_editorial_contexts(
+                session, club_id=club_id, business_date=date_value, rules=bundle.contexts
+            )
+            ranked = rank_stories(
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                ranking=bundle.ranking,
+                editorial=bundle.editorial,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"排序失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 排序完成: {ranked} 条 RankDecision ({date_value})", fg=typer.colors.GREEN)
+
+
+@app.command("review")
+def review_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    list_only: Annotated[bool, typer.Option("--list", help="列出当日人工动作。")] = False,
+    story: Annotated[str | None, typer.Option("--story", help="Story ID(新增动作时必填)。")] = None,
+    action: Annotated[
+        str | None, typer.Option("--action", help="pin|boost|demote|hide|change-module。")
+    ] = None,
+    module: Annotated[str | None, typer.Option("--module", help="change-module 目标模块。")] = None,
+    reason: Annotated[str | None, typer.Option("--reason", help="操作原因。")] = None,
+    operator: Annotated[str | None, typer.Option("--operator", help="操作者标识。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 13: 记录/列出人工编辑动作(置顶/降权/隐藏/改模块)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            if list_only:
+                rows = list_review_actions(session, club_id=club_id, business_date=date_value)
+            else:
+                if not story or not action:
+                    typer.secho("新增动作需要 --story 与 --action", fg=typer.colors.RED, err=True)
+                    raise typer.Exit(code=2)
+                if not operator:
+                    typer.secho("新增动作需要 --operator", fg=typer.colors.RED, err=True)
+                    raise typer.Exit(code=2)
+                rows = [
+                    add_review_action(
+                        session,
+                        club_id=club_id,
+                        business_date=date_value,
+                        story_id=story,
+                        action=action,
+                        module_id=module,
+                        reason=reason,
+                        operator=operator,
+                    )
+                ]
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"review 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    for row in rows:
+        typer.echo(
+            f"  {row.story_id} {row.action} module={row.module_id or '-'} "
+            f"operator={row.operator or '-'} reason={row.reason or '-'}"
         )
 
 

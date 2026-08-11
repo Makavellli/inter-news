@@ -15,8 +15,9 @@
 7. 中文润色校验：`run` 已自动执行 `edit`；如需重做运行 `uv run club-news edit --club inter`。后端在 `config/ai.yaml` 选择（mock/codex/openai_compat），系统 Prompt 注册在 `config/prompts.yaml`，密钥放环境变量或本地 `.env`。
 8. 生成可发布 Edition：`uv run club-news compose --club inter --date <date> --profile daily-default`，再用 `uv run club-news render <edition-id> --format html --template inter-navy` 渲染指定模板；`uv run club-news snapshots --club inter --date <date>` 可查看可重放的输入快照。
 9. 历史重放：`compose --as-of <ISO时间>` 只读取该时点前的决策；`--input-run <run>` 复用指定运行的最后快照，防止未来新闻污染历史 Edition。
+10. 情境排序：`uv run club-news rank --club inter --date <date>` 会依次执行分类→Context→排序；`club-news context --override transfer_window --weight 0.9 --operator <你> --reason <原因>` 可人工覆盖；`club-news review --story <id> --action pin|demote|hide|change-module --operator <你>` 记录人工编辑并参与重排。
 
-为 Phase 13+ 提供校准证据时，人工模板还应记录当天 Context、期望模块、球队范围、排序调整及转会 Claim 后续结果。这些字段当前不由 `evaluate` 自动入库，不影响现有五项质量门槛。
+为 Phase 14+ 提供校准证据时，人工模板还应记录当天 Context、期望模块、球队范围、排序调整及转会 Claim 后续结果；Phase 13 起 Context/Rank/Review 已自动入库，可直接用于排序满意度标注。
 
 ## 影子运行门槛（连续 7 天达标）
 
@@ -49,7 +50,8 @@
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。
 - `CodexProvider` 尚未在 CI 启用，事实抽取默认使用规则 + MockProvider。
-- Phase 11/12 已可用：EditionSpec（compose/render）、输入快照重放（--as-of/--input-run）、多 Profile/多模板渲染；情境模块、动态可靠度、比赛数据、公众号/音视频和发布适配器仍为 Phase 13+ 规划。
+- Phase 11/12/13 已可用：EditionSpec（compose/render）、输入快照重放（--as-of/--input-run）、多 Profile/多模板渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review。
+- Phase 13 排序权重为待校准初值，需影子运行标注集批准；动态可靠度、比赛数据、公众号/音视频和发布适配器仍为 Phase 14+ 规划。
 - 输入快照按内容 hash 幂等复用；同一身份且内容一致的重新 compose 直接复用原 Edition，不覆盖旧版本。被 Edition/Render 引用的 Artifact 受保留策略保护。
 - `run --dry-run` 当前会回滚数据库事务，但渲染文件可能已经写入 `outputs/`；不要把它当成完全无副作用的预览。
 - required/optional Source 与权威源失败后的 `DEGRADED` 发布闸门尚未完整实现；Phase 10 人工审核期间需检查 SourceRun。

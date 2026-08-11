@@ -13,13 +13,16 @@ from club_news.config.models import (
     EXPECTED_SCHEMA_VERSION,
     AIConfig,
     AppConfig,
+    ClassificationConfig,
     ClubConfig,
     ClusteringConfig,
     ConfigBundle,
+    ContextsConfig,
     EditorialConfig,
     NormalizationConfig,
     PromptConfig,
     QualityConfig,
+    RankingConfig,
     ReporterConfig,
     ScoringConfig,
     SourceConfig,
@@ -37,6 +40,9 @@ CONFIG_FILES: dict[str, str] = {
     "ai": "ai.yaml",
     "prompts": "prompts.yaml",
     "editorial": "editorial.yaml",
+    "classification": "classification.yaml",
+    "contexts": "contexts.yaml",
+    "ranking": "ranking.yaml",
 }
 
 
@@ -118,6 +124,9 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             quality=QualityConfig(**_strip_meta(loaded["quality"])),
             ai=AIConfig(**_strip_meta(loaded["ai"])),
             editorial=EditorialConfig(**_strip_meta(loaded["editorial"])),
+            classification=ClassificationConfig(**_strip_meta(loaded["classification"])),
+            contexts=ContextsConfig(**_strip_meta(loaded["contexts"])),
+            ranking=RankingConfig(**_strip_meta(loaded["ranking"])),
             prompts={
                 prompt_id: PromptConfig(**prompt)
                 for prompt_id, prompt in loaded["prompts"].get("prompts", {}).items()

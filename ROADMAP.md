@@ -19,7 +19,7 @@
 | Phase 10（实现完成，观察待执行） | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
 | Phase 11（已完成） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
 | Phase 12（已完成） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
-| Phase 13（规划） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
+| Phase 13（已完成） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
 | Phase 14（规划） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
 | Phase 15（规划） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
 | Phase 16（规划） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
@@ -467,7 +467,7 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 
 ---
 
-## Phase 13：Editorial Context + ContentModule + Ranking（规划）
+## Phase 13：Editorial Context + ContentModule + Ranking（已完成，2026-08-11）
 
 ### 目标
 
@@ -507,6 +507,15 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 - 低可信热门传闻不得进入事实型头条；
 - 标注集上的模块准确率、排序满意度和审核耗时达到批准目标；
 - 每个排序结果可展示分项、规则和 Context 证据。
+
+### 验收结果（2026-08-11）
+
+- 迁移 `0014` 新增 `story_classifications/editorial_contexts/rank_decisions/review_actions`。
+- 新增 `config/classification.yaml`（13+ 类别、球队范围）、`config/contexts.yaml`（10 个可叠加 Context 与信号权重）、`config/ranking.yaml`（P0～P3/HOLD、八项分项权重、强规则、球队范围权重）。
+- 新增 `club-news classify / context / rank / review` 命令；`compose` 在存在排序时按内容模块编排，头条守卫禁止低可信传闻进入事实型头条。
+- 真实数据验收：78 个 Story 完成分类；当日 Context 自动命中 `transfer_window=0.8`、`matchday=0.6`、`post_match=0.5`；14 条 RankDecision；Edition 输出 `headline/transfer_radar/match_center/official_alert/availability/academy_watch/general_news/player_life` 内容模块且空模块不输出。
+- 人工动作（hide/pin/change_module）可审计并可参与重排；每个 RankDecision 保存分项、权重、强规则命中与规则版本。
+- 新增 4 个 Phase 13 测试；全部质量门禁通过（92 测试）。
 
 ---
 

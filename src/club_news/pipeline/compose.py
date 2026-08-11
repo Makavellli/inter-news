@@ -11,8 +11,10 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from club_news.config.models import RenderTemplateConfig
+from club_news.config.models import EditorialConfig, RenderTemplateConfig
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
+from club_news.pipeline.context import context_snapshot_id as _context_snapshot_id
+from club_news.pipeline.rank import latest_rank_rules
 from club_news.pipeline.snapshot import resolve_input_snapshot
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
 from club_news.render.edition import render_edition_html, render_edition_markdown
@@ -21,6 +23,8 @@ from club_news.storage.models import (
     EditionItemRecord,
     EditionModuleRecord,
     EditionRunRecord,
+    EditorialContextRecord,
+    RankDecisionRecord,
     RenderArtifactRecord,
     StageArtifactRecord,
 )
@@ -28,6 +32,7 @@ from club_news.storage.models import (
 SELECTED_LEVELS = ("main", "news", "brief")
 DEFAULT_TEMPLATE = "daily-clean"
 DEFAULT_RENDERER_VERSION = "1"
+_TIER_INDEX = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "HOLD": 4}
 
 
 def compose_edition(
@@ -45,6 +50,7 @@ def compose_edition(
     input_run_id: str | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
+    editorial: EditorialConfig | None = None,
 ) -> EditionRunRecord:
     """从固定输入快照生成 EditionSpec 并持久化, 幂等替换同一身份 Edition。"""
     snapshot = resolve_input_snapshot(
@@ -57,7 +63,22 @@ def compose_edition(
         source_run_id=source_run_id,
         authority_source_ids=authority_source_ids,
     )
-    module_specs = _build_modules(snapshot.payload)
+    if context_snapshot_id is None:
+        context_snapshot_id = _context_snapshot_id(
+            session, club_id=club_id, business_date=business_date
+        )
+    rank_rules = latest_rank_rules(session, club_id=club_id, business_date=business_date)
+    if rank_rules is not None and editorial is not None:
+        module_specs = _build_modules_from_rank(
+            session,
+            snapshot.payload,
+            club_id=club_id,
+            business_date=business_date,
+            rules_version=rank_rules,
+            editorial=editorial,
+        )
+    else:
+        module_specs = _build_modules(snapshot.payload)
     # 幂等: 同一身份且内容一致时直接复用, 不无痕覆盖旧版本。
     existing = _find_edition(
         session,
@@ -231,6 +252,157 @@ def render_edition_artifact(
     _write_manifest(session, run, theme, rendered, base)
     session.flush()
     return rendered
+
+
+def _build_modules_from_rank(
+    session: Session,
+    payload: dict[str, Any],
+    *,
+    club_id: str,
+    business_date: str,
+    rules_version: str,
+    editorial: EditorialConfig,
+) -> list[EditionModuleSpec]:
+    """按 RankDecision 生成内容模块; 头条取全局最高层第一条, 原模块不重复。"""
+    entries = {
+        item["story_id"]: item
+        for item in payload.get("items", [])
+        if isinstance(item, dict) and item.get("story_id")
+    }
+    rows = list(
+        session.scalars(
+            select(RankDecisionRecord).where(
+                RankDecisionRecord.club_id == club_id,
+                RankDecisionRecord.business_date == business_date,
+                RankDecisionRecord.rules_version == rules_version,
+            )
+        )
+    )
+    module_hints = {module.id: module for module in editorial.modules}
+    context_weights = {
+        row.context_id: row.weight
+        for row in session.scalars(
+            select(EditorialContextRecord).where(
+                EditorialContextRecord.club_id == club_id,
+                EditorialContextRecord.business_date == business_date,
+            )
+        )
+    }
+    grouped: dict[str, list[tuple[RankDecisionRecord, EditionItemSpec]]] = {}
+    for row in rows:
+        if row.tier == "HOLD":
+            continue
+        entry = entries.get(row.story_id)
+        if entry is None:
+            continue
+        module = module_hints.get(row.module_id)
+        min_tier = module.min_tier if module else "P3"
+        if _TIER_INDEX.get(row.tier, 4) > _TIER_INDEX.get(min_tier, 4):
+            continue
+        item = _build_rank_item(entry, row)
+        if item is None:
+            continue
+        grouped.setdefault(row.module_id, []).append((row, item))
+    for module_id in grouped:
+        grouped[module_id].sort(
+            key=lambda pair: (
+                _TIER_INDEX.get(pair[0].tier, 4),
+                -pair[0].content_priority,
+                pair[0].story_id,
+            )
+        )
+
+    module_specs: list[EditionModuleSpec] = []
+    headline: tuple[str, tuple[RankDecisionRecord, EditionItemSpec]] | None = None
+    for module_id, pairs in grouped.items():
+        if not pairs:
+            continue
+        candidate = pairs[0]
+        # 低可信热门传闻不得进入事实型头条
+        if candidate[1].confidence < 0.5:
+            continue
+        if headline is None or _rank_better(candidate[0], headline[1][0]):
+            headline = (module_id, candidate)
+    if headline is not None:
+        module_id, (row, item) = headline
+        item.position = 0
+        module_specs.append(
+            EditionModuleSpec(
+                module_id="headline",
+                module_type="headline",
+                title="今日头条",
+                position=0,
+                priority_tier="P0",
+                render_hints={},
+                items=[item],
+            )
+        )
+
+    ordered = sorted(
+        (mid for mid, pairs in grouped.items() if pairs),
+        key=lambda mid: _module_order_key(mid, module_hints, context_weights),
+    )
+    for position, module_id in enumerate(ordered, start=1):
+        module = module_hints.get(module_id)
+        items = [item for _, item in grouped[module_id]]
+        for index, item in enumerate(items):
+            item.position = index + 1
+        module_specs.append(
+            EditionModuleSpec(
+                module_id=module_id,
+                module_type=module_id,
+                title=module.label if module else module_id,
+                position=position,
+                priority_tier=module.min_tier if module else "P3",
+                render_hints={},
+                items=items,
+            )
+        )
+    return module_specs
+
+
+def _build_rank_item(entry: dict[str, Any], row: RankDecisionRecord) -> EditionItemSpec | None:
+    """从快照条目与排序决策构造 Edition item。"""
+    title = entry.get("title_zh") or entry.get("title") or ""
+    if not title:
+        return None
+    body = entry.get("body_zh") or entry.get("latest_body")
+    source_refs = entry.get("source_refs") or []
+    fact_ids = entry.get("fact_ids") or []
+    hash_input = title + (body or "") + json.dumps(source_refs, ensure_ascii=False)
+    return EditionItemSpec(
+        story_id=str(entry.get("story_id") or ""),
+        position=row.rank_position or 0,
+        title=str(title),
+        body=str(body) if body is not None else None,
+        confidence=float(entry.get("confidence") or 0.0),
+        content_priority=row.content_priority,
+        certainty_label=_certainty_label(entry),
+        fact_refs=[str(ref) for ref in fact_ids],
+        source_refs=[dict(ref) for ref in source_refs],
+        content_hash=hashlib.sha256(hash_input.encode("utf-8")).hexdigest(),
+    )
+
+
+def _rank_better(left: RankDecisionRecord, right: RankDecisionRecord) -> bool:
+    left_key = (_TIER_INDEX.get(left.tier, 4), -left.content_priority, left.story_id)
+    right_key = (_TIER_INDEX.get(right.tier, 4), -right.content_priority, right.story_id)
+    return left_key < right_key
+
+
+def _module_order_key(
+    module_id: str,
+    module_hints: dict[str, Any],
+    context_weights: dict[str, float],
+) -> tuple[float, int, str]:
+    module = module_hints.get(module_id)
+    boost = (
+        max((context_weights.get(ctx, 0.0) for ctx in module.boost_contexts), default=0.0)
+        if module
+        else 0.0
+    )
+    min_tier = module.min_tier if module else "P3"
+    return (-boost, _TIER_INDEX.get(min_tier, 4), module_id)
 
 
 def _build_modules(payload: dict[str, Any]) -> list[EditionModuleSpec]:

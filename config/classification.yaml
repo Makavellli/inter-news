@@ -1,0 +1,65 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+default_category: general
+default_team_scope: first_team
+
+categories:
+  - id: official
+    label: 官宣/公告
+    keywords: [official, announcement, signed, unveiled]
+  - id: transfer
+    label: 转会
+    keywords: [transfer, signing, deal, fee, mercato, bid, medical, contract, agent]
+  - id: match
+    label: 比赛
+    keywords: [match, lineup, starting xi, kickoff, win, defeat, draw, goal, result, score]
+  - id: press
+    label: 发布会/采访
+    keywords: [press conference, interview, quotes, media day]
+  - id: availability
+    label: 伤病/停赛/可用性
+    keywords: [injur, out, sidelined, suspension, return, fitness, training ground]
+  - id: national
+    label: 国家队
+    keywords: [national team, call-up, international duty, world cup, euros]
+  - id: training
+    label: 训练/备战
+    keywords: [training session, warm-up, preparation]
+  - id: academy
+    label: 青年队/青训
+    keywords: [primavera, academy, youth, u19, u17, u18]
+  - id: player_life
+    label: 球员生活/公益
+    keywords: [charity, foundation, family, birthday, community]
+  - id: business
+    label: 俱乐部经营
+    keywords: [sponsor, financial, revenue, stadium, commercial, shirt]
+  - id: history
+    label: 历史/里程碑
+    keywords: [anniversary, milestone, legend, history, record]
+  - id: fact_check
+    label: 辟谣/澄清
+    keywords: [denies, denied, clarifies, rebuttal, false report]
+  - id: next_up
+    label: 下一场前瞻
+    keywords: [preview, next match, fixture, upcoming]
+  - id: general
+    label: 综合
+    keywords: []
+
+team_scopes:
+  - id: first_team
+    keywords: []
+  - id: reserve
+    keywords: [reserve, u23]
+  - id: primavera
+    keywords: [primavera]
+  - id: academy
+    keywords: [academy, youth, u19, u17, u18]
+  - id: women
+    keywords: [women, femminile]
+  - id: legends
+    keywords: [legend]
+  - id: club_wide
+    keywords: [club, fans]

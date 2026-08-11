@@ -1,0 +1,95 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+regular_context_id: regular_day
+regular_weight: 0.5
+strong_threshold: 0.5
+
+contexts:
+  - id: transfer_window
+    label: 转会窗口
+    default_weight: 0.0
+    signals:
+      - type: story_density
+        category: transfer
+        min_count: 2
+        weight: 0.8
+      - type: manual
+        weight: 1.0
+
+  - id: pre_match
+    label: 赛前
+    default_weight: 0.0
+    signals:
+      - type: manual
+        weight: 1.0
+
+  - id: matchday
+    label: 比赛日
+    default_weight: 0.0
+    signals:
+      - type: story_density
+        category: match
+        min_count: 1
+        weight: 0.6
+      - type: manual
+        weight: 1.0
+
+  - id: post_match
+    label: 赛后
+    default_weight: 0.0
+    signals:
+      - type: story_density
+        category: match
+        min_count: 3
+        weight: 0.5
+      - type: manual
+        weight: 1.0
+
+  - id: international_break
+    label: 国家队窗口
+    default_weight: 0.0
+    signals:
+      - type: story_density
+        category: national
+        min_count: 1
+        weight: 0.6
+      - type: manual
+        weight: 1.0
+
+  - id: major_tournament
+    label: 大赛
+    default_weight: 0.0
+    signals:
+      - type: manual
+        weight: 1.0
+
+  - id: season_opening
+    label: 赛季开启
+    default_weight: 0.0
+    signals:
+      - type: manual
+        weight: 1.0
+
+  - id: season_run_in
+    label: 关键阶段
+    default_weight: 0.0
+    signals:
+      - type: manual
+        weight: 1.0
+
+  - id: crisis_or_breaking
+    label: 危机/突发事件
+    default_weight: 0.0
+    signals:
+      - type: story_density
+        category: availability
+        min_count: 3
+        weight: 0.5
+      - type: manual
+        weight: 1.0
+
+  - id: regular_day
+    label: 常规日
+    default_weight: 0.5
+    signals: []

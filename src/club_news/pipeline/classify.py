@@ -1,0 +1,112 @@
+"""Phase 13: 确定性 Story 分类(类别/球队范围/主题), 规则版本内幂等。"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from club_news.config.models import CategoryRule, ClassificationConfig
+from club_news.storage.models import (
+    NewsItemRecord,
+    StoryClassificationRecord,
+    StoryMemberRecord,
+    StoryRecord,
+)
+
+
+def classify_stories(
+    session: Session,
+    *,
+    club_id: str,
+    rules: ClassificationConfig,
+    authority_source_ids: set[str] | None = None,
+) -> int:
+    """重建俱乐部所有 Story 的分类(同规则版本内幂等替换)。"""
+    session.execute(
+        delete(StoryClassificationRecord).where(
+            StoryClassificationRecord.club_id == club_id,
+            StoryClassificationRecord.rules_version == rules.rules_version,
+        )
+    )
+    authority = authority_source_ids or set()
+    stories = list(session.scalars(select(StoryRecord).where(StoryRecord.club_id == club_id)))
+    for story in stories:
+        items = _story_items(session, story.id)
+        text = _story_text(story, items)
+        official = any(item.source_id in authority for item in items)
+        category, category_topics = _classify(text, official, rules.categories)
+        team_scope, scope_topics = _team_scope(text, rules)
+        topics = sorted({*category_topics, *scope_topics})
+        session.add(
+            StoryClassificationRecord(
+                story_id=story.id,
+                club_id=club_id,
+                category=category,
+                team_scope=team_scope,
+                competition=None,
+                people=[],
+                topics=topics,
+                method="rule",
+                rules_version=rules.rules_version,
+                confidence=1.0,
+                evidence={"official": official, "matched_keywords": topics},
+            )
+        )
+    session.flush()
+    return len(stories)
+
+
+def _story_items(session: Session, story_id: str) -> list[NewsItemRecord]:
+    member_ids = [
+        row.news_item_id
+        for row in session.scalars(
+            select(StoryMemberRecord).where(StoryMemberRecord.story_id == story_id)
+        )
+    ]
+    if not member_ids:
+        return []
+    return list(session.scalars(select(NewsItemRecord).where(NewsItemRecord.id.in_(member_ids))))
+
+
+def _story_text(story: StoryRecord, items: Sequence[NewsItemRecord]) -> str:
+    parts = [story.title, story.title_zh or ""]
+    for item in items:
+        parts.extend([item.title, item.content or "", item.summary or ""])
+    return " ".join(parts).lower()
+
+
+def _keyword_hit(text: str, keyword: str) -> bool:
+    """词首边界匹配, 避免 "out" 误中 "about" 等子串。"""
+    return re.search(r"\b" + re.escape(keyword.lower()), text) is not None
+
+
+def _classify(
+    text: str,
+    official: bool,
+    categories: Sequence[CategoryRule],
+) -> tuple[str, list[str]]:
+    """内容关键词优先; official 只作为权威源兜底类别, 不参与关键词抢占。"""
+    for category in categories:
+        if category.id == "official":
+            continue
+        hits = [keyword for keyword in category.keywords if _keyword_hit(text, keyword)]
+        if hits:
+            return category.id, hits
+    if official:
+        return "official", []
+    return "general", []
+
+
+def _team_scope(text: str, rules: ClassificationConfig) -> tuple[str, list[str]]:
+    for scope in rules.team_scopes:
+        hits = [keyword for keyword in scope.keywords if _keyword_hit(text, keyword)]
+        if hits:
+            return scope.id, hits
+    return rules.default_team_scope, []
+
+
+def _normalize_keyword(keyword: str) -> str:
+    return re.sub(r"\s+", " ", keyword.strip().lower())

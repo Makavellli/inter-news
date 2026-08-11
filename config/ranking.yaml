@@ -1,0 +1,42 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+tier_order: [P0, P1, P2, P3, HOLD]
+weights:
+  base_importance: 0.22
+  context_match: 0.20
+  urgency: 0.15
+  freshness: 0.12
+  delta_novelty: 0.10
+  team_scope: 0.10
+  fan_interest: 0.06
+  diversity_adjustment: 0.05
+freshness:
+  half_life_hours: 24
+team_scope_weights:
+  first_team: 1.0
+  reserve: 0.6
+  primavera: 0.6
+  academy: 0.4
+  women: 0.8
+  legends: 0.5
+  club_wide: 0.7
+default_fan_interest: 0.5
+
+strong_rules:
+  - id: official_alert_p0
+    description: 官方确认消息进入 P0
+    category: official
+    official: true
+    tier: P0
+
+  - id: official_transfer_p0
+    description: 官方转会确认进入 P0 且不得被普通传闻替代
+    category: transfer
+    official: true
+    tier: P0
+
+  - id: matchday_result_p1
+    description: 比赛相关消息在比赛日进入 P1
+    category: match
+    tier: P1

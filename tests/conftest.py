@@ -181,6 +181,33 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                     "channel_profile": "markdown-default",
                 }
             ],
+            "modules": [
+                {
+                    "id": "official_alert",
+                    "label": "官宣速递",
+                    "boost_contexts": [],
+                    "min_tier": "P1",
+                },
+                {
+                    "id": "transfer_radar",
+                    "label": "转会雷达",
+                    "boost_contexts": ["transfer_window"],
+                    "min_tier": "P2",
+                },
+                {
+                    "id": "match_center",
+                    "label": "比赛中心",
+                    "boost_contexts": ["matchday"],
+                    "min_tier": "P1",
+                },
+                {"id": "general_news", "label": "综合新闻", "boost_contexts": [], "min_tier": "P3"},
+            ],
+            "category_to_module": {
+                "official": "official_alert",
+                "transfer": "transfer_radar",
+                "match": "match_center",
+                "general": "general_news",
+            },
             "templates": [
                 {
                     "id": "daily-clean",
@@ -240,6 +267,92 @@ def tmp_config_dir(tmp_path: Path) -> Path:
         },
     )
 
+    write_yaml(
+        root / "classification.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "default_category": "general",
+            "default_team_scope": "first_team",
+            "categories": [
+                {"id": "official", "label": "官宣", "keywords": ["official", "signed"]},
+                {"id": "transfer", "label": "转会", "keywords": ["transfer", "signing", "fee"]},
+                {"id": "match", "label": "比赛", "keywords": ["match", "lineup", "result"]},
+                {"id": "availability", "label": "伤病", "keywords": ["injur"]},
+                {"id": "general", "label": "综合", "keywords": []},
+            ],
+            "team_scopes": [
+                {"id": "first_team", "keywords": []},
+                {"id": "primavera", "keywords": ["primavera"]},
+            ],
+        },
+    )
+    write_yaml(
+        root / "contexts.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "regular_context_id": "regular_day",
+            "regular_weight": 0.5,
+            "strong_threshold": 0.5,
+            "contexts": [
+                {
+                    "id": "transfer_window",
+                    "label": "转会窗口",
+                    "default_weight": 0.0,
+                    "signals": [
+                        {
+                            "type": "story_density",
+                            "category": "transfer",
+                            "min_count": 2,
+                            "weight": 0.8,
+                        },
+                        {"type": "manual", "weight": 1.0},
+                    ],
+                },
+                {"id": "matchday", "label": "比赛日", "default_weight": 0.0, "signals": []},
+                {"id": "regular_day", "label": "常规日", "default_weight": 0.5, "signals": []},
+            ],
+        },
+    )
+    write_yaml(
+        root / "ranking.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "tier_order": ["P0", "P1", "P2", "P3", "HOLD"],
+            "weights": {
+                "base_importance": 0.22,
+                "context_match": 0.2,
+                "urgency": 0.15,
+                "freshness": 0.12,
+                "delta_novelty": 0.1,
+                "team_scope": 0.1,
+                "fan_interest": 0.06,
+                "diversity_adjustment": 0.05,
+            },
+            "freshness": {"half_life_hours": 24},
+            "team_scope_weights": {"first_team": 1.0, "primavera": 0.6},
+            "default_fan_interest": 0.5,
+            "strong_rules": [
+                {
+                    "id": "official_transfer_p0",
+                    "category": "transfer",
+                    "official": True,
+                    "tier": "P0",
+                },
+                {
+                    "id": "low_confidence_rumor_hold_headline",
+                    "module": "headline",
+                    "confidence_lt": 0.5,
+                    "tier": "HOLD",
+                },
+            ],
+        },
+    )
     write_yaml(
         root / "ai.yaml",
         {

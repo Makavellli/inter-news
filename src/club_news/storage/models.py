@@ -384,6 +384,106 @@ class StoryDecisionRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class StoryClassificationRecord(Base):
+    """Phase 13: Story 分类(类别/球队范围/人物/主题), 支持人工纠正。"""
+
+    __tablename__ = "story_classifications"
+    __table_args__ = (
+        UniqueConstraint("story_id", "rules_version", name="uq_story_classifications_story_rules"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    story_id: Mapped[str] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    team_scope: Mapped[str] = mapped_column(String(24), nullable=False)
+    competition: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    people: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    topics: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    method: Mapped[str] = mapped_column(String(16), nullable=False, default="rule")
+    rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    operator: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class EditorialContextRecord(Base):
+    """Phase 13: 可叠加的 Editorial Context 及其证据与权重。"""
+
+    __tablename__ = "editorial_contexts"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id",
+            "business_date",
+            "context_id",
+            "rules_version",
+            name="uq_editorial_contexts_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    context_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    weight: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class RankDecisionRecord(Base):
+    """Phase 13: 可解释的排序决策(层级/分项/强规则命中)。"""
+
+    __tablename__ = "rank_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "story_id", "business_date", "rules_version", name="uq_rank_decisions_identity"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    story_id: Mapped[str] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    module_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    tier: Mapped[str] = mapped_column(String(8), nullable=False)
+    rank_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    content_priority: Mapped[float] = mapped_column(Float, nullable=False)
+    breakdown: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    strong_rule_hits: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class ReviewActionRecord(Base):
+    """Phase 13: 人工编辑动作(置顶/降权/隐藏/改模块), 不无痕修改排序。"""
+
+    __tablename__ = "review_actions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    story_id: Mapped[str] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    action: Mapped[str] = mapped_column(String(24), nullable=False)
+    module_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    operator: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class DailyReportRecord(Base):
     """One generated daily report."""
 

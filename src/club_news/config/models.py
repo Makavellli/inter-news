@@ -337,6 +337,17 @@ class EditionProfileConfig(BaseModel):
     channel_profile: str = "markdown-default"
 
 
+class ContentModuleConfig(BaseModel):
+    """内容模块注册项: 标签、被哪些 Context 提升、最小层级。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    label: str = ""
+    boost_contexts: list[str] = Field(default_factory=list)
+    min_tier: str = "P3"
+
+
 class RenderTemplateTheme(BaseModel):
     """模板视觉主题; 只影响表达, 不携带任何事实。"""
 
@@ -361,13 +372,117 @@ class RenderTemplateConfig(BaseModel):
 
 
 class EditorialConfig(BaseModel):
-    """编辑策略配置: Profile 与渲染模板注册表。"""
+    """编辑策略配置: Profile、内容模块、分类映射与渲染模板注册表。"""
 
     model_config = ConfigDict(extra="forbid")
 
     default_profile: str = "daily-default"
     profiles: list[EditionProfileConfig] = Field(default_factory=list)
+    modules: list[ContentModuleConfig] = Field(default_factory=list)
+    category_to_module: dict[str, str] = Field(default_factory=dict)
     templates: list[RenderTemplateConfig] = Field(default_factory=list)
+
+
+class CategoryRule(BaseModel):
+    """Story 分类规则: 关键词命中即归入该类别。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    label: str = ""
+    keywords: list[str] = Field(default_factory=list)
+
+
+class TeamScopeRule(BaseModel):
+    """球队范围规则: 关键词命中即归入该范围。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    keywords: list[str] = Field(default_factory=list)
+
+
+class ClassificationConfig(BaseModel):
+    """StoryClassification 确定性规则配置。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    categories: list[CategoryRule] = Field(default_factory=list)
+    team_scopes: list[TeamScopeRule] = Field(default_factory=list)
+    default_category: str = "general"
+    default_team_scope: str = "first_team"
+
+
+class ContextSignal(BaseModel):
+    """Editorial Context 的确定性信号。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["story_density", "manual"] = "story_density"
+    category: str | None = None
+    min_count: int = Field(default=1, ge=1)
+    weight: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class EditorialContextConfig(BaseModel):
+    """一个可叠加情境的目录项与信号权重。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    label: str = ""
+    default_weight: float = Field(default=0.0, ge=0.0, le=1.0)
+    signals: list[ContextSignal] = Field(default_factory=list)
+
+
+class ContextsConfig(BaseModel):
+    """Editorial Context 目录与规则版本。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    regular_context_id: str = "regular_day"
+    regular_weight: float = Field(default=0.5, ge=0.0, le=1.0)
+    strong_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    contexts: list[EditorialContextConfig] = Field(default_factory=list)
+
+
+class StrongRule(BaseModel):
+    """Ranking 强规则: 命中即指定层级, 优先于分项计算。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    description: str = ""
+    category: str | None = None
+    module: str | None = None
+    official: bool | None = None
+    confidence_lt: float | None = Field(default=None, ge=0.0, le=1.0)
+    confidence_gte: float | None = Field(default=None, ge=0.0, le=1.0)
+    tier: str = Field(min_length=1)
+
+
+class FreshnessConfig(BaseModel):
+    """新鲜度衰减参数。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    half_life_hours: float = Field(default=24.0, gt=0)
+
+
+class RankingConfig(BaseModel):
+    """RankDecision 规则: 层级、分项权重、球队范围与强规则。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    tier_order: list[str] = Field(default_factory=lambda: ["P0", "P1", "P2", "P3", "HOLD"])
+    weights: dict[str, float] = Field(default_factory=dict)
+    freshness: FreshnessConfig = Field(default_factory=FreshnessConfig)
+    team_scope_weights: dict[str, float] = Field(default_factory=dict)
+    strong_rules: list[StrongRule] = Field(default_factory=list)
+    default_fan_interest: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
 class AIConfig(BaseModel):
@@ -410,6 +525,9 @@ class ConfigBundle(BaseModel):
     quality: QualityConfig
     ai: AIConfig
     editorial: EditorialConfig = Field(default_factory=EditorialConfig)
+    classification: ClassificationConfig = Field(default_factory=ClassificationConfig)
+    contexts: ContextsConfig = Field(default_factory=ContextsConfig)
+    ranking: RankingConfig = Field(default_factory=RankingConfig)
     prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -466,5 +584,25 @@ class ConfigBundle(BaseModel):
             raise ValueError(
                 f"editorial.default_profile {self.editorial.default_profile!r} is not configured"
             )
+
+        module_ids = {module.id for module in self.editorial.modules}
+        if len(module_ids) != len(self.editorial.modules):
+            raise ValueError("duplicate editorial module id")
+        category_ids = {category.id for category in self.classification.categories}
+        for category, module_id in self.editorial.category_to_module.items():
+            if category not in category_ids:
+                raise ValueError(f"category_to_module references unknown category {category!r}")
+            if module_id not in module_ids:
+                raise ValueError(f"category_to_module references unknown module {module_id!r}")
+        context_ids = {context.id for context in self.contexts.contexts}
+        if self.contexts.regular_context_id not in context_ids:
+            raise ValueError(
+                "contexts.regular_context_id "
+                f"{self.contexts.regular_context_id!r} is not configured"
+            )
+        for module in self.editorial.modules:
+            unknown = [ctx for ctx in module.boost_contexts if ctx not in context_ids]
+            if unknown:
+                raise ValueError(f"module {module.id!r} references unknown contexts: {unknown}")
 
         return self

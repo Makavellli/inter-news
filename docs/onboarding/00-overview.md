@@ -37,7 +37,7 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 1. `docs/requirements-review.md`
 2. `docs/architecture.md`
 3. `ROADMAP.md`
-4. `docs/design/modular-editorial-platform.md`（Phase 11/12 已实现，Phase 13+ 规划）
+4. `docs/design/modular-editorial-platform.md`（Phase 11/12/13 已实现，Phase 14+ 规划）
 5. `docs/operations/runbook.md`
 6. `docs/dossiers/`
 7. 本目录 01～08
