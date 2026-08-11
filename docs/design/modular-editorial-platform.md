@@ -4,7 +4,7 @@
 - 版本：`1.0`
 - 日期：2026-08-11
 - 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15/16 已实现）
-- 当前实现基线：`0.9.0`、Alembic `0017`
+- 当前实现基线：`0.10.0`、Alembic `0018`
 
 > 本文是后续产品化阶段的详细功能设计，其中 Phase 11/12/13/14/15/16（Stage Artifact、EditionSpec、Profile/Prompt/模板注册表、多渲染、Story 分类 + Editorial Context + 可解释排序、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据与赛程驱动 Context）已按 ROADMAP 实现，其余阶段仍不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
 
@@ -47,6 +47,7 @@ Phase 17 不因本设计自动获得以下授权：
 - Phase 14 已实现：`transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`（迁移 0015）；`transfers.yaml`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15 已实现：`source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`（迁移 0016）；`reliability.yaml`；`discovery/health/reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新展示样本/区间。
 - Phase 16 已实现：`fixtures/lineups/player_appearances/squad_memberships/national_team_callups`（迁移 0017）；`match.yaml`；`match` 命令；Context 由赛程/征召自动驱动，国脚模块只含有效成员。
+- 自我进化已实现：A/B 权重实验（迁移 0018 `experiment_runs`），`experiment run/decide [--write-back]` 把人工校准变成受控实验。
 
 ### 3.2 已确认的缺口与已解决项
 
@@ -829,7 +830,7 @@ EditionSpec
 
 ### 已确认
 
-- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0017`、`README.md`、`docs/architecture.md`。
+- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0018`、`README.md`、`docs/architecture.md`。
 - Confidence/Importance 分离、Fact/Evidence、Provenance 和来源合规边界：ADR-0005～0011。
 - Phase 11/12/13/14/15/16 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据（ADR-0012～0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
 

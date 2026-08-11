@@ -20,6 +20,7 @@
 12. 信源与健康：`uv run club-news discovery scan --club inter` 扫描候选、`discovery approve --candidate <id> --operator <你> --dossier <结论>` 审批（必须 Dossier，批准后仍需 Git 改 sources.yaml 才启用）；`uv run club-news health --club inter` 查看抓取健康度。
 13. 可靠度：`uv run club-news reliability --club inter` 生成/查看 Reporter/Organization 可靠度（样本/区间/漂移）；需先积累转会 Claim Outcome。
 14. 比赛数据：`uv run club-news match add-fixture --competition "Serie A" --home Inter --away Bologna --kickoff <ISO>` 录入赛程；`match add-callup --player ... --team ... --from <date>` 录入征召；`match list` 查看；`context` 会自动读取赛程/征召生成 pre_match/matchday/post_match/international_break。
+15. 自我进化（A/B 权重）：`uv run club-news experiment run --club inter --date <date> --override "ranking.weights.base_importance=0.30,..."` 产出 base/variant 两份 Edition；人工对比后 `experiment decide --experiment <id> --winner base|variant --operator <你> [--write-back]`，写回时原 ranking.yaml 自动备份为 `.bak-<id>`，需 review 后提交。
 
 为 Phase 17 提供校准证据时，人工模板还应记录当天 Context、期望模块、球队范围、排序调整及转会 Claim 后续结果；Phase 13 起 Context/Rank/Review、Phase 14 起 TransferCase/Claim/Outcome、Phase 15 起 ReliabilitySnapshot 已自动入库，可直接用于排序满意度与可靠度标注。
 
@@ -54,7 +55,7 @@
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。
 - `CodexProvider` 尚未在 CI 启用，事实抽取默认使用规则 + MockProvider。
-- Phase 11/12/13/14/15 已可用：EditionSpec、输入快照重放、多 Profile/多模板渲染、Story 分类 + Context + 排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现与 Dossier 审批、健康度与可靠度快照。
+- Phase 11/12/13/14/15/16 已可用：EditionSpec、输入快照重放、多 Profile/多模板渲染、Story 分类 + Context + 排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现与 Dossier 审批、健康度与可靠度快照、比赛/国脚数据、A/B 权重实验（自我进化）。
 - Phase 13 排序权重、Phase 14 概率模型与 Phase 15 可靠度均为待校准初值，需影子运行标注集/Outcome 积累；Phase 16 赛程/征召数据当前靠确定性录入，尚未接第三方 Provider；公众号/音视频和发布适配器仍为 Phase 17 规划。
 - 输入快照按内容 hash 幂等复用；同一身份且内容一致的重新 compose 直接复用原 Edition，不覆盖旧版本。被 Edition/Render 引用的 Artifact 受保留策略保护。
 - `run --dry-run` 当前会回滚数据库事务，但渲染文件可能已经写入 `outputs/`；不要把它当成完全无副作用的预览。

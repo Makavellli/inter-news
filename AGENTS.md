@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.10.0`：Phase 1～16 已实现（含 A/B 权重实验模式）（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`）。
+配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.10.0`：Phase 1～16 已实现（含 A/B 权重实验模式）：采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照，Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`）。
 
 ## 当前进度（2026-08-11）
 
@@ -29,7 +29,7 @@
 
 ## 开发边界
 
-- 先阅读 `README.md`、`docs/requirements-review.md`、`docs/architecture.md`、`ROADMAP.md`、`docs/EVOLUTION_PLAN.md` 与 `docs/operations/runbook.md`；实施 Phase 17 前还必须阅读 `docs/design/modular-editorial-platform.md`。
+- 先阅读 `README.md`、`docs/requirements-review.md`、`docs/architecture.md`、`ROADMAP.md`、`docs/EVOLUTION_PLAN.md`、`docs/system-parameters.md` 与 `docs/operations/runbook.md`；实施 Phase 17 前还必须阅读 `docs/design/modular-editorial-platform.md`。
 - 俱乐部、信源、记者、评分、输出语言、Profile、Prompt 与模板不得硬编码在业务实现中。
 - 确定性工作由 Python 完成；LLM 只用于语义判断、事实抽取、中文翻译/润色等受约束的语言生成。
 - 任何可发布事实都必须能追溯到原始 URL；转载数量不得等同于独立来源数量。

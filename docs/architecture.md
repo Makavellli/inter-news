@@ -1,6 +1,6 @@
 # 系统架构
 
-> 本文以当前 `0.9.0` 已实现架构为主；Phase 11/12/13/14/15/16 已实现（EditionSpec、输入快照、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照、信源候选发现 + 健康度与可靠度快照、比赛/国脚结构化数据与赛程驱动 Context），Phase 17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
+> 本文以当前 `0.10.0` 已实现架构为主；Phase 11/12/13/14/15/16 已实现（EditionSpec、输入快照、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照、信源候选发现 + 健康度与可靠度快照、比赛/国脚结构化数据与赛程驱动 Context），并具备 A/B 权重实验模式（自我进化）。Phase 17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
 
 ## 1. 架构定位
 
@@ -27,7 +27,7 @@ flowchart LR
   Render --> Outputs["Versioned outputs/"]
 ```
 
-当前图是已实现的主链路。Phase 1～16 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、中文编辑、日报与卡片、流水线编排与锁、EditionSpec 与输入快照（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序 + 人工 review（Phase 13）、转会 Claim 账本与概率快照（Phase 14）、信源候选发现 + Dossier 审批 + 健康度/可靠度快照（Phase 15）、比赛/国脚结构化数据与赛程驱动 Context（Phase 16）。Phase 10 的评测工具已实现，7～14 天影子运行观察待执行。
+当前图是已实现的主链路。Phase 1～16 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、中文编辑、日报与卡片、流水线编排与锁、EditionSpec 与输入快照（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序 + 人工 review（Phase 13）、转会 Claim 账本与概率快照（Phase 14）、信源候选发现 + Dossier 审批 + 健康度/可靠度快照（Phase 15）、比赛/国脚结构化数据与赛程驱动 Context（Phase 16）、A/B 权重实验模式（自我进化）。Phase 10 的评测工具已实现，7～14 天影子运行观察待执行。
 
 ## 2. 模块职责与依赖方向
 
@@ -210,5 +210,5 @@ flowchart LR
 - Confidence、Content Priority 与 Transfer Probability 分离。
 - Source Discovery 只产生候选，人工批准 Dossier 后才能启用。
 - 当前 `DailyReport` 作为 v1 兼容模型保留；`report` 命令为兼容入口，同时产出默认 Edition 与模板渲染。
-- 已实现：`input_snapshots`（迁移 0013）、`compose --as-of/--input-run`、Artifact DAG、`editorial.yaml` Profile/模板注册表与 `prompts.yaml` Prompt 注册表（ADR-0012、0016 Accepted）、Phase 13 四表（迁移 0014，ADR-0013 Accepted）、Phase 14 五表（迁移 0015，ADR-0014 Accepted）、`source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`（迁移 0016，ADR-0015 Accepted）。
+- 已实现：`input_snapshots`（迁移 0013）、`compose --as-of/--input-run`、Artifact DAG、`editorial.yaml` Profile/模板注册表与 `prompts.yaml` Prompt 注册表（ADR-0012、0016 Accepted）、Phase 13 四表（迁移 0014，ADR-0013 Accepted）、Phase 14 五表（迁移 0015，ADR-0014 Accepted）、`source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`（迁移 0016，ADR-0015 Accepted）、`fixtures/lineups/player_appearances/squad_memberships/national_team_callups`（迁移 0017）、`experiment_runs`（迁移 0018）。
 - 建议表结构、业务状态机、失败语义和验收场景见 `docs/design/modular-editorial-platform.md`。

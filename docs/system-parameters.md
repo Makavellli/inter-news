@@ -1,6 +1,6 @@
 # 系统参数与自我进化机制说明
 
-> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-08-11（版本 0.9.0，迁移 0017）。
+> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-08-11（版本 0.10.0，迁移 0018）。
 
 ## 1. 一句话总览
 
@@ -33,6 +33,7 @@
 ## 3. 更新方式：人工改配置，系统记版本
 
 - 修改 YAML → `git commit` → 全量配置 hash（`config_hash`）变化。
+- 受控实验写回：`club-news experiment run/decide --write-back` 由人裁决后把胜者权重写回 `config/ranking.yaml`（原文件备份 `.bak-<id>`，需人工 review 并提交）。
 - 每个带规则的配置都有 `rules_version`；产出表（decisions/classifications/contexts/rank/transfer/reliability）写入对应的 `rules_version`。
 - 每次运行在 `job_runs.config_hash` 记录所用配置；`execution-report.json` 与 `progress.json` 记录阶段状态。
 - **没有“自动更新静态权重”的机制**（这是有意为之：权重必须先经人工标注/评测校准）。**自动反馈只有三类**：
@@ -58,6 +59,7 @@
 | edit | 选中 Story+Fact | 中文标题/正文 | ai(模型/温度/budget)+prompts(system prompt) |
 | compose | 输入快照+Profile+Rank | EditionSpec | editorial(Profile/模块容量) |
 | render | EditionSpec+模板 | Markdown/HTML+manifest | editorial(模板主题) |
+| experiment | 同一输入快照+base/variant 两套权重 | ExperimentRun+两份 Edition | ranking(权重)+`--override` 覆盖 |
 | report/cards | 决策 | 旧日报+卡片(兼容) | editorial 默认 Profile |
 | transfer | 转会类 Story | TransferCase/Claim/概率快照 | transfers(关键词/阶段/概率) |
 | reliability | Claim Outcome | ReliabilitySnapshot | reliability(先验/窗口/权重) |

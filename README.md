@@ -109,7 +109,7 @@ tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
 docs/               审核、架构、ADR、onboarding、运行手册与评测模板
-migrations/         Alembic 迁移（0001～0017）
+migrations/         Alembic 迁移（0001～0018）
 ```
 
 ## 文档

@@ -19,7 +19,7 @@
 
 ```mermaid
 flowchart LR
-  A["0.9.0 固定日报 + EditionSpec + 情境排序 + 转会账本 + 发现/可靠度 + 赛程数据"] --> B["Phase 10 质量验收"]
+  A["0.10.0 固定日报 + EditionSpec + 情境排序 + 转会账本 + 发现/可靠度 + 赛程数据 + A/B实验"] --> B["Phase 10 质量验收"]
   B --> C["可重放 EditionSpec"]
   C --> D["多 Profile / Prompt / Template"]
   D --> E["情境化模块与排序"]
