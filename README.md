@@ -124,6 +124,7 @@ migrations/         Alembic 迁移（0001～0017）
 9. [新成员手册](docs/onboarding/00-overview.md)
 10. [变更日志](docs/CHANGELOG.md)
 11. [AI 后端配置](docs/ai-providers.md)
+12. [系统参数与自我进化机制](docs/system-parameters.md)
 
 ## 版本策略
 
