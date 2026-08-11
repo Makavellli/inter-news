@@ -1,5 +1,11 @@
 # 变更日志
 
+## 0.10.1（2026-08-11）
+
+- 实验模式自动对比报告：`experiment run` 自动生成 `outputs/<date>/<club>/experiments/<id>/comparison.md`；`experiment report` 可随时重新生成。
+- 报告含：实验/快照/覆盖参数、双方 Edition 与规则版本、模块数与条目数、头条对比、逐模块“仅 variant/仅 base/顺序变化”差异，以及人工裁决勾选表单。
+- 版本升至 `0.10.1`；测试 114→116（新增对比差异识别与报告生成测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.10.0（2026-08-11）
 
 - 首个自我进化能力：A/B 权重实验模式（迁移 `0018` `experiment_runs`）。

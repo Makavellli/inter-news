@@ -14,7 +14,13 @@ from club_news.config.loader import load_config
 from club_news.config.overrides import apply_param_overrides, parse_override_spec
 from club_news.domain.news import NewsItem
 from club_news.pipeline.clusterer import cluster_stories
-from club_news.pipeline.experiment import decide_experiment, run_experiment
+from club_news.pipeline.experiment import (
+    _diff_modules,
+    build_comparison_report,
+    decide_experiment,
+    run_experiment,
+    write_comparison_report,
+)
 from club_news.pipeline.scorer import score_stories
 from club_news.storage.db import create_engine, create_session_factory
 from club_news.storage.migrations import upgrade_to_head
@@ -190,3 +196,79 @@ def test_decide_and_write_back(tmp_config_dir: Path, tmp_db_url: str, tmp_path: 
     assert updated["weights"]["base_importance"] == 0.3
     backups = list(tmp_path.glob("config/ranking.bak-*.yaml"))
     assert len(backups) == 1
+
+
+def test_diff_modules_reports_added_removed_reordered() -> None:
+    """模块差异识别仅 variant/仅 base/顺序变化。"""
+    base: list[dict[str, object]] = [
+        {
+            "module_id": "transfer_radar",
+            "items": [
+                {"story_id": "s1", "title": "A", "position": 1, "content_priority": 1.0},
+                {"story_id": "s2", "title": "B", "position": 2, "content_priority": 0.5},
+            ],
+        },
+        {
+            "module_id": "match_center",
+            "items": [
+                {"story_id": "s3", "title": "C", "position": 1, "content_priority": 0.8},
+            ],
+        },
+    ]
+    variant: list[dict[str, object]] = [
+        {
+            "module_id": "transfer_radar",
+            "items": [
+                {"story_id": "s2", "title": "B", "position": 1, "content_priority": 0.9},
+                {"story_id": "s4", "title": "D", "position": 2, "content_priority": 0.4},
+            ],
+        },
+    ]
+    diffs = {d["module_id"]: d for d in _diff_modules(base, variant)}
+    transfer = diffs["transfer_radar"]
+    assert transfer["added"] == [("s4", "D")]
+    assert transfer["removed"] == [("s1", "A")]
+    assert transfer["reordered"] == [("s2", "B", 2, 1)]
+    assert diffs["match_center"]["removed"] == [("s3", "C")]
+    assert diffs["match_center"]["variant_count"] == 0
+
+
+def test_comparison_report_written(tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path) -> None:
+    """run 后可生成对比报告文件, 内容包含双方 Edition 与裁决表单。"""
+    session_factory = _seed_pipeline(
+        tmp_config_dir,
+        tmp_db_url,
+        [
+            _item("inter_official_news", "a", "Official transfer", "Inter confirmed signing."),
+            _item(
+                "fcinternews", "b", "Transfer rumour", "Fabrizio Romano reports a rumour about C."
+            ),
+        ],
+    )
+    bundle = load_config(tmp_config_dir)
+    outputs_root = tmp_path / "outputs"
+    with session_factory() as session:
+        result = run_experiment(
+            session,
+            bundle=bundle,
+            club_id="inter",
+            business_date=DATE,
+            outputs_root=outputs_root,
+            override_spec={"ranking.weights.base_importance": "0.30"},
+            authority_source_ids={"inter_official_news"},
+        )
+        session.commit()
+        path = write_comparison_report(
+            session, experiment_id=result.experiment_id, outputs_root=outputs_root
+        )
+        session.commit()
+        assert path.is_file()
+        report = build_comparison_report(session, experiment_id=result.experiment_id)
+
+    assert result.experiment_id in report
+    assert result.base_edition_id in report
+    assert result.variant_edition_id in report
+    assert "## 模块差异" in report
+    assert "## 人工裁决" in report
+    assert "--write-back" in report
+    assert path.parent.name == result.experiment_id

@@ -48,6 +48,7 @@ from club_news.pipeline.experiment import (
     decide_experiment,
     list_experiments,
     run_experiment,
+    write_comparison_report,
 )
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.health import latest_health, snapshot_source_health
@@ -1947,6 +1948,11 @@ def experiment_run_cmd(
                 authority_source_ids=_authority_sources(bundle),
             )
             session.commit()
+            report_path = write_comparison_report(
+                session,
+                experiment_id=result.experiment_id,
+                outputs_root=outputs_root,
+            )
     except ConfigLoadError as exc:
         typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
@@ -1958,6 +1964,7 @@ def experiment_run_cmd(
     typer.echo(f"  variant Edition: {result.variant_edition_id}")
     for key, value in spec.items():
         typer.echo(f"  override: {key} = {value}")
+    typer.echo(f"  对比报告: {report_path}")
 
 
 @experiment_app.command("list")
@@ -2029,6 +2036,32 @@ def experiment_decide_cmd(
     typer.secho(f"[OK] 实验已裁决: winner={row.winner}", fg=typer.colors.GREEN)
     if write_back:
         typer.echo("  已写回 config/ranking.yaml (原文件备份为 .bak 文件, 请人工 review 后提交)")
+
+
+@experiment_app.command("report")
+def experiment_report_cmd(
+    experiment: Annotated[str, typer.Option("--experiment", help="实验 ID。")],
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """重新生成/查看 A/B 实验对比报告。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            path = write_comparison_report(
+                session, experiment_id=experiment, outputs_root=outputs_root
+            )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 对比报告: {path}", fg=typer.colors.GREEN)
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

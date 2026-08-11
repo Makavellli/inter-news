@@ -80,7 +80,7 @@ uv run pytest
 | `club-news health --club inter` | 抓取健康度快照 |
 | `club-news reliability --club inter` | 可靠度快照（样本/区间/漂移） |
 | `club-news match add-fixture/add-lineup/add-callup/add-squad/list` | 赛程/名单/征召结构化数据 |
-| `club-news experiment run/list/decide [--write-back]` | A/B 权重实验与胜者写回（自我进化） |
+| `club-news experiment run/list/decide/report [--write-back]` | A/B 权重实验、对比报告与胜者写回（自我进化） |
 | `club-news report --date YYYY-MM-DD` | 兼容入口：旧日报 + 默认 Edition 渲染 |
 | `club-news run --club inter --date YYYY-MM-DD` | 完整流水线（含锁与执行报告） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |

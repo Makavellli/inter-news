@@ -21,7 +21,13 @@ from club_news.pipeline.evaluate import (
     latest_evaluation,
     save_evaluation,
 )
-from club_news.pipeline.experiment import decide_experiment, list_experiments, run_experiment
+from club_news.pipeline.experiment import (
+    build_comparison_report,
+    decide_experiment,
+    list_experiments,
+    run_experiment,
+    write_comparison_report,
+)
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.health import latest_health, snapshot_source_health
 from club_news.pipeline.match import (
@@ -64,6 +70,7 @@ __all__ = [
     "analyze_provenance",
     "apply_context_override",
     "approve_candidate",
+    "build_comparison_report",
     "build_daily_report",
     "build_editorial_contexts",
     "build_facts",
@@ -99,4 +106,5 @@ __all__ = [
     "snapshot_source_health",
     "update_story_lifecycle",
     "upsert_fixture",
+    "write_comparison_report",
 ]
