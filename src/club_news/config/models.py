@@ -332,6 +332,7 @@ class EditionProfileConfig(BaseModel):
     version: str = "1"
     description: str = ""
     module_policy: ModulePolicy = Field(default_factory=ModulePolicy)
+    module_capacity: dict[str, int] = Field(default_factory=dict)
     prompt_profile: str | None = None
     layout_template: str = "daily-clean"
     channel_profile: str = "markdown-default"

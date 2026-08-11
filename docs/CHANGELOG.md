@@ -1,5 +1,15 @@
 # 变更日志
 
+## 0.7.0（2026-08-11）
+
+- 修复 edit 可靠性：OpenAI 兼容后端增加 3 次重试（带/不带 response_format、退避），`_parse_json` 兼容代码围栏与尾注，`ai.yaml max_tokens` 提升到 8192。
+- edit 单篇归因：失败不中断整体，失败 Story 标记 `edit_status=error` 并返回失败详情；全部失败时抛聚合错误。
+- `run` 流水线接入 Phase 13 阶段：新增 `classify → context → rank`（在 score 之后、edit 之前），解决 Story 重建清空分类/排序的问题；全量 run 现为 13 个节点。
+- 分类质量：改为标题优先、正文仅用于强信号类别；转会补充意语关键词（accordo/intesa/offerta/trattativa 等），match 去掉裸 `match` 词。
+- Profile 差异化：`EditionProfileConfig.module_capacity` 决定内容模块保留与容量，`transfer-radar` 不再输出 match/academy/player-life 等模块。
+- 事实抽取规则扩展：新增转会/伤病/比赛类别规则与同源去重，避免规则叠加产生伪冲突。
+- 版本升至 `0.7.0`；测试 97→103（新增 edit 归因/重试解析/新规则/Profile 容量测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.6.0（2026-08-11）
 
 - Phase 14 完成：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`。

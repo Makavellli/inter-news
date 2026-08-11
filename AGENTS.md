@@ -2,12 +2,12 @@
 
 ## 项目定位
 
-配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.6.0`：Phase 1～14 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek）。
+配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.7.0`：Phase 1～14 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek）。
 
 ## 当前进度（2026-08-11）
 
 - 采集：Inter Official（`inter_official_news`）与 FCInterNews（`fcinternews`）已启用并真实落库。
-- 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→edit→report→cards，受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`。
+- 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards（13 节点），受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`；中文编辑失败单篇不中断并有归因。
 - 中文润色：`config/ai.yaml` 选择后端（mock/codex/openai_compat）；系统 Prompt 注册在 `config/prompts.yaml`（`polish.zh.v1`），代码仅保留回退默认值。
 - 评测：`evaluate` / `quality` 已实现，目标见 `config/quality.yaml`；达标后进入 MVP 1.0。
 - 进度：`progress` 实时写入 `outputs/<date>/inter/progress.json`。

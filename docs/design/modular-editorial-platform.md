@@ -54,6 +54,7 @@ Phase 11/12 已解决：
 - 同日多版本：`edition_runs` 以 `(club_id, business_date, profile_id, profile_version, input_snapshot_id)` 唯一，`daily-default` 与 `transfer-radar` 可并存。
 - 模板与 Prompt 注册：`editorial.yaml` 注册 Profile 与模板主题，`prompts.yaml` 注册 `polish.zh.v1`；模板只表达不携带事实。
 - 官方来源判定改为 Source `authority` 角色；中文编辑系统 Prompt 迁入注册表；`report` 保留为旧日报+默认 Edition 的兼容入口。
+- `run` 全流水线已接入 `classify → context → rank`（13 节点），Story 重建后自动补算 Phase 13 产物；中文编辑带重试与单篇归因。
 
 Phase 15+ 仍存在的缺口：
 

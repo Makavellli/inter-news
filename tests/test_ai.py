@@ -11,6 +11,7 @@ from club_news.ai.polish import (
     CodexPolishProvider,
     MockPolishProvider,
     OpenAICompatPolishProvider,
+    _parse_json,
     build_polish_prompt,
 )
 from club_news.config.loader import load_config
@@ -101,3 +102,16 @@ def test_build_polish_prompt_includes_materials_and_facts() -> None:
     assert "JSON" in prompt
     assert "completed the signing" in prompt
     assert "Official confirmation for Player A" in prompt
+
+
+def test_parse_json_accepts_code_fence_and_trailing_text() -> None:
+    """AI 返回被代码围栏或尾注包裹的 JSON 时仍可解析。"""
+    value = _parse_json('```json\n{"title_zh": "标题", "body_zh": "正文", "notes": []}\n```')
+    assert value["title_zh"] == "标题"
+    value2 = _parse_json('{"title_zh": "标题"} 说明文字')
+    assert value2["title_zh"] == "标题"
+
+
+def test_parse_json_empty_raises_with_snippet() -> None:
+    with pytest.raises(RuntimeError, match="空响应"):
+        _parse_json("   ")

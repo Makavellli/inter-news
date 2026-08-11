@@ -12,16 +12,30 @@ profiles:
       headline: 1
       news: 10
       brief: 20
+    module_capacity:
+      headline: 1
+      official_alert: 3
+      transfer_radar: 6
+      match_center: 6
+      availability: 2
+      academy_watch: 2
+      player_life: 2
+      general_news: 8
     prompt_profile: polish.zh.v1
     layout_template: daily-clean
     channel_profile: markdown-default
 
   - id: transfer-radar
     version: "1"
-    description: 转会雷达, 侧重新闻与简讯
+    description: 转会雷达, 只保留转会/官宣/综合
     module_policy:
       news: 15
       brief: 10
+    module_capacity:
+      headline: 1
+      transfer_radar: 12
+      official_alert: 3
+      general_news: 4
     prompt_profile: polish.zh.v1
     layout_template: inter-navy
     channel_profile: markdown-default

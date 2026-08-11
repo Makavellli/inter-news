@@ -10,16 +10,16 @@ categories:
     keywords: [official, announcement, signed, unveiled]
   - id: transfer
     label: 转会
-    keywords: [transfer, signing, deal, fee, mercato, bid, medical, contract, agent]
+    keywords: [transfer, signing, deal, fee, mercato, bid, medical, contract, agent, accordo, intesa, offerta, trattativa, rinnovo, contatti, ingaggio, firma, prestito, vuole, punta]
   - id: match
     label: 比赛
-    keywords: [match, lineup, starting xi, kickoff, win, defeat, draw, goal, result, score]
+    keywords: [matchday, lineup, starting xi, kickoff, win, defeat, draw, goal, result, score, friendly, partita, amichevole, formazione, risultato, vittoria, sconfitta]
   - id: press
     label: 发布会/采访
-    keywords: [press conference, interview, quotes, media day]
+    keywords: [press conference, interview, quotes, media day, conferenza stampa]
   - id: availability
     label: 伤病/停赛/可用性
-    keywords: [injur, out, sidelined, suspension, return, fitness, training ground]
+    keywords: [injur, infortunio, out, sidelined, suspension, return, fitness, training ground, torna]
   - id: national
     label: 国家队
     keywords: [national team, call-up, international duty, world cup, euros]

@@ -35,10 +35,11 @@ def classify_stories(
     stories = list(session.scalars(select(StoryRecord).where(StoryRecord.club_id == club_id)))
     for story in stories:
         items = _story_items(session, story.id)
-        text = _story_text(story, items)
+        title_text = _title_text(story, items)
+        content_text = _story_text(story, items)
         official = any(item.source_id in authority for item in items)
-        category, category_topics = _classify(text, official, rules.categories)
-        team_scope, scope_topics = _team_scope(text, rules)
+        category, category_topics = _classify(title_text, content_text, official, rules.categories)
+        team_scope, scope_topics = _team_scope(title_text, rules)
         topics = sorted({*category_topics, *scope_topics})
         session.add(
             StoryClassificationRecord(
@@ -71,7 +72,16 @@ def _story_items(session: Session, story_id: str) -> list[NewsItemRecord]:
     return list(session.scalars(select(NewsItemRecord).where(NewsItemRecord.id.in_(member_ids))))
 
 
+def _title_text(story: StoryRecord, items: Sequence[NewsItemRecord]) -> str:
+    """标题级文本: 标题 + 各来源标题与摘要(摘要通常为导语, 信号强)。"""
+    parts = [story.title, story.title_zh or ""]
+    for item in items:
+        parts.extend([item.title, item.summary or ""])
+    return " ".join(parts).lower()
+
+
 def _story_text(story: StoryRecord, items: Sequence[NewsItemRecord]) -> str:
+    """全文文本: 标题 + 来源标题/正文/摘要。"""
     parts = [story.title, story.title_zh or ""]
     for item in items:
         parts.extend([item.title, item.content or "", item.summary or ""])
@@ -83,16 +93,35 @@ def _keyword_hit(text: str, keyword: str) -> bool:
     return re.search(r"\b" + re.escape(keyword.lower()), text) is not None
 
 
+# 正文级强信号类别: 这些关键词出现在正文中才可靠, 比赛/生活等弱词只在标题级使用
+_CONTENT_CATEGORIES = {
+    "transfer",
+    "availability",
+    "national",
+    "academy",
+    "business",
+    "fact_check",
+    "press",
+}
+
+
 def _classify(
-    text: str,
+    title_text: str,
+    content_text: str,
     official: bool,
     categories: Sequence[CategoryRule],
 ) -> tuple[str, list[str]]:
-    """内容关键词优先; official 只作为权威源兜底类别, 不参与关键词抢占。"""
+    """标题关键词优先; 正文只用于强信号类别; official 作为权威源兜底。"""
     for category in categories:
         if category.id == "official":
             continue
-        hits = [keyword for keyword in category.keywords if _keyword_hit(text, keyword)]
+        hits = [keyword for keyword in category.keywords if _keyword_hit(title_text, keyword)]
+        if hits:
+            return category.id, hits
+    for category in categories:
+        if category.id not in _CONTENT_CATEGORIES:
+            continue
+        hits = [keyword for keyword in category.keywords if _keyword_hit(content_text, keyword)]
         if hits:
             return category.id, hits
     if official:

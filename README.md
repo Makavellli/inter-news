@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.6.0 / Phase 1～14 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 15～17 为规划。
+> 当前状态：`0.7.0 / Phase 1～14 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 15～17 为规划。
 
 ## 核心原则
 
@@ -23,7 +23,7 @@
 - Fact：`facts` + `fact_evidence` + 冲突组，Mock/Codex Provider 边界；
 - 评分：`story_decisions`（Confidence/Importance/发布层级/来源限定）；
 - 日报：`daily_reports` + Markdown/HTML/JSON/卡片渲染；
-- 编排：`run` 全流水线、`job_locks`、`--resume-from`、执行报告；
+- 编排：`run` 全流水线（含 classify/context/rank）、`job_locks`、`--resume-from`、执行报告；中文编辑失败单篇归因不中断；
 - 评测：`evaluate` / `quality`、Gold Set 模板与运行手册。
 - 中文润色：`config/ai.yaml` 多后端（Mock / Codex / DeepSeek/Kimi），系统 Prompt 注册于 `config/prompts.yaml`。
 - Phase 11：`compose`/`render` 与 EditionSpec；`input_snapshots` 固定输入快照，支持 `--as-of/--input-run` 历史重放；Artifact DAG 与保留清理；同日多 Profile 并列。
@@ -127,5 +127,6 @@ migrations/         Alembic 迁移（0001～0015）
 - `0.4.x`：可重放 EditionSpec 与 Profile/Prompt/模板注册表（Phase 11/12）；
 - `0.5.x`：Story 分类、Editorial Context 与可解释排序（Phase 13）；
 - `0.6.x`：Transfer Case/Claim 账本与概率快照（Phase 14）；
+- `0.7.x`：run 接入分类/排序、edit 重试与归因、Profile 模块差异化；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。
 - `1.x`：按 Phase 15～17 逐步引入结构化赛事数据与有限渠道生产；不默认一次全部实施。

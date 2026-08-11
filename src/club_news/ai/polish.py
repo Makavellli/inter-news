@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from club_news.config.models import CodexAIConfig, OpenAICompatAIConfig, PromptConfig
 from club_news.storage.models import FactRecord, NewsItemRecord, StoryRecord
@@ -96,23 +98,34 @@ class OpenAICompatPolishProvider:
         target_language: str,
     ) -> PolishResult:
         user_prompt = build_polish_prompt(story, items, facts, target_language)
-        response = self._client.chat.completions.create(
-            model=self._config.model,
-            messages=[
-                {"role": "system", "content": self._system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=self._config.temperature,
-            max_tokens=self._config.max_tokens,
-            response_format={"type": "json_object"},
-        )
-        text = response.choices[0].message.content or ""
-        data = _parse_json(text)
-        return PolishResult(
-            title_zh=str(data["title_zh"]),
-            body_zh=str(data["body_zh"]),
-            notes=_as_string_list(data.get("notes")),
-        )
+        last_error = ""
+        # 推理型模型(response_format=json_object)可能因推理耗尽返回空/截断 JSON,
+        # 依次尝试: 带格式 -> 不带格式 -> 不带格式并降低温度, 每次间隔退避。
+        for attempt, use_format in enumerate((True, False, False), start=1):
+            try:
+                kwargs: dict[str, Any] = {
+                    "model": self._config.model,
+                    "messages": [
+                        {"role": "system", "content": self._system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": self._config.temperature if attempt < 3 else 0.0,
+                    "max_tokens": self._config.max_tokens,
+                }
+                if use_format:
+                    kwargs["response_format"] = {"type": "json_object"}
+                response = self._client.chat.completions.create(**kwargs)
+                text = response.choices[0].message.content or ""
+                data = _parse_json(text)
+                return PolishResult(
+                    title_zh=str(data["title_zh"]),
+                    body_zh=str(data["body_zh"]),
+                    notes=_as_string_list(data.get("notes")),
+                )
+            except Exception as exc:  # 网络/限流/JSON 解析失败都重试
+                last_error = str(exc)
+                time.sleep(1.0 * attempt)
+        raise RuntimeError(f"AI 润色重试 3 次后仍失败: {last_error}")
 
 
 class CodexPolishProvider:
@@ -211,17 +224,29 @@ def _latest_body(items: list[NewsItemRecord]) -> str | None:
 
 
 def _parse_json(text: str) -> dict[str, object]:
+    candidates = [text.strip()]
+    # 剥离 markdown 代码围栏
+    if text.strip().startswith("```"):
+        body = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+        candidates.insert(0, body.strip())
+    for candidate in candidates:
+        try:
+            value = json.loads(candidate)
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError:
+            continue
     start = text.find("{")
     end = text.rfind("}")
-    if start < 0 or end <= start:
-        raise RuntimeError(f"AI 未返回 JSON: {text[:200]}")
-    try:
-        value = json.loads(text[start : end + 1])
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"AI JSON 解析失败: {exc}") from exc
-    if not isinstance(value, dict):
-        raise RuntimeError("AI 返回的不是 JSON 对象")
-    return value
+    if start >= 0 and end > start:
+        try:
+            value = json.loads(text[start : end + 1])
+            if isinstance(value, dict):
+                return value
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"AI JSON 解析失败: {exc}") from exc
+    snippet = text.strip()[:200] or "(空响应)"
+    raise RuntimeError(f"AI 未返回 JSON: {snippet}")
 
 
 def _as_string_list(value: object) -> list[str]:

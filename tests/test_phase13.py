@@ -21,6 +21,7 @@ from club_news.pipeline.scorer import score_stories
 from club_news.storage.db import create_engine, create_session_factory
 from club_news.storage.migrations import upgrade_to_head
 from club_news.storage.models import (
+    EditionModuleRecord,
     RankDecisionRecord,
     ReviewActionRecord,
     StoryClassificationRecord,
@@ -333,3 +334,70 @@ def test_compose_uses_rank_modules_and_headline_guard(
 
 
 import json  # noqa: E402  (局部导入保持可读)
+
+
+def test_profile_module_capacity_shapes_edition(
+    tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path
+) -> None:
+    """Profile.module_capacity 决定内容模块保留与截断, 使 transfer-radar 真正不同。"""
+    session_factory = _seed_pipeline(
+        tmp_config_dir,
+        tmp_db_url,
+        [
+            _item("inter_official_news", "a", "Official transfer", "Inter confirmed signing."),
+            _item(
+                "fcinternews", "b", "Transfer rumour", "Fabrizio Romano reports a rumour about C."
+            ),
+            _item(
+                "inter_official_news",
+                "c",
+                "Matchday lineup",
+                "Official starting xi for the matchday.",
+            ),
+        ],
+    )
+    bundle = load_config(tmp_config_dir)
+    outputs_root = tmp_path / "outputs"
+    with session_factory() as session:
+        classify_stories(
+            session,
+            club_id="inter",
+            rules=bundle.classification,
+            authority_source_ids=_authority(),
+        )
+        build_editorial_contexts(
+            session, club_id="inter", business_date=DATE, rules=bundle.contexts
+        )
+        rank_stories(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            ranking=bundle.ranking,
+            editorial=bundle.editorial,
+            authority_source_ids=_authority(),
+        )
+        session.commit()
+
+    with session_factory() as session:
+        edition = compose_edition(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            outputs_root=outputs_root,
+            profile_id="transfer-radar",
+            config_hash="cfg-1",
+            editorial=bundle.editorial,
+        )
+        session.commit()
+        edition_id = edition.id
+
+    with session_factory() as session:
+        modules = list(
+            session.scalars(
+                select(EditionModuleRecord).where(EditionModuleRecord.edition_id == edition_id)
+            )
+        )
+        module_types = {module.module_type for module in modules}
+        # transfer-radar 只保留 transfer_radar/official_alert(+headline), 不含 match_center
+        assert "transfer_radar" in module_types
+        assert "match_center" not in module_types

@@ -20,13 +20,16 @@ from club_news.ai.providers import MockProvider
 from club_news.config.models import ConfigBundle
 from club_news.jobs.locker import acquire_lock, release_lock
 from club_news.jobs.progress import ProgressTracker
+from club_news.pipeline.classify import classify_stories
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import config_hash
+from club_news.pipeline.context import build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
+from club_news.pipeline.rank import rank_stories
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.scorer import score_stories
 from club_news.render.cards import render_cards
@@ -55,6 +58,9 @@ STAGES = [
     "stories",
     "facts",
     "score",
+    "classify",
+    "context",
+    "rank",
     "edit",
     "report",
     "cards",
@@ -264,6 +270,26 @@ def _dispatch(
                 source.id for source in bundle.sources if "authority" in source.roles
             },
         )
+    elif stage == "classify":
+        classify_stories(
+            session,
+            club_id=club_id,
+            rules=bundle.classification,
+            authority_source_ids=_authority_sources(bundle),
+        )
+    elif stage == "context":
+        build_editorial_contexts(
+            session, club_id=club_id, business_date=report_date, rules=bundle.contexts
+        )
+    elif stage == "rank":
+        rank_stories(
+            session,
+            club_id=club_id,
+            business_date=report_date,
+            ranking=bundle.ranking,
+            editorial=bundle.editorial,
+            authority_source_ids=_authority_sources(bundle),
+        )
     elif stage == "edit":
         edit_stories(
             session,
@@ -292,6 +318,11 @@ def _dispatch(
         )
         if existing is not None:
             render_cards(existing.data, outputs_root / report_date / "inter" / "cards")
+
+
+def _authority_sources(bundle: ConfigBundle) -> set[str]:
+    """从配置提取 authority 角色信源, 供分类/评分/排序判断官方来源。"""
+    return {source.id for source in bundle.sources if "authority" in source.roles}
 
 
 async def _collect_inline(

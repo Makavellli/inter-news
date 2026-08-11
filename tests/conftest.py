@@ -179,7 +179,17 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                     "prompt_profile": "polish.zh.v1",
                     "layout_template": "daily-clean",
                     "channel_profile": "markdown-default",
-                }
+                },
+                {
+                    "id": "transfer-radar",
+                    "version": "1",
+                    "description": "测试转会雷达",
+                    "module_policy": {"news": 15, "brief": 10},
+                    "module_capacity": {"transfer_radar": 5, "official_alert": 3},
+                    "prompt_profile": "polish.zh.v1",
+                    "layout_template": "daily-clean",
+                    "channel_profile": "markdown-default",
+                },
             ],
             "modules": [
                 {

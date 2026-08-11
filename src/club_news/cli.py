@@ -30,7 +30,7 @@ from club_news.pipeline.collector import CollectSummary, collect_club, config_ha
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
-from club_news.pipeline.editor import edit_stories
+from club_news.pipeline.editor import EditSummary, edit_stories
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
     compute_metrics,
@@ -892,7 +892,7 @@ def edit_cmd(
     config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
 ) -> None:
     """使用 config/ai.yaml 配置的后端对已选中 Story 做中文翻译/润色。"""
-    edited = 0
+    summary = EditSummary(edited=0)
     job_id = ""
     try:
         bundle = load_config(_resolve_config_dir(config_dir))
@@ -916,13 +916,17 @@ def edit_cmd(
             stages = StageRunRepository(session)
             stage = stages.create(job_run_id=job.id, stage="edit", ordering=1)
             stages.start(stage)
-            edited = edit_stories(
+            summary = edit_stories(
                 session,
                 club_id=club_id,
                 provider=provider,
                 target_language=bundle.ai.target_language,
             )
-            stages.finish(stage, status=StageStatus.SUCCESS, stats={"edited": edited})
+            stages.finish(
+                stage,
+                status=StageStatus.SUCCESS,
+                stats={"edited": summary.edited, "failed": summary.failed},
+            )
             jobs.finish(job, status=JobStatus.SUCCESS)
             job_id = job.id
             session.commit()
@@ -933,9 +937,12 @@ def edit_cmd(
         typer.secho(f"编辑失败: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     typer.secho(
-        f"[OK] 编辑完成: 处理 {edited} 个 Story (provider={bundle.ai.provider})",
+        f"[OK] 编辑完成: 处理 {summary.edited} 个 Story, 失败 {summary.failed} 篇 "
+        f"(provider={bundle.ai.provider})",
         fg=typer.colors.GREEN,
     )
+    for detail in summary.failure_details[:8]:
+        typer.echo(f"  [失败] {detail}")
     typer.echo(f"  Job: {job_id}")
 
 

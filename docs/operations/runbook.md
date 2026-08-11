@@ -6,7 +6,7 @@
 
 ## 每日流程
 
-1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`
+1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`（13 节点：collect→…→score→classify→context→rank→edit→report→cards）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线。
 2. 检查执行报告：`outputs/<date>/inter/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。
 3. 人工审核 `daily-news.md`，填写 `docs/templates/daily-evaluation.md` 或生成 Gold Set JSON。
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`

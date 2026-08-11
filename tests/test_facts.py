@@ -109,3 +109,41 @@ def test_facts_with_evidence_and_conflicts(tmp_config_dir: Path, tmp_db_url: str
     with session_factory() as session:
         fact_count_again = session.scalar(select(func.count()).select_from(FactRecord))
         assert fact_count_again == fact_count
+
+
+def test_rule_facts_cover_transfer_availability_and_match(
+    tmp_config_dir: Path, tmp_db_url: str
+) -> None:
+    """规则事实覆盖转会/伤病/比赛类内容, 且同一来源内不产生伪冲突。"""
+    session_factory = _seed(
+        tmp_db_url,
+        [
+            _item(
+                "fcinternews",
+                "t1",
+                "Inter agreed fee for Player B",
+                "Inter have agreed a fee for Player B (accordo).",
+            ),
+            _item(
+                "fcinternews",
+                "a1",
+                "Player C injured",
+                "Player C is sidelined with an injury (infortunio).",
+            ),
+            _item(
+                "fcinternews",
+                "m1",
+                "Inter lineup news",
+                "The starting xi for the matchday has been announced.",
+            ),
+        ],
+    )
+    bundle = load_config(tmp_config_dir)
+    with session_factory() as session:
+        cluster_stories(session, club_id="inter", rules=bundle.clustering)
+        created, conflicts = build_facts(session, club_id="inter", provider=MockProvider())
+        session.commit()
+        assert created >= 3
+        assert conflicts == 0
+        categories = set(session.scalars(select(FactRecord.category)))
+        assert {"transfer", "availability", "match"} <= categories

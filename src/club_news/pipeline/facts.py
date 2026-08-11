@@ -22,8 +22,20 @@ from club_news.storage.models import (
 
 _CLOSE_RE = re.compile(r"close to (?:a )?(?:deal|signing)|nearing a deal", re.IGNORECASE)
 _OFF_RE = re.compile(r"deal off|not joining|collapsed", re.IGNORECASE)
-_OFFICIAL_RE = re.compile(r"\bofficial\b|\bufficiale\b", re.IGNORECASE)
+_OFFICIAL_RE = re.compile(r"\bofficial\b|\bufficiale\b|\bcomunicato\b", re.IGNORECASE)
 _FEE_RE = re.compile(r"€\s?(\d+(?:\.\d+)?)\s?m", re.IGNORECASE)
+_TRANSFER_RE = re.compile(
+    r"\b(?:agreed|signed|bid|offer|accordo|intesa|mercato|trattativa|ingaggio)\b",
+    re.IGNORECASE,
+)
+_AVAILABILITY_RE = re.compile(
+    r"\b(?:injur|infortunio|sidelined|suspended|ruled out|out of action)\b",
+    re.IGNORECASE,
+)
+_MATCH_RE = re.compile(
+    r"\b(?:lineup|kickoff|starting xi|result|score|vittoria|sconfitta|risultato)\b",
+    re.IGNORECASE,
+)
 
 
 def build_facts(
@@ -135,7 +147,44 @@ def _rule_candidates(
                     news_item_id=member.id,
                 )
             )
-    return candidates
+        if _TRANSFER_RE.search(text) and not _CLOSE_RE.search(text):
+            candidates.append(
+                FactCandidate(
+                    statement=f"{story.title}: transfer development",
+                    category="transfer",
+                    news_item_id=member.id,
+                )
+            )
+        if _AVAILABILITY_RE.search(text):
+            candidates.append(
+                FactCandidate(
+                    statement=f"{story.title}: availability update",
+                    category="availability",
+                    news_item_id=member.id,
+                )
+            )
+        if _MATCH_RE.search(text):
+            candidates.append(
+                FactCandidate(
+                    statement=f"{story.title}: match development",
+                    category="match",
+                    news_item_id=member.id,
+                )
+            )
+    return _dedupe_candidates(candidates)
+
+
+def _dedupe_candidates(candidates: list[FactCandidate]) -> list[FactCandidate]:
+    """同一来源内按 (类别, 陈述) 去重, 避免规则叠加产生伪冲突组。"""
+    seen: set[tuple[str, str]] = set()
+    result: list[FactCandidate] = []
+    for candidate in candidates:
+        key = (candidate.category, candidate.statement)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(candidate)
+    return result
 
 
 def _group_contradictions(facts: list[FactRecord]) -> int:

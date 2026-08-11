@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from club_news.config.models import EditorialConfig, RenderTemplateConfig
+from club_news.config.models import EditionProfileConfig, EditorialConfig, RenderTemplateConfig
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
 from club_news.pipeline.context import context_snapshot_id as _context_snapshot_id
 from club_news.pipeline.rank import latest_rank_rules
@@ -69,6 +69,9 @@ def compose_edition(
         )
     rank_rules = latest_rank_rules(session, club_id=club_id, business_date=business_date)
     if rank_rules is not None and editorial is not None:
+        profile_cfg = next(
+            (profile for profile in editorial.profiles if profile.id == profile_id), None
+        )
         module_specs = _build_modules_from_rank(
             session,
             snapshot.payload,
@@ -76,6 +79,7 @@ def compose_edition(
             business_date=business_date,
             rules_version=rank_rules,
             editorial=editorial,
+            profile_cfg=profile_cfg,
         )
     else:
         module_specs = _build_modules(snapshot.payload)
@@ -262,8 +266,9 @@ def _build_modules_from_rank(
     business_date: str,
     rules_version: str,
     editorial: EditorialConfig,
+    profile_cfg: EditionProfileConfig | None = None,
 ) -> list[EditionModuleSpec]:
-    """按 RankDecision 生成内容模块; 头条取全局最高层第一条, 原模块不重复。"""
+    """按 RankDecision 与 Profile 模块容量生成内容模块; 头条取全局最高层第一条。"""
     entries = {
         item["story_id"]: item
         for item in payload.get("items", [])
@@ -311,6 +316,14 @@ def _build_modules_from_rank(
                 pair[0].story_id,
             )
         )
+    # Profile 模块容量: 空 dict 表示全部保留且不截断; 非空则只保留列出的模块并按容量截断
+    capacity = profile_cfg.module_capacity if profile_cfg else {}
+    if capacity:
+        grouped = {mid: pairs for mid, pairs in grouped.items() if mid in capacity}
+        for module_id, pairs in grouped.items():
+            limit = capacity.get(module_id)
+            if limit is not None:
+                grouped[module_id] = pairs[:limit]
 
     module_specs: list[EditionModuleSpec] = []
     headline: tuple[str, tuple[RankDecisionRecord, EditionItemSpec]] | None = None
