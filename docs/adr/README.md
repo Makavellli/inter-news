@@ -13,3 +13,9 @@
 | [0009](0009-fact-ledger.md) | Accepted | Fact Ledger 与 AI Provider 边界 |
 | [0010](0010-scoring-policy.md) | Accepted | Confidence/Importance 评分与编辑策略 |
 | [0011](0011-reports-and-orchestration.md) | Accepted | 日报、渲染与流水线编排 |
+| [0012](0012-stage-artifacts-edition-spec.md) | Proposed | 版本化阶段 Artifact、EditionSpec 与多渲染 |
+| [0013](0013-editorial-context-ranking.md) | Proposed | Editorial Context、模块化编排与多维排序 |
+| [0014](0014-transfer-claims-reliability.md) | Proposed | Transfer Claim、Outcome、可靠度与概率边界 |
+| [0015](0015-source-discovery-approval.md) | Proposed | 自动发现只提名候选，人工批准后才能启用 |
+
+`Accepted` 表示当前实现应遵守的决策；`Proposed` 仅表示后续阶段的设计候选，必须在对应 Phase 开始前确认，不能据此声称功能已实现。

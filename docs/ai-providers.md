@@ -47,8 +47,12 @@ codex:
 ## 切换与验证
 
 ```powershell
-uv run club-news edit --club inter --date 2026-08-11
+uv run club-news edit --club inter
 uv run club-news run --club inter --date 2026-08-11
 ```
 
 `edit` 只重做中文润色；`run` 会在 `score` 后自动执行 `edit`。注意：密钥只从环境变量读取，任何情况下不得写入配置文件或提交 Git。
+
+## Phase 12+ Prompt 治理规划
+
+当前系统 Prompt 仍在中文润色 Provider 代码中，`config/prompts.yaml` 尚无业务注册。Phase 12 计划引入 Prompt Registry，保存 Prompt ID/版本、输入输出 Schema、允许的 Fact 状态、Provider 能力、超时、成本和回归样本。该规划不改变当前 `ai.yaml` 用法，详见 `docs/design/modular-editorial-platform.md`。

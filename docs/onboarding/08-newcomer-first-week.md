@@ -18,7 +18,8 @@
 
 ## 第 4 天：走读路线图
 
-- 选择即将实施的 Phase；
+- 确认当前 Phase 10，不把 Phase 11+ 规划误当成已实现能力；
+- 阅读 `docs/design/modular-editorial-platform.md`，选择一个未来 Phase 做只读设计走查；
 - 把范围、非范围、契约、测试、指标和回滚拆成 Issue 草案；
 - 不提前实现后续 Phase。
 
@@ -28,9 +29,10 @@
 
 ## 自检
 
-- [ ] 我知道当前只有 V0 骨架。
+- [ ] 我知道当前是 `0.3.0`，Phase 1～9 已实现，Phase 10 观察待执行。
 - [ ] 我能解释 YAML 与 SQLite 的分工。
 - [ ] 我能解释 publisher 与 origin 的区别。
 - [ ] 我知道 AI 输入为何是不可信材料。
 - [ ] 我能运行全部质量门禁。
-- [ ] 我知道首个业务 Phase 的退出条件。
+- [ ] 我能区分当前 DailyReport 与规划中的 EditionSpec。
+- [ ] 我知道 Phase 10 和下一个规划 Phase 的退出条件。

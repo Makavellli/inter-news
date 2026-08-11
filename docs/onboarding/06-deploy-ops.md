@@ -27,9 +27,10 @@ uv run pytest
 
 - `collect`：采集并写入 `news_items` / `retrieved_artifacts`。
 - `normalize`：重算 URL/正文规范化与 `body_hash`（按规则版本幂等）。
-- dedupe：生成精确去重候选（只标记，不合并）。
-- un：完整流水线；evaluate / quality：影子运行评测；locks：查看活动锁。
+- `dedupe`：生成精确去重候选（只标记，不合并）。
+- `run`：完整流水线；`evaluate/quality`：影子运行评测；`locks`：查看活动锁。
 - `source test` 只验证采集不落库。
+- `run --dry-run` 当前只保证数据库回滚，Renderer 仍可能写预览文件；运行前检查输出目录并避免将其用于发布判断。
 
 ## 当前 CI
 
@@ -41,9 +42,11 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 - 稳定本机：系统任务计划/cron 调用同一 CLI。
 - 后续服务器：容器或 CI 调度，需单独 ADR。
 
-## 运维基线（后续实现）
+## 尚未实现的运维规划
 
 - Source health、延迟、采集量、去重候选数、失败分类面板；
 - 配置/数据库备份与恢复演练；
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。
+
+Phase 11+ 还将增加 Artifact 保留/清理、Edition/Render 状态、模板与 Provider 版本、渠道发布、更正和撤回审计。规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。

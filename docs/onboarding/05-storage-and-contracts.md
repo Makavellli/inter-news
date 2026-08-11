@@ -6,7 +6,7 @@
 
 - 迁移版本：`0011`。
 - 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
-- 语义表：provenance_edges、stories、story_members、acts、act_evidence、story_decisions、daily_reports。
+- 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
 - 质量表：`quality_evaluations`。
 - 去重候选表：`dedup_candidates`（只标记不合并）。
@@ -15,12 +15,26 @@
 ## 契约演进原则
 
 - 配置、数据库、Prompt 和 DailyReport 分别版本化；数据库通过 Alembic 迁移演进。
-- 规范化/聚类/评分规则均以
-ules_version 版本化，重复执行幂等。
+- 规范化/聚类/评分规则均以 `rules_version` 版本化，重复执行遵守各阶段现有幂等约束。
 - AI 中文润色后端在 `config/ai.yaml` 配置（mock/codex/openai_compat），密钥不入库。
 - 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/inter/execution-report.json`。
+
+## Phase 11+ 规划表（当前不存在）
+
+| 阶段 | 表组 | 用途 |
+| --- | --- | --- |
+| 11 | `stage_artifacts/stage_artifact_inputs` | 固定阶段输入输出与依赖 DAG |
+| 11/12 | `edition_runs/edition_modules/edition_items/render_artifacts` | 同日多 Edition 和多模板/格式 |
+| 13 | `story_classifications/editorial_contexts/rank_decisions/review_actions` | 分类、情境、动态排序和人工审计 |
+| 14 | `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots` | 转会事件、Claim、结果和概率时间线 |
+| 15 | `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots` | Discovery、健康度与动态可靠度 |
+| 16 | `fixtures/lineups/player_appearances/squad_memberships/national_team_callups` | 比赛和国家队结构化证据 |
+| 17 | `publication_records` 及媒体 Artifact | 审核、草稿、发布、音视频版本 |
+
+建议字段、唯一约束和实施顺序见 `docs/design/modular-editorial-platform.md`。实际迁移号在实现阶段分配，不因规划文档预留。
 
 ## 待确认
 
 - Story 聚类阈值与评分权重需人工 Gold Set 校准。
-- `CodexProvider` 需在真实环境验证后替换 MockProvider。
+- 事实抽取的真实 Provider 仍需评测；中文润色已支持 Mock/Codex/OpenAI 兼容后端。
+- Artifact 保留期、Edition 兼容迁移和可靠度公开范围待确认。

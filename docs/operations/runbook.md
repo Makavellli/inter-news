@@ -7,12 +7,14 @@
 ## 每日流程
 
 1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`
-2. 检查执行报告：`outputs/<date>/inter/execution-report.json`，确认所有 stage 为 ok。
+2. 检查执行报告：`outputs/<date>/inter/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。
 3. 人工审核 `daily-news.md`，填写 `docs/templates/daily-evaluation.md` 或生成 Gold Set JSON。
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`
 5. 查看指标：`uv run club-news quality --club inter`
 6. 发现问题时回灌 fixture，并更新对应规则版本。
 7. 中文润色校验：`run` 已自动执行 `edit`；如需重做运行 `uv run club-news edit --club inter`。后端在 `config/ai.yaml` 选择（mock/codex/openai_compat），密钥放环境变量或本地 `.env`。
+
+为 Phase 11+ 提供校准证据时，人工模板还应记录当天 Context、期望模块、球队范围、排序调整及转会 Claim 后续结果。这些字段当前不由 `evaluate` 自动入库，不影响现有五项质量门槛。
 
 ## 影子运行门槛（连续 7 天达标）
 
@@ -45,3 +47,7 @@
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。
 - `CodexProvider` 尚未在 CI 启用，事实抽取默认使用规则 + MockProvider。
+- EditionSpec、多模板、情境模块、动态可靠度、比赛数据、公众号/音视频和发布适配器均为 Phase 11+ 规划，当前命令不可用。
+- `run --dry-run` 当前会回滚数据库事务，但渲染文件可能已经写入 `outputs/`；不要把它当成完全无副作用的预览。
+- required/optional Source 与权威源失败后的 `DEGRADED` 发布闸门尚未完整实现；Phase 10 人工审核期间需检查 SourceRun。
+- `report` 阶段当前会渲染卡片，完整 `run` 随后还会执行 `cards` 阶段；结果应幂等，但存在重复工作。

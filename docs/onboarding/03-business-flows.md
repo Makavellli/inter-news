@@ -1,27 +1,41 @@
 # 业务流程
 
-## 目标主流程（尚未实现）
+## 当前主流程（已实现）
 
 1. 外部调度触发 `run --club inter`。
-2. 载入并冻结本次配置版本，获得 Job lock。
+2. 载入配置、记录版本/hash，获得 Job lock。
 3. 按 Source 采集，单源独立记录成功/失败。
 4. 标准化并精确去重。
 5. 识别 publisher、origin、reporter 和转载关系。
 6. 聚合 Story，计算与昨日相比的 Delta。
 7. 抽取 Fact，绑定支持/反驳 Evidence，保留冲突。
 8. 分别计算 Confidence 和 Importance。
-9. 依据编辑策略选择 Story，生成 DailyReport JSON。
-10. 渲染 Markdown/HTML/卡片，写 execution report，释放锁。
+9. 对选中 Story 执行受 Fact 约束的中文编辑。
+10. 生成 DailyReport JSON，渲染 Markdown/HTML/卡片，写 execution report，释放锁。
+
+当前独立命令可重算阶段，但不能固定到某次不可变上游 Artifact；“命令独立”和“契约级独立”的差距属于 Phase 11。
+
+## Phase 11+ 目标流程（规划）
+
+1. 固定 Story/Fact/BaseDecision 输入快照和 `as_of`。
+2. 生成可叠加 EditorialContext。
+3. 将 Story 分配到 ContentModule，执行发布资格、层级和动态排序。
+4. 根据 EditionProfile 生成 EditionSpec。
+5. 同一 EditionSpec 可渲染多套文字模板，或进入音频/视频生产。
+6. 人工审核后导出或进入渠道草稿箱；发布失败不回滚事实链。
+7. 转会 Claim Outcome 和人工纠正反馈到后续可靠度快照。
 
 ## 主要异常路径
 
-- 可选 Source 失败：继续运行并记 `PARTIAL_SUCCESS`。
-- 必需权威 Source 失败：只生成 `DEGRADED` 草稿，禁止自动发布。
+- 独立 `collect`：单 Source 失败继续，部分失败记 `PARTIAL_SUCCESS`，全部失败记 `FAILED`。
+- 完整 `run`：当前会记录各 SourceRun 失败，但 all-failed/required Source 状态尚未完整传播；Phase 10 人工审核必须额外检查 SourceRun。
+- 必需权威 Source 失败后生成 `DEGRADED` 草稿是目标策略，当前缺少 required Source 配置，不得写成已实现发布闸门。
 - AI 失败：保留确定性中间结果，从语义阶段重跑。
 - 冲突事实：进入冲突组，正文只能表述“不同来源存在差异”。
 - 重复触发：活动锁有效时拒绝；过期锁按 heartbeat 和产物完整性恢复。
 
 ### 待确认
 
-- required Source 清单和允许发布的最低覆盖。
+- required Source 清单、`run` 状态传播和允许发布的最低覆盖。
 - 人工审核入口、批准状态和驳回后的修订流程。
+- StageArtifact 保留期、首批 Profile、Context/模块权重和渠道审批流程。

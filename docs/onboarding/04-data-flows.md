@@ -11,12 +11,26 @@
 | Cluster | 文章、实体、出处 | Story | 人工 fixture、AI 只复核 |
 | Facts | Story 材料 | Fact/Evidence/Conflict | JSON Schema、无来源为零 |
 | Decision | Fact、Story | 发布层级与解释 | Confidence/Importance 分离 |
-| Report | 选中 Story | DailyReport | Schema 校验、链接完整性 |
+| Edit | 选中 Story、Fact、原始材料 | 中文标题与正文 | 不得超出材料与 Fact |
+| Report | 中文编辑 Story、Decision | DailyReport | Schema 校验、链接完整性 |
+| Render | DailyReport | JSON/MD/HTML/Card | HTML 转义、manifest/hash |
+
+Phase 11+ 规划链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Artifact | 上游阶段结果 | 固定输入快照/DAG | Schema、hash、`as_of` |
+| Context | 日期、赛历、活跃 Story | EditorialContext | 信号证据、人工覆盖审计 |
+| Rank | Decision、Context | ModuleCandidate/RankDecision | 强规则、分项、版本 |
+| Compose | 排序结果、Profile | EditionSpec | Fact/Source 引用完整 |
+| Render/Produce | EditionSpec | 文稿/音频/视频 Artifact | 模板/Provider/素材许可/QC |
+| Review/Publish | Artifact | 审核与发布记录 | 人工闸门、幂等、失败审计 |
 
 ## 时间与重放
 
 - 时间统一存 UTC，原始文本和时区保留。
 - 中间契约和规则有版本，同一版本输入可重放。
+- 当前重放仍读取数据库当前状态；固定 Artifact 与 `as_of` 属于 Phase 11 规划。
 - `outputs/` 是可检查产物，不是数据库的替代品。
 
 ## 数据质量重点

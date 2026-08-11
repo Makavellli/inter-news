@@ -17,7 +17,14 @@
 | Phase 8（已完成） | 日报与渲染 | DailyReport、JSON/MD/HTML | 输出稳定、可点击来源、无格式幻觉 |
 | Phase 9（已完成） | 卡片、调度与运维 | 图片模板、锁、调度、告警、重放 | 每日无人值守生成草稿，失败可诊断 |
 | Phase 10（实现完成，观察待执行） | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
-| V1+ | 产品化 | 多俱乐部、Web、自动发布、扩容 | 由实际用户与容量数据驱动 |
+| Phase 11（规划） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
+| Phase 12（规划） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
+| Phase 13（规划） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
+| Phase 14（规划） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
+| Phase 15（规划） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
+| Phase 16（规划） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
+| Phase 17（规划） | 渠道、多媒体与有限发布 | 公众号草稿、音频、视频、发布审计 | 审核闸门有效，失败不破坏事实产物 |
+| V2+（规划） | 多俱乐部与规模化 | 全局 Article、多租户/权限、按证据扩容 | 由实际用户、合规和容量数据驱动 |
 
 ---
 
@@ -328,34 +335,352 @@ uv run pytest
 - 完成运行手册、恢复演练、Source Dossier 与已知限制；
 - 负责人决定继续人工发布、有限自动发布或暂停项目。
 
+### 补充标注与当前已知缺口（当前唯一允许推进的阶段）
+
+在不提前实现 Phase 11+ 代码的前提下，人工评测除现有五项门槛外，增加以下记录，为后续规则提供训练/校准证据：
+
+- 当天主要 Editorial Context（转会窗口、赛前、比赛日、赛后、国家队窗口、大赛、普通日）；
+- 每个 Story 的期望模块、球队范围和排序是否合理；
+- 人工置顶、降权、隐藏、改模块、改标题及原因；
+- 转会 Story 的具体 Claim、原始来源和后续结果；
+- 不同模板/渠道的期望风格、长度和审核耗时（只记录需求，不实现渲染）；
+- 新发现信源只记录候选和合规线索，不进入生产采集。
+
+Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
+
+- 完整 `run` 内联采集的 all-failed/partial/required Source 状态需正确传播到 Job 和发布降级策略；
+- 定义 required/optional Source，或在尚未实现时明确禁止依赖该发布门槛；
+- `--dry-run` 的文件副作用需隔离，或文档化为“数据库回滚但可能产生预览文件”；
+- `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论；
+- Scorer 官方来源判断、中文编辑 Prompt、Renderer 品牌和 `outputs/<date>/inter/` 路径中的 Inter 硬编码需按职责在 Phase 10 收尾或 Phase 11～13 消除。
+
+人工模板见 `docs/templates/daily-evaluation.md`。Phase 10 未退出前，Phase 11～17 仅允许完善设计、fixture 和 ADR，不允许提前实现业务代码。
+
 ---
 
-## V1：有限产品化
+## Phase 11：Stage Artifact + EditionSpec（规划）
 
-按验证结果选择，不默认全部实施：
+### 目标
 
-- 发布适配器（先草稿箱，再自动发布）；
-- Web Search discovery 与域名信誉表；
-- 新增 3～5 个经验证来源；
-- 轻量审阅界面、人工纠正与评测面板；
-- Story/Fact 搜索与历史演进；
-- OpenAI API Provider、预算与用量控制。
+把“命令可单独运行”提升为“输入输出契约可独立重放”，并建立多版本新闻稿的内容中间层。
 
-## V2：多俱乐部与规模化
+### 前置决策门
 
-- 全局 Article + `article_club` 关联，解决跨俱乐部同文；
-- 俱乐部配置模板、隔离的编辑政策和品牌模板；
-- PostgreSQL/对象存储/队列仅在容量证据支持时引入；
-- 权限、审计、多用户审批、数据保留策略；
-- 多语言与按渠道生成。
+- Phase 10 达到退出条件并由负责人批准继续产品化；
+- ADR-0012 从 Proposed 评审为 Accepted 或按评审结果修订；
+- 批准 Stage Artifact 保留期、默认输入选择和历史重放语义。
 
-## 建议的 GitHub 里程碑
+### 节点任务
+
+1. Stage Contract
+   - 为稳定阶段定义 `contract_version/input_snapshot/scope/rules/config_hash/idempotency_key/read_set/write_set/failure_policy`；
+   - 明确每个阶段允许的副作用和部分失败处理；
+   - 执行报告记录实际输入 Artifact 与选择原因。
+2. Artifact DAG
+   - 设计并迁移 `stage_artifacts`、`stage_artifact_inputs`；
+   - 支持内容 hash、输入依赖和 DB/文件引用；
+   - 定义被 Edition/Publication 引用的 Artifact 不得清理。
+3. EditionSpec v1
+   - 设计 `edition_runs`、`edition_modules`、`edition_items`；
+   - 支持同一俱乐部同一日期多个 Edition；
+   - 所有 Edition item 保留 Story、Fact 和 Source 引用。
+4. 重放与范围
+   - 支持固定 `input_run_id/input_snapshot_id` 和 `as_of`；
+   - 至少支持 club/date 范围，评估 story 范围；
+   - 历史重放不得读取 cutoff 后数据。
+5. 兼容
+   - 旧 `daily_reports` 和 `daily-news.*` 继续可读；
+   - 当前 `report` 保留为默认 compose/render 快捷入口；
+   - 提供数据迁移、回滚和双读验证方案。
+
+### 验收条件
+
+- 可从明确 Artifact 重放一个历史日期，结果不受未来新闻影响；
+- 相同输入、配置和规则得到相同 Edition 内容 hash；
+- 同日两个 Edition 不覆盖；
+- 当前 `run/report` 行为有兼容测试；
+- Artifact 引用、保留和清理策略有文档与测试。
+
+---
+
+## Phase 12：EditionProfile + Prompt + Template Registry（规划）
+
+### 目标
+
+支持默认模板、显式模板、多内容风格和同一 Edition 多格式渲染；内容编排与视觉呈现完全分离。
+
+### 前置决策门
+
+- Phase 11 通过；
+- 批准首批 Profile、默认选择规则和模板资产许可；
+- 批准 Prompt 注册 Schema 与回归样本。
+
+### 节点任务
+
+1. 配置
+   - 设计 `editorial/templates/edition_profiles/channels/prompts` 配置 Schema；
+   - 所有配置含 `schema_version` 和跨文件引用校验；
+   - 默认选择优先级：CLI→任务→Context→Club→全局。
+2. Compose/Render 拆分
+   - `compose` 只产生 EditionSpec；
+   - `render` 只消费 EditionSpec，不访问 Story/Fact 补内容；
+   - RenderArtifact 保存模板与 Renderer 版本、path、hash 和状态。
+3. 首批 Profile
+   - `daily-default`；
+   - `transfer-radar`；
+   - 至少两套文字/HTML 视觉模板。
+4. Prompt Registry
+   - 将硬编码中文润色 Prompt 迁入注册表；
+   - 声明输入/输出 Schema、允许 Fact 状态、Provider 要求和降级策略；
+   - 增加提示注入、事实越界和语言风格回归样本。
+5. Manifest
+   - 输出输入 Artifact、Profile、Prompt、模板、Renderer 和文件 hash；
+   - 模板失败不得回滚 Edition 或事实数据。
+
+### 验收条件
+
+- 不指定模板时稳定使用默认模板；
+- 同一 Edition 用两套模板渲染，Story/Fact/Source 引用完全一致；
+- 更换写作 Prompt 生成新 Edition 版本，不无痕覆盖旧版本；
+- 模板不能增加 EditionSpec 中不存在的事实；
+- Markdown/HTML 安全、链接和快照测试通过。
+
+---
+
+## Phase 13：Editorial Context + ContentModule + Ranking（规划）
+
+### 目标
+
+根据实际赛事和新闻状态动态决定模块显示与排序，支持赛前、比赛日、赛后、转会窗口、国家队窗口和大赛等重叠情境。
+
+### 前置决策门
+
+- ADR-0013 评审；
+- Phase 10 标注样本达到负责人批准的最低量；
+- 批准球队范围、模块目录、强规则和初始权重。
+
+### 节点任务
+
+1. StoryClassification
+   - 类别、球队范围、赛事、人物和主题分类；
+   - 保存方法、规则/Prompt 版本、置信度和证据；
+   - 支持人工纠正并回灌 fixture。
+2. EditorialContext
+   - 以赛历、距开球时间、Story 密度和人工覆盖生成可叠加 Context；
+   - 大赛由赛事日历/征召触发，不硬编码年份；
+   - 保存分项证据、权重、规则版本和覆盖失效时间。
+3. Module Assignment
+   - 实现 official/transfer/match/press/availability/national/training/academy/player-life/business/history/fact-check/next-up；
+   - 空模块不输出；模块容量和必选规则配置化。
+4. Ranking
+   - Confidence、Content Priority、Transfer Probability 分离；
+   - 先发布资格与 P0～P3/HOLD，再在层级内计算分项；
+   - 实现新鲜度、Delta、球队范围、情境、紧迫度和多样性修正。
+5. 人工编辑
+   - 置顶、降权、隐藏、改模块形成 `review_actions`；
+   - 统计人工调整率和原因。
+
+### 验收条件
+
+- 赛前/赛后/转会窗口 fixture 产生正确 Context 和模块；
+- 官方转会、正式首发和赛果命中强规则；
+- 低可信热门传闻不得进入事实型头条；
+- 标注集上的模块准确率、排序满意度和审核耗时达到批准目标；
+- 每个排序结果可展示分项、规则和 Context 证据。
+
+---
+
+## Phase 14：Transfer Intelligence Ledger（规划）
+
+### 目标
+
+以 TransferCase/Claim/Outcome 管理官宣前的消息演进，正确处理交易阶段、冲突和外部中止，并生成可解释概率区间。
+
+### 前置决策门
+
+- ADR-0014 评审；
+- 确认首批转会 Claim 类型、Outcome 口径和人工核验责任人；
+- 确认转会概率仅内部使用还是允许对外展示。
+
+### 节点任务
+
+1. TransferCase
+   - 球员、方向、起止俱乐部、竞争方、当前阶段和状态；
+   - 支持 rumor/contact/negotiation/bid/agreement/medical/signed/official 及 stalled/refuted/aborted；
+   - 多日 Story 关联和时间线。
+2. TransferClaim
+   - 抽取具体 Claim、条件、时间范围、Publisher/Origin 和原文；
+   - 转载 Claim 合并到 origin；
+   - LLM 输出受 JSON Schema 约束。
+3. ClaimOutcome
+   - confirmed/partial/refuted/fabricated/aborted_external/changed/unknown/superseded；
+   - 体检失败、注册问题、临时变更等不误罚来源；
+   - Outcome 绑定证据和人工复核。
+4. ProbabilitySnapshot
+   - 按阶段基准、来源、独立 origin、证据质量、冲突和时效计算区间；
+   - 保存 feature breakdown、模型版本和证据 cutoff；
+   - 官宣转为 confirmed，不再输出概率。
+5. Transfer Edition
+   - 官宣置顶；一线队优先级高于预备队/青年队，具体权重配置化；
+   - 时间线、较昨日变化、来源限定和冲突说明完整。
+
+### 验收条件
+
+- 四篇转载同一记者只形成一个独立 Claim；
+- “已体检但体检失败”不降低正确 Claim 的可靠度事件；
+- 概率变化能回放并解释；
+- 官宣优先且覆盖普通传闻标题；
+- 无法核验的 Claim 不自动计为错误。
+
+---
+
+## Phase 15：Source Discovery + Reliability Feedback（规划）
+
+### 目标
+
+自动发现但不自动启用信源；以长期 Claim Outcome 和来源健康数据生成带样本量/区间的内部可靠度快照。
+
+### 前置决策门
+
+- ADR-0015 评审；
+- 确认 Web Search、社交平台和候选探测的许可与预算；
+- 批准最小样本量、先验、时间窗口和人工申诉/修订流程。
+
+### 节点任务
+
+1. SourceCandidate
+   - 从引用、外链、署名、账号、搜索和人工输入发现；
+   - 域名/账号去重，记录发现证据和候选状态；
+   - 候选过期、合并、拒绝和归档。
+2. 合规与技术审批
+   - 自动生成 Dossier 草稿，但 ToS/robots/版权结论需人工批准；
+   - fixture、解析率、频率、失败策略和安全检查；
+   - 只有 approved 后通过 Git 变更启用。
+3. Source Health
+   - 成功率、解析率、延迟、连续失败、结构变化和新鲜度；
+   - 健康度影响抓取/降级，不直接等同内容可靠度。
+4. Reliability Snapshot
+   - Reporter/Organization × topic × claim_type × window；
+   - 显示先验、有效样本、估计值、可信区间和漂移；
+   - aborted_external/expired_unknown 等按 Phase 14 口径处理。
+5. 校准
+   - 概率 Brier Score、分桶校准和区间覆盖率；
+   - 样本不足时只显示等级或“不足以评估”。
+
+### 验收条件
+
+- Discovery 无法直接创建 enabled Source；
+- 未完成 Dossier 的候选不能进入生产采集；
+- 内容可靠度与抓取健康度分开；
+- 可靠度展示样本量和区间，不输出无依据的精确分；
+- 所有信誉变化可追溯到 Claim Outcome。
+
+---
+
+## Phase 16：Match Center + National Team + Social Evidence（规划）
+
+### 目标
+
+接入结构化赛程、阵容、比赛事件、国脚出场和合规社交素材，支撑比赛期和国家队窗口模块。
+
+### 前置决策门
+
+- 批准数据 Provider、API 权限、统计口径、成本与留存许可；
+- 对每个 Provider/平台完成 Source Dossier 或等价档案；
+- 批准球员/球队/赛事实体对齐方案。
+
+### 节点任务
+
+1. Evidence 类型扩展
+   - article/social/official/fixture/lineup/appearance/transcript/media；
+   - 统一 URL/外部 ID、事件时间、采集时间、hash、许可和解析版本。
+2. Fixture/Lineup
+   - 赛事、轮次、对手、开球时间、状态、比分、阵容和比赛事件；
+   - 延期、取消、加时、点球和赛程修订。
+3. Match Content
+   - 历史交锋、对手背景、赛前意图、首发、结果、采访和球员表现；
+   - 历史/统计不得由 LLM 记忆生成。
+4. National Team
+   - 征召、退队、出场、分钟、进球、伤病和回归；
+   - 大赛与普通比赛的 Context 权重。
+5. Social
+   - 官方 API/公开嵌入优先；账号身份、原帖 URL、删除/更新和媒体许可；
+   - 隐私、私人账号和版权边界。
+
+### 验收条件
+
+- 赛前、首发、赛果和赛后 fixture 全链路通过；
+- 赛程修订不会生成重复比赛；
+- 历史交锋和球员表现可追溯至 Provider 记录；
+- 国脚模块只包含有效俱乐部成员；
+- 未授权社交媒体素材不会进入对外 Artifact。
+
+---
+
+## Phase 17：Channels + Audio/Video + Limited Publishing（规划）
+
+### 目标
+
+在同一 EditionSpec 上生成公众号、音频和视频 Artifact，并建立审核、草稿发布、失败重试和更正审计。
+
+### 前置决策门
+
+- Phase 12 的模板契约稳定；Phase 13 的内容排序通过人工验证；
+- 确认公众号账号/API 权限、外链、原创、图片和发布规范；
+- 确认 TTS、音乐、图片/视频素材授权与预算；
+- 批准审核责任人、发布时段、更正与撤回流程。
+
+### 节点任务
+
+1. 公众号
+   - 可粘贴 HTML/正文、封面、摘要、标签和发布检查单；
+   - 再接草稿箱，不直接自动发布；
+   - 素材上传、外部 ID、失败重试和发布审计。
+2. Audio
+   - ScriptSpec、发音词典、TTS、时长和响度检查；
+   - Provider/声音/参数/成本/审核记录。
+3. Video
+   - Storyboard、授权素材、卡片动画、配音、字幕和 ffmpeg 合成；
+   - 首先只做约 1 分钟样片并人工审核。
+4. Review/Publish
+   - `review_actions`、`publication_records`；
+   - required Source、事实、来源、素材许可和格式检查；
+   - Publication 失败不回滚 Edition/Fact。
+5. 可观测与更正
+   - 渲染/上传/发布成功率、人工退回率和成本；
+   - 更正、撤回和重新发布保留版本链。
+
+### 验收条件
+
+- 同一 Edition 的文稿、音频和视频核心 Fact/Source 一致；
+- 未审核或素材许可不完整时不能发布；
+- 草稿箱失败可重试且不重复创建；
+- 音视频 QC 和人工审核记录完整；
+- 自动发布仍需单独 ADR 和连续审核数据批准。
+
+---
+
+## V2+：多俱乐部与规模化（规划）
+
+- 全局 Article/Evidence + `article_club` 关联，解决跨俱乐部同文；
+- 俱乐部隔离的 Profile、编辑政策、品牌模板和权限；
+- Story/Fact/TransferCase 搜索、历史演进和轻量审阅界面；
+- PostgreSQL、对象存储、队列和分布式 Worker 仅在容量证据支持时引入；
+- 多用户审批、审计、数据保留和灾难恢复；
+- 多语言与更多渠道。
+
+## GitHub 里程碑建议
 
 1. `M0 - Bootstrap`
 2. `M1 - Collect reliably`
 3. `M2 - Understand provenance and stories`
 4. `M3 - Fact-safe reporting`
 5. `M4 - Operable daily draft`
-6. `M5 - MVP validation`
+6. `M5 - MVP validation`（当前）
+7. `M6 - Replayable editions`（Phase 11/12）
+8. `M7 - Contextual editorial`（Phase 13）
+9. `M8 - Transfer intelligence`（Phase 14/15）
+10. `M9 - Match and national-team data`（Phase 16）
+11. `M10 - Multi-channel publishing`（Phase 17）
 
-每个里程碑拆 Issue 时，至少包含：背景、范围/非范围、契约变更、迁移、测试样本、验收命令、观测指标、安全/合规检查和回滚方式。
+每个里程碑拆 Issue 时，至少包含：背景、范围/非范围、输入输出契约、配置变更、迁移、测试样本、验收命令、观测指标、安全/合规检查、兼容性和回滚方式。详细功能与建议表结构见 `docs/design/modular-editorial-platform.md`。

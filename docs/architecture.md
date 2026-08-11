@@ -1,5 +1,7 @@
 # 系统架构
 
+> 本文以当前 `0.3.0` 已实现架构为主；Phase 11～17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
+
 ## 1. 架构定位
 
 采用单仓库、单进程优先的模块化单体（modular monolith）与端口/适配器边界。这样保留 MVP 的低运维成本，同时避免将 HTTP、SQLite、Codex 或具体俱乐部写进领域核心。
@@ -13,7 +15,8 @@ flowchart LR
   Provenance --> Story["Story Cluster + Lifecycle"]
   Story --> Facts["Fact Ledger + Verification"]
   Facts --> Score["Confidence + Importance"]
-  Score --> Report["Structured DailyReport"]
+  Score --> Edit["受约束中文编辑"]
+  Edit --> Report["Structured DailyReport"]
   Report --> Render["Markdown / HTML / JSON / Cards"]
   Sources --> DB[("SQLite")]
   Normalize --> DB
@@ -24,7 +27,7 @@ flowchart LR
   Render --> Outputs["Versioned outputs/"]
 ```
 
-当前图是目标架构。Phase 1～9 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、日报与卡片、流水线编排与锁。Phase 10 的 7～14 天影子运行观察待执行。
+当前图是已实现的主链路。Phase 1～9 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、中文编辑、日报与卡片、流水线编排与锁。Phase 10 的评测工具已实现，7～14 天影子运行观察待执行。
 
 ## 2. 模块职责与依赖方向
 
@@ -52,6 +55,7 @@ SourceConfig
   → Story（现实事件及生命周期）
   → Fact + FactEvidence（声明与支持/反驳证据）
   → StoryDecision（可信度、重要度、发布层级与解释）
+  → Story 中文编辑字段（受 Fact 与原始材料约束）
   → DailyReport（结构化编辑结果）
   → Renderer Output（JSON/Markdown/HTML/PNG）
 ```
@@ -62,7 +66,7 @@ SourceConfig
 
 ### YAML（Git 管理）
 
-- club、source、reporter、category、评分策略、Prompt 注册；
+- 当前 YAML 包含 app、club、source、reporter、scoring、normalization、clustering、quality、ai 和空的 Prompt 注册；分类/模块策略尚未形成独立配置，中文润色 Prompt 仍在代码中，配置化迁移属于 Phase 12 规划；
 - 每份配置含 `schema_version`；
 - 评审和发布通过 Git 完成。
 
@@ -117,13 +121,15 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 
 ## 9. 运行状态与失败策略
 
-建议状态层级：`JobRun → StageRun → SourceRun`。每层都保存开始/结束、状态、计数、错误分类和重试次数。
+当前状态层级为 `JobRun → StageRun → SourceRun`，保存开始/结束、状态、计数和错误信息。下列策略中，单源隔离和独立 `collect` 的 all-failed/partial 汇总已实现；required Source 降级仍是目标策略，尚未完整进入 `run`：
 
 - 可选源失败：继续，Job 可为 `PARTIAL_SUCCESS`；
-- 必需权威源失败：日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；
+- 必需权威源失败：目标为日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；当前缺少 required Source 配置及 `run` 状态传播，Phase 10 退出前需关闭该缺口；
 - AI 失败：保留确定性中间产物，可重跑语义阶段；
 - Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
 - 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。
+
+另一个当前限制是 `--dry-run` 只回滚数据库事务，渲染文件不在同一事务中，不能视为完全无副作用。`report` 内部与后续 `cards` 阶段还存在重复卡片渲染，Phase 11 需通过阶段副作用契约澄清。
 
 ## 9.1 当前存储表
 
@@ -132,10 +138,12 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 - 语义：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - 质量：`quality_evaluations`。
 
-Schema 只通过 Alembic 迁移演进（0001～0010），不使用 `create_all()` 代替正式迁移。
+Schema 只通过 Alembic 迁移演进（0001～0011），不使用 `create_all()` 代替正式迁移。
 ## 10. 演进边界
 
 SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。
+
+当前 DailyReport 仍存在明确边界：栏目固定为 `headline/news/brief`，同一俱乐部同一日期只保存一份，Markdown/HTML 品牌与布局写在 Renderer 中。它适合 Phase 10 验证，不代表已经支持多 Profile、多模板或多渠道生产。
 
 
 ## 11. 每日业务流程图（端到端）
@@ -169,7 +177,38 @@ flowchart LR
   SM --> ST["stories"]
   ST --> FA["facts + fact_evidence"]
   ST --> SD["story_decisions"]
-  SD --> DR["daily_reports"]
+  SD --> ED["stories 中文编辑字段<br/>title_zh/body_zh/edit_status"]
+  ED --> DR["daily_reports"]
   DR --> OUT["outputs/<date>/inter/<br/>JSON/MD/HTML/cards"]
   RUN["job_runs/stage_runs/source_runs<br/>job_locks/quality_evaluations"] -. 审计与进度 .-> OUT
 ```
+
+## 13. Phase 11～17 目标架构（规划）
+
+```mermaid
+flowchart LR
+  CF["Story / Fact / BaseDecision"] --> CTX["EditorialContext"]
+  CTX --> MOD["Module Assignment"]
+  MOD --> RK["Contextual Ranking"]
+  RK --> CP["Compose EditionSpec"]
+  CP --> RS["RenderArtifact"]
+  RS --> TXT["Markdown / HTML / WeChat"]
+  RS --> AUD["Audio Production"]
+  RS --> VID["Video Production"]
+  TXT --> REV["Review / Publish"]
+  AUD --> REV
+  VID --> REV
+  ART["Versioned Stage Artifacts"] -. 输入快照与回放 .-> CTX
+  ART -. 输入快照与回放 .-> CP
+```
+
+目标架构遵守以下边界：
+
+- Stage Artifact 固定输入快照和 Schema，解决“命令独立但数据输入不固定”的问题。
+- EditionSpec 决定模块、顺序、内容和来源；Renderer 不再访问 Story/Fact 补写内容。
+- EditionProfile 组合模块策略、排序策略、Prompt、布局模板和渠道规则。
+- Confidence、Content Priority 与 Transfer Probability 分离。
+- Source Discovery 只产生候选，人工批准 Dossier 后才能启用。
+- 当前 `DailyReport` 作为 v1 兼容模型保留，迁移顺序见 `ROADMAP.md` Phase 11/12。
+
+建议表结构、业务状态机、失败语义和验收场景见 `docs/design/modular-editorial-platform.md`；Proposed 决策见 ADR-0012～0015。

@@ -8,3 +8,5 @@
 - `enabled: false` 的候选信源必须完成可访问性、字段质量、ToS/robots、版权和频率验证后才能启用。
 - 密钥只从环境变量或未来的密钥管理设施读取，不写入 YAML；`config show` 会对疑似密钥字段脱敏。
 - 配置 Schema 变更通过版本迁移和 ADR 评审，不直接改字段语义。
+
+Phase 11+ 规划增加 `editorial.yaml`、`contexts.yaml`、`ranking.yaml`、`edition_profiles.yaml`、`templates.yaml`、`channels.yaml` 与 `reliability.yaml`。这些文件当前不存在；建议 Schema、职责和实施顺序见 `docs/design/modular-editorial-platform.md`，不得提前在业务代码中假定其字段。

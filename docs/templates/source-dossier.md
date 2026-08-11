@@ -8,6 +8,9 @@
 - 首页/Feed/API：
 - 类型：RSS / API / HTML / Social / Search
 - 验证日期与验证人：
+- 候选发现方式：人工 / 文章引用 / 外链 / Reporter / Search / Social
+- 候选证据 URL：
+- Candidate 状态：Discovered / Profiled / DossierPending / TechnicalTested / Approved / Rejected
 
 ## 合规与使用边界
 
@@ -46,3 +49,14 @@
 - 内容误导风险：
 - 是否 required Source：
 - 启用结论：Enabled / Disabled / Pending
+
+## Discovery 审批记录（自动发现候选适用）
+
+- 是否识别到稳定 Origin/Reporter：
+- 原创 Story/Claim 样本：
+- 转载率/来源不明率：
+- 比现有来源更早且最终可核验的样本：
+- 健康度观察窗口与结果：
+- 人工批准人、日期与理由：
+
+自动发现只能填写 Candidate 和 Dossier 草稿；未达到 Approved 并完成 Git 配置变更前，不得进入生产采集。

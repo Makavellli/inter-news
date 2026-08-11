@@ -16,6 +16,18 @@
 | Fact | 可被证据支持或反驳的声明 | 可发布 Fact 必须绑定 Evidence |
 | DailyReport | 经选择的结构化日报 | 先 JSON，再渲染格式 |
 
+Phase 11+ 规划对象（当前尚不存在）：
+
+| 对象 | 含义 | 关键约束 |
+| --- | --- | --- |
+| StageArtifact | 某阶段的版本化输入/输出快照 | 保存 Schema、范围、hash 和依赖 |
+| EditorialContext | 当天可能重叠的编辑情境 | 由赛历/事件/人工覆盖生成，不硬编码年份 |
+| ContentModule | 官宣、转会、比赛、国家队等内容槽位 | 空模块不输出，不为模板填充事实 |
+| EditionProfile | 模块、排序、Prompt、布局和渠道的组合预设 | 默认选择可解释 |
+| EditionSpec | 一期内容的稳定结构化契约 | 多 Renderer 共享，不允许 Renderer 补事实 |
+| TransferCase | 一笔潜在转会的长期事件 | 可中止、回退、官宣或辟谣 |
+| TransferClaim | 某来源在某时点的具体主张 | 是可靠度评价的最小单位 |
+
 ## 术语
 
 - `Publisher`：当前页面或消息的发布者。
@@ -24,9 +36,13 @@
 - `Confidence`：证据对事实的支持强度。
 - `Importance`：事件对读者的编辑价值。
 - `Daily Delta`：同一 Story 相比上一次日报的新变化。
+- `Content Priority`：Story 在当前情境下的编辑优先级，不等同于 Confidence。
+- `Transfer Probability`：某 TransferCase 达成的估计，与记者可靠度和消息 Confidence 分离。
+- `RenderArtifact`：EditionSpec 经模板/渠道渲染得到的文件，不是新的事实源。
 
 ## 待确认
 
 - “重大新闻”的人工定义和 Gold Set 负责人。
 - 面向个人阅读还是公开/商业发布。
 - 最终渠道和编辑风格。
+- 首批 EditionProfile、模块容量、球队范围和转会概率展示方式。
