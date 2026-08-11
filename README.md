@@ -90,6 +90,7 @@ migrations/         Alembic 迁移（0001～0010）
 7. [采集进度说明](docs/collection-progress.md)
 8. [新成员手册](docs/onboarding/00-overview.md)
 9. [变更日志](docs/CHANGELOG.md)
+10. [AI 后端配置](docs/ai-providers.md)
 
 ## 版本策略
 

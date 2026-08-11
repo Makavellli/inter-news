@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Protocol
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from club_news.ai.polish import PolishProvider
 from club_news.storage.models import (
     FactRecord,
     NewsItemRecord,
@@ -18,63 +16,6 @@ from club_news.storage.models import (
 )
 
 SELECTED_LEVELS = ("main", "news", "brief")
-
-
-@dataclass(frozen=True)
-class PolishResult:
-    title_zh: str
-    body_zh: str
-    notes: list[str] = field(default_factory=list)
-
-
-class PolishProvider(Protocol):
-    """把 Story 加工为中文标题/正文; 实现者不得凭空补充事实。"""
-
-    def polish_story(
-        self,
-        story: StoryRecord,
-        items: list[NewsItemRecord],
-        facts: list[FactRecord],
-        *,
-        target_language: str,
-    ) -> PolishResult: ...
-
-
-class MockPolishProvider:
-    """离线占位 Provider: 不翻译, 仅返回原文并标记待接入真实翻译。"""
-
-    def polish_story(
-        self,
-        story: StoryRecord,
-        items: list[NewsItemRecord],
-        facts: list[FactRecord],
-        *,
-        target_language: str,
-    ) -> PolishResult:
-        body = _latest_body(items)
-        return PolishResult(
-            title_zh=story.title,
-            body_zh=body or story.title,
-            notes=["原始语言未翻译: 请启用 CodexProvider/OpenAI API 进行中文润色"],
-        )
-
-
-class CodexPolishProvider:
-    """Codex CLI 适配器占位: 真实翻译需在配置 API/CLI 后启用。"""
-
-    def __init__(self, command: str = "codex", model: str | None = None) -> None:
-        self._command = command
-        self._model = model
-
-    def polish_story(
-        self,
-        story: StoryRecord,
-        items: list[NewsItemRecord],
-        facts: list[FactRecord],
-        *,
-        target_language: str,
-    ) -> PolishResult:
-        raise RuntimeError("CodexPolishProvider 尚未启用: 请在编辑阶段配置真实 Provider")
 
 
 def edit_stories(
@@ -119,19 +60,3 @@ def edit_stories(
         edited += 1
     session.flush()
     return edited
-
-
-def _latest_body(items: list[NewsItemRecord]) -> str | None:
-    """取最新成员正文(按发布时间), 无正文则回退摘要。"""
-    ordered = sorted(
-        items,
-        key=lambda item: (item.published_at is not None, item.published_at or item.collected_at),
-        reverse=True,
-    )
-    for item in ordered:
-        if item.content:
-            return item.content
-    for item in ordered:
-        if item.summary:
-            return item.summary
-    return None

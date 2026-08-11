@@ -276,6 +276,39 @@ class QualityConfig(BaseModel):
     targets: QualityTargets = Field(default_factory=QualityTargets)
 
 
+class CodexAIConfig(BaseModel):
+    """Codex CLI 后端配置。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    command: str = "codex"
+    model: str | None = None
+
+
+class OpenAICompatAIConfig(BaseModel):
+    """OpenAI 兼容 API 后端配置(DeepSeek/Kimi/OpenAI 等)。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base_url: str = Field(min_length=1)
+    api_key_env: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    timeout_seconds: float = Field(default=60.0, ge=1, le=600)
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=2048, ge=64, le=32768)
+
+
+class AIConfig(BaseModel):
+    """中文润色/语义能力后端选择。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["mock", "codex", "openai_compat"] = "mock"
+    target_language: str = Field(default="zh-CN", min_length=1)
+    codex: CodexAIConfig = Field(default_factory=CodexAIConfig)
+    openai_compat: OpenAICompatAIConfig | None = None
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
@@ -303,6 +336,7 @@ class ConfigBundle(BaseModel):
     normalization: NormalizationConfig
     clustering: ClusteringConfig
     quality: QualityConfig
+    ai: AIConfig
     prompts: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

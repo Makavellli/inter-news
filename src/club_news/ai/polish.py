@@ -1,0 +1,213 @@
+"""中文润色 Provider 多后端: Mock / Codex CLI / OpenAI 兼容 API。"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from club_news.config.models import CodexAIConfig, OpenAICompatAIConfig
+from club_news.storage.models import FactRecord, NewsItemRecord, StoryRecord
+
+_SYSTEM_PROMPT = (
+    "你是国际米兰中文新闻编辑。你只能基于提供的正文与事实进行翻译、润色与压缩, "
+    "不得凭空补充任何事实。输出必须是 JSON, 字段: title_zh, body_zh, notes。"
+)
+
+
+@dataclass(frozen=True)
+class PolishResult:
+    title_zh: str
+    body_zh: str
+    notes: list[str] = field(default_factory=list)
+
+
+class PolishProvider(Protocol):
+    """把 Story 加工为中文标题/正文; 实现者不得凭空补充事实。"""
+
+    def polish_story(
+        self,
+        story: StoryRecord,
+        items: list[NewsItemRecord],
+        facts: list[FactRecord],
+        *,
+        target_language: str,
+    ) -> PolishResult: ...
+
+
+class MockPolishProvider:
+    """离线占位 Provider: 不翻译, 仅返回原文并标记待接入真实翻译。"""
+
+    def polish_story(
+        self,
+        story: StoryRecord,
+        items: list[NewsItemRecord],
+        facts: list[FactRecord],
+        *,
+        target_language: str,
+    ) -> PolishResult:
+        body = _latest_body(items)
+        return PolishResult(
+            title_zh=story.title,
+            body_zh=body or story.title,
+            notes=["原始语言未翻译: 请将 config/ai.yaml 的 provider 改为 codex 或 openai_compat"],
+        )
+
+
+class OpenAICompatPolishProvider:
+    """OpenAI 兼容 API 后端(DeepSeek/Kimi/OpenAI 等), 密钥从环境变量读取。"""
+
+    def __init__(self, config: OpenAICompatAIConfig) -> None:
+        self._config = config
+        api_key = os.environ.get(config.api_key_env)
+        if not api_key:
+            raise RuntimeError(f"缺少环境变量 {config.api_key_env}")
+        from openai import OpenAI
+
+        self._client = OpenAI(
+            base_url=config.base_url,
+            api_key=api_key,
+            timeout=config.timeout_seconds,
+        )
+
+    def polish_story(
+        self,
+        story: StoryRecord,
+        items: list[NewsItemRecord],
+        facts: list[FactRecord],
+        *,
+        target_language: str,
+    ) -> PolishResult:
+        user_prompt = build_polish_prompt(story, items, facts, target_language)
+        response = self._client.chat.completions.create(
+            model=self._config.model,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=self._config.temperature,
+            max_tokens=self._config.max_tokens,
+            response_format={"type": "json_object"},
+        )
+        text = response.choices[0].message.content or ""
+        data = _parse_json(text)
+        return PolishResult(
+            title_zh=str(data["title_zh"]),
+            body_zh=str(data["body_zh"]),
+            notes=_as_string_list(data.get("notes")),
+        )
+
+
+class CodexPolishProvider:
+    """Codex CLI 后端: 使用 codex exec 非交互执行, 消耗 Codex 配额。"""
+
+    def __init__(self, config: CodexAIConfig) -> None:
+        self._config = config
+
+    def polish_story(
+        self,
+        story: StoryRecord,
+        items: list[NewsItemRecord],
+        facts: list[FactRecord],
+        *,
+        target_language: str,
+    ) -> PolishResult:
+        prompt_text = build_polish_prompt(story, items, facts, target_language)
+        schema = {
+            "type": "object",
+            "properties": {
+                "title_zh": {"type": "string"},
+                "body_zh": {"type": "string"},
+                "notes": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["title_zh", "body_zh"],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            schema_path = Path(tmp) / "schema.json"
+            out_path = Path(tmp) / "out.json"
+            schema_path.write_text(json.dumps(schema), encoding="utf-8")
+            cmd = [
+                self._config.command,
+                "exec",
+                "--output-schema",
+                str(schema_path),
+                "-o",
+                str(out_path),
+                "--dangerously-bypass-approvals-and-sandbox",
+            ]
+            if self._config.model:
+                cmd += ["--model", self._config.model]
+            cmd.append(prompt_text)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            if result.returncode != 0:
+                raise RuntimeError(f"codex exec 失败: {result.stderr[-500:]}")
+            data = json.loads(out_path.read_text(encoding="utf-8"))
+        return PolishResult(
+            title_zh=str(data["title_zh"]),
+            body_zh=str(data["body_zh"]),
+            notes=_as_string_list(data.get("notes")),
+        )
+
+
+def build_polish_prompt(
+    story: StoryRecord,
+    items: list[NewsItemRecord],
+    facts: list[FactRecord],
+    target_language: str,
+) -> str:
+    """构造润色提示词: 仅包含正文与已批准事实, 输出 JSON。"""
+    materials = []
+    for item in sorted(
+        items,
+        key=lambda it: (it.published_at is not None, it.published_at or it.collected_at),
+        reverse=True,
+    ):
+        materials.append(f"[{item.source_id}] {item.title}\n{item.content or item.summary or ''}")
+    fact_lines = [f"- {fact.statement}" for fact in facts]
+    return (
+        f"目标语言: {target_language}\n\n"
+        f"原始材料(只允许从此处取材):\n\n"
+        + "\n\n".join(materials)
+        + "\n\n已批准事实(不得超出):\n"
+        + ("\n".join(fact_lines) if fact_lines else "(无)")
+        + '\n\n请返回 JSON: {"title_zh": 中文标题, "body_zh": 中文正文, "notes": [编辑说明]}'
+    )
+
+
+def _latest_body(items: list[NewsItemRecord]) -> str | None:
+    ordered = sorted(
+        items,
+        key=lambda item: (item.published_at is not None, item.published_at or item.collected_at),
+        reverse=True,
+    )
+    for item in ordered:
+        if item.content:
+            return item.content
+    for item in ordered:
+        if item.summary:
+            return item.summary
+    return None
+
+
+def _parse_json(text: str) -> dict[str, object]:
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        raise RuntimeError(f"AI 未返回 JSON: {text[:200]}")
+    try:
+        value = json.loads(text[start : end + 1])
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"AI JSON 解析失败: {exc}") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("AI 返回的不是 JSON 对象")
+    return value
+
+
+def _as_string_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item) for item in value]

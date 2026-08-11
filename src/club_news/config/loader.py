@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from club_news.config.models import (
     EXPECTED_SCHEMA_VERSION,
+    AIConfig,
     AppConfig,
     ClubConfig,
     ClusteringConfig,
@@ -31,6 +32,7 @@ CONFIG_FILES: dict[str, str] = {
     "normalization": "normalization.yaml",
     "clustering": "clustering.yaml",
     "quality": "quality.yaml",
+    "ai": "ai.yaml",
     "prompts": "prompts.yaml",
 }
 
@@ -111,6 +113,7 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             normalization=NormalizationConfig(**_strip_meta(loaded["normalization"])),
             clustering=ClusteringConfig(**_strip_meta(loaded["clustering"])),
             quality=QualityConfig(**_strip_meta(loaded["quality"])),
+            ai=AIConfig(**_strip_meta(loaded["ai"])),
             prompts=loaded["prompts"].get("prompts", {}),
         )
     except ValidationError as exc:

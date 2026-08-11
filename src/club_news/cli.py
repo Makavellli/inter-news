@@ -14,6 +14,7 @@ import typer
 from sqlalchemy import func, select
 
 from club_news import __version__
+from club_news.ai.factory import build_polish_provider
 from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle, QualityTargets
@@ -24,6 +25,7 @@ from club_news.logging_setup import configure_logging
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
     compute_metrics,
@@ -824,6 +826,58 @@ def progress_cmd(
         error = f" ({source.get('error')})" if source.get("error") else ""
         typer.echo(f"  {mark} {source.get('source_id')} 采集 {items} 条{error}")
     typer.echo(f"更新时间: {payload.get('updated_at')}")
+
+
+@app.command("edit")
+def edit_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """使用 config/ai.yaml 配置的后端对已选中 Story 做中文翻译/润色。"""
+    edited = 0
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        provider = build_polish_provider(bundle.ai)
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="edit",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="edit", ordering=1)
+            stages.start(stage)
+            edited = edit_stories(
+                session,
+                club_id=club_id,
+                provider=provider,
+                target_language=bundle.ai.target_language,
+            )
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"edited": edited})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"编辑失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(
+        f"[OK] 编辑完成: 处理 {edited} 个 Story (provider={bundle.ai.provider})",
+        fg=typer.colors.GREEN,
+    )
+    typer.echo(f"  Job: {job_id}")
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:

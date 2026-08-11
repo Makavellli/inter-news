@@ -8,10 +8,11 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from club_news.ai.polish import MockPolishProvider, PolishResult
 from club_news.config.loader import load_config
 from club_news.domain.news import NewsItem
 from club_news.pipeline.clusterer import cluster_stories
-from club_news.pipeline.editor import MockPolishProvider, PolishResult, edit_stories
+from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.scorer import score_stories
 from club_news.storage.db import create_engine, create_session_factory
 from club_news.storage.migrations import upgrade_to_head

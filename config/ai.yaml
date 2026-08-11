@@ -1,0 +1,14 @@
+schema_version: 1
+status: draft
+provider: mock
+target_language: zh-CN
+codex:
+  command: codex
+  model: null
+openai_compat:
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  model: deepseek-chat
+  timeout_seconds: 60
+  temperature: 0.3
+  max_tokens: 2048

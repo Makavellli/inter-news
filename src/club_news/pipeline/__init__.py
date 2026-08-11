@@ -1,14 +1,11 @@
 """Application pipeline boundary."""
 
+from club_news.ai.factory import build_polish_provider
+from club_news.ai.polish import CodexPolishProvider, MockPolishProvider, PolishProvider
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, SourceCollectOutcome, collect_club
 from club_news.pipeline.deduper import dedupe_club
-from club_news.pipeline.editor import (
-    CodexPolishProvider,
-    MockPolishProvider,
-    PolishProvider,
-    edit_stories,
-)
+from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
     compute_metrics,
@@ -31,6 +28,7 @@ __all__ = [
     "analyze_provenance",
     "build_daily_report",
     "build_facts",
+    "build_polish_provider",
     "cluster_stories",
     "collect_club",
     "compute_metrics",

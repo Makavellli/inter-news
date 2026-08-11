@@ -16,6 +16,7 @@ def tmp_path() -> Path:
     """沙箱内可写的临时目录: 放于仓库 .pytest-tmp-<pid> 下, 不入 Git。"""
     root = REPO_ROOT / f".pytest-tmp-{uuid.uuid4().hex[:12]}"
     root.mkdir(parents=True, exist_ok=True)
+
     return root
 
 
@@ -190,6 +191,25 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                 "duplicate_story_rate": 0.05,
                 "no_source_facts": 0,
                 "job_success_rate": 0.95,
+            },
+        },
+    )
+
+    write_yaml(
+        root / "ai.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "provider": "mock",
+            "target_language": "zh-CN",
+            "codex": {"command": "codex", "model": None},
+            "openai_compat": {
+                "base_url": "https://api.deepseek.com",
+                "api_key_env": "DEEPSEEK_API_KEY",
+                "model": "deepseek-chat",
+                "timeout_seconds": 60,
+                "temperature": 0.3,
+                "max_tokens": 2048,
             },
         },
     )
