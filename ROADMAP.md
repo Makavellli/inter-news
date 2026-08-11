@@ -337,13 +337,13 @@ uv run pytest
 
 ### 补充标注与当前已知缺口（当前唯一允许推进的阶段）
 
-在不提前实现 Phase 11+ 代码的前提下，人工评测除现有五项门槛外，增加以下记录，为后续规则提供训练/校准证据：
+Phase 11～14 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现；人工评测除现有五项门槛外，继续记录以下数据，为 Phase 15+ 规则提供训练/校准证据：
 
 - 当天主要 Editorial Context（转会窗口、赛前、比赛日、赛后、国家队窗口、大赛、普通日）；
 - 每个 Story 的期望模块、球队范围和排序是否合理；
 - 人工置顶、降权、隐藏、改模块、改标题及原因；
 - 转会 Story 的具体 Claim、原始来源和后续结果；
-- 不同模板/渠道的期望风格、长度和审核耗时（只记录需求，不实现渲染）；
+- 不同模板/渠道的期望风格、长度和审核耗时（Phase 12 起多模板渲染已可用，这里记录偏好用于模板/渠道迭代）；
 - 新发现信源只记录候选和合规线索，不进入生产采集。
 
 Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
@@ -351,10 +351,10 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - 完整 `run` 内联采集的 all-failed/partial/required Source 状态需正确传播到 Job 和发布降级策略；
 - 定义 required/optional Source，或在尚未实现时明确禁止依赖该发布门槛；
 - `--dry-run` 的文件副作用需隔离，或文档化为“数据库回滚但可能产生预览文件”；
-- `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论；
-- Scorer 官方来源判断、中文编辑 Prompt、Renderer 品牌和 `outputs/<date>/inter/` 路径中的 Inter 硬编码需按职责在 Phase 10 收尾或 Phase 11～13 消除。
+- `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
+- 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；`outputs/<date>/inter/` 路径的多俱乐部化仍待 V2+。
 
-Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture 和 ADR。例外：Phase 11 MVP（compose/render 与 StageArtifact DAG）已于 2026-08-11 按用户指示在分支 `codex/docs-modular-editorial-plan` 先行实现，其余 Phase 11+ 业务代码仍禁止提前实现。
+Phase 11～14 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现（迁移 0012～0015：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本）。Phase 15～17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
 
 ---
 

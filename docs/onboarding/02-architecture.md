@@ -22,7 +22,7 @@ flowchart TD
 - 来源追踪、Story、Fact、评分、日报与流水线编排决策见 `docs/adr/0005..0011`。
 - Phase 1～9 已实现；Phase 10 影子运行观察待执行。
 
-## Phase 11+ 规划视角
+## Phase 15+ 规划视角
 
 ```mermaid
 flowchart TD

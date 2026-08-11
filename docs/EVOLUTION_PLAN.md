@@ -40,28 +40,24 @@ flowchart LR
 - 补充记录 Context、期望模块、人工排序调整、转会 Claim/Outcome 和审核耗时。
 - 当前阶段不实现多模板、转会概率、自动发现或发布代码。
 
-### B. Phase 11～12：可重放内容版本与多模板
+### B. Phase 11～12：可重放内容版本与多模板（已实现，2026-08-11）
 
-- 为每个稳定节点增加输入快照、Artifact、Schema 和幂等契约。
-- 引入 EditionSpec，允许同日综合版、转会版、赛前版并存。
-- 将 compose 与 render 分离。
-- 支持默认 Profile、显式 Profile、默认模板和同一 Edition 多模板渲染。
-- 将硬编码 Prompt 迁入版本化 Prompt Registry。
+- 已实现输入快照、Artifact DAG 与幂等契约（迁移 0012/0013）：`compose --as-of/--input-run` 历史重放，`report` 为旧日报兼容入口。
+- 已实现 EditionSpec，`daily-default` 与 `transfer-radar` 同日并存。
+- 已实现 compose/render 分离与多模板渲染（`daily-clean`、`inter-navy`）。
+- 已实现 Profile/Prompt/模板注册表（`editorial.yaml`、`prompts.yaml` 的 `polish.zh.v1`）。
 
-### C. Phase 13：球迷关注情境与模块化编排
+### C. Phase 13：球迷关注情境与模块化编排（已实现，2026-08-11）
 
-- 建立转会、比赛、国家队、大赛和普通日等可叠加 Editorial Context。
-- 新闻稿由 official、transfer、match、availability、national-team、academy 等模块组成。
-- Confidence、Content Priority、Transfer Probability 分离。
-- 强规则、P0～P3 层级、动态分项和人工覆盖均可解释、可审计。
+- 已实现可叠加 Editorial Context（迁移 0014，`contexts.yaml`）与 Story 分类（`classification.yaml`）。
+- 已实现内容模块编排（`editorial.yaml` 模块注册表），空模块不输出，头条守卫禁止低可信传闻进入事实型头条。
+- Confidence/Content Priority 分离；排序分项、强规则与人工覆盖均可解释、可审计（`ranking.yaml`、`review`）。
 
 ### D. Phase 14～15：转会情报与信源反馈闭环
 
-- 建立 TransferCase、Claim、Outcome 和概率时间线。
-- 区分虚假消息、消息部分正确、客观状态变化和外部原因中止。
-- Reporter/Organization 可靠度按主题和 Claim 类型计算，并显示样本量与可信区间。
-- 从引用、外链和 Search 自动发现 SourceCandidate，但不自动启用。
-- 新信源继续执行 Dossier、robots/ToS/版权和技术审批。
+- 已实现 TransferCase/Claim/Outcome 与可回放概率快照（迁移 0015，`transfers.yaml`）：转载按 origin 合并，`aborted_external` 不误罚来源。
+- 已实现八类 Outcome 口径；官宣终态不再输出概率区间。
+- 规划（Phase 15）：Reporter/Organization 可靠度按主题和 Claim 类型计算并显示样本量与可信区间；从引用、外链和 Search 自动发现 SourceCandidate 但不自动启用；新信源继续执行 Dossier、robots/ToS/版权和技术审批。
 
 ### E. Phase 16：比赛、国家队与社交素材
 

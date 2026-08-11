@@ -26,7 +26,7 @@
 
 沿 DailyReport item → StoryDecision → Fact → Evidence → NewsItem → 原始 URL 回溯，同时记录规则、Prompt、配置和代码版本。
 
-## Phase 11+：Edition/模板内容不一致（规划）
+## Edition/模板内容不一致（Phase 11/12 已实现）
 
 先比较 EditionSpec 的 content hash 和 Story/Fact/Source 引用：若 Edition 一致但输出不同，检查 Template/Renderer 版本；若 Edition 已不同，检查输入 Artifact、Profile、Context 和 RankDecision。Renderer 不得回查数据库补事实。
 

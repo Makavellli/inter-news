@@ -15,7 +15,7 @@
 
 当前独立命令可重算阶段，但不能固定到某次不可变上游 Artifact；“命令独立”和“契约级独立”的差距属于 Phase 11。
 
-## Phase 11+ 目标流程（规划）
+## Phase 15+ 目标流程（规划；步骤 1～4 已由 Phase 11～14 实现）
 
 1. 固定 Story/Fact/BaseDecision 输入快照和 `as_of`。
 2. 生成可叠加 EditorialContext。

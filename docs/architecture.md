@@ -66,7 +66,7 @@ SourceConfig
 
 ### YAML（Git 管理）
 
-- 当前 YAML 包含 app、club、source、reporter、scoring、normalization、clustering、quality、ai 和空的 Prompt 注册；分类/模块策略尚未形成独立配置，中文润色 Prompt 仍在代码中，配置化迁移属于 Phase 12 规划；
+- 当前 YAML 包含 app、club、source、reporter、scoring、normalization、clustering、quality、ai、prompts（`polish.zh.v1`）、editorial（Profile/内容模块/模板）、classification、contexts、ranking、transfers；分类/模块/排序/转会策略均为独立配置；
 - 每份配置含 `schema_version`；
 - 评审和发布通过 Git 完成。
 
