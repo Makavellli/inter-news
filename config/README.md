@@ -9,6 +9,6 @@
 - 密钥只从环境变量或未来的密钥管理设施读取，不写入 YAML；`config show` 会对疑似密钥字段脱敏。
 - 配置 Schema 变更通过版本迁移和 ADR 评审，不直接改字段语义。
 
-已实现：`editorial.yaml`（Profile/内容模块/模板注册表）、`prompts.yaml`（Prompt 注册表）、`classification.yaml`（Story 类别/球队范围）、`contexts.yaml`（可叠加 Editorial Context 与信号）、`ranking.yaml`（层级/分项权重/强规则）、`transfers.yaml`（转会 Claim 关键词、阶段映射与概率模型）。
+已实现：`editorial.yaml`（Profile/内容模块/模板注册表）、`prompts.yaml`（Prompt 注册表）、`classification.yaml`（Story 类别/球队范围）、`contexts.yaml`（可叠加 Editorial Context 与信号）、`ranking.yaml`（层级/分项权重/强规则）、`transfers.yaml`（转会 Claim 关键词、阶段映射与概率模型）、`reliability.yaml`（先验/窗口/最小样本/Outcome 权重）。
 
-规划增加 `channels.yaml` 与 `reliability.yaml`（Phase 15/17）。建议 Schema、职责和实施顺序见 `docs/design/modular-editorial-platform.md`，不得提前在业务代码中假定其字段。
+规划增加 `channels.yaml`（Phase 17）。建议 Schema、职责和实施顺序见 `docs/design/modular-editorial-platform.md`，不得提前在业务代码中假定其字段。

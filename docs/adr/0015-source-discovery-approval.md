@@ -1,6 +1,6 @@
 # ADR-0015：信源发现只自动提名，不自动启用
 
-- 状态：Proposed
+- 状态：Accepted（Phase 15 已实现，2026-08-11）
 - 日期：2026-08-11
 
 ## 背景
@@ -25,3 +25,11 @@
 ## 实施边界
 
 本 ADR 不批准任何当前 pending 信源启用，也不授权真实 Web Search。每个具体 Source 仍需独立 Dossier、测试、验证日期和失败策略。
+
+
+## 实施边界与验收
+
+- 已实现：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`；`config/reliability.yaml`（先验/窗口/最小样本/Outcome 权重）；`club-news discovery scan|list|add|approve`、`club-news health`、`club-news reliability` 命令。
+- 自动发现只产生候选（`discovered`），任何代码路径都不创建 enabled 生产信源；审批必须先录入 Dossier 证据（ToS/robots/版权），批准后仍需 Git 变更 `sources.yaml` 才启用。
+- 可靠度按 (subject × topic × claim_type × window) 用带先验 Beta 更新；`aborted_external/changed_after_report/expired_unknown/superseded` 不进入样本；展示样本量、Wilson 区间与漂移，样本不足显示 insufficient。
+- 抓取健康度（成功率/延迟/连续失败/新鲜度）与内容可靠度分表存储，互不混淆。

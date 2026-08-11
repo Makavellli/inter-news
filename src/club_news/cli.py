@@ -30,6 +30,12 @@ from club_news.pipeline.collector import CollectSummary, collect_club, config_ha
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.discovery import (
+    add_candidate,
+    approve_candidate,
+    list_candidates,
+    scan_source_candidates,
+)
 from club_news.pipeline.editor import EditSummary, edit_stories
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
@@ -38,9 +44,11 @@ from club_news.pipeline.evaluate import (
     save_evaluation,
 )
 from club_news.pipeline.facts import build_facts
+from club_news.pipeline.health import latest_health, snapshot_source_health
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
 from club_news.pipeline.rank import rank_stories
+from club_news.pipeline.reliability import compute_reliability_snapshots, latest_reliability
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.review import add_review_action, list_review_actions
 from club_news.pipeline.scorer import score_stories
@@ -83,6 +91,8 @@ source_app = typer.Typer(help="信源管理与测试。")
 app.add_typer(config_app, name="config")
 app.add_typer(db_app, name="db")
 app.add_typer(source_app, name="source")
+discovery_app = typer.Typer(help="信源候选发现与审批(绝不直接启用生产采集)。")
+app.add_typer(discovery_app, name="discovery")
 
 
 def _version_callback(value: bool) -> None:
@@ -1423,6 +1433,214 @@ def transfer_outcome_cmd(
         typer.secho(f"Outcome 记录失败: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     typer.secho(f"[OK] 已记录 Outcome: {record.outcome_type}", fg=typer.colors.GREEN)
+
+
+@discovery_app.command("scan")
+def discovery_scan_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", min=1, max=2000)] = 200,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """从已启用文章外链扫描候选域名。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            created = scan_source_candidates(session, club_id=club_id, limit_items=limit)
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 扫描完成: 新增 {created} 个候选", fg=typer.colors.GREEN)
+
+
+@discovery_app.command("list")
+def discovery_list_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    status: Annotated[str | None, typer.Option("--status", help="按状态过滤。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """列出信源候选。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            rows = list_candidates(session, club_id=club_id, status=status)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not rows:
+        typer.echo("暂无候选")
+        return
+    for row in rows:
+        typer.echo(
+            f"  {row.id[:8]} {row.kind:<8} {row.name:<40} status={row.status:<12} "
+            f"method={row.discovery_method}"
+        )
+
+
+@discovery_app.command("add")
+def discovery_add_cmd(
+    name: Annotated[str, typer.Option("--name", help="域名或账号名。")],
+    operator: Annotated[str, typer.Option("--operator", help="提交人标识。")],
+    kind: Annotated[str, typer.Option("--kind", help="domain|account。")] = "domain",
+    homepage: Annotated[str | None, typer.Option("--homepage", help="主页 URL。")] = None,
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """人工提交信源候选。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            candidate = add_candidate(
+                session,
+                club_id=club_id,
+                name=name,
+                kind=kind,
+                operator=operator,
+                homepage_url=homepage,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 候选已记录: {candidate.id}", fg=typer.colors.GREEN)
+
+
+@discovery_app.command("approve")
+def discovery_approve_cmd(
+    candidate: Annotated[str, typer.Option("--candidate", help="候选 ID。")],
+    operator: Annotated[str, typer.Option("--operator", help="审批人标识。")],
+    dossier: Annotated[
+        str | None, typer.Option("--dossier", help="Dossier 结论(未录入时必填)。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """审批候选: 必须先完成 Dossier, 批准后仍需 Git 变更 sources.yaml 才启用。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            row = approve_candidate(
+                session,
+                candidate_id=candidate,
+                operator=operator,
+                dossier_value=dossier,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(
+        f"[OK] 候选已批准: {row.name} (启用需 Git 变更 sources.yaml)", fg=typer.colors.GREEN
+    )
+
+
+@app.command("reliability")
+def reliability_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    list_only: Annotated[bool, typer.Option("--list", help="只列出最新快照。")] = False,
+    days: Annotated[int, typer.Option("--days", help="展示窗口天数。")] = 30,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 15: 计算/查看 Reporter/Organization 可靠度快照。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            if not list_only:
+                created = compute_reliability_snapshots(
+                    session, club_id=club_id, rules=bundle.reliability
+                )
+                session.commit()
+            rows = latest_reliability(session, club_id=club_id, window_days=days)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"可靠度计算失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not list_only:
+        typer.secho(f"[OK] 已生成 {created} 条可靠度快照", fg=typer.colors.GREEN)
+    if not rows:
+        typer.echo("暂无可靠度数据(需先有转会 Claim Outcome)")
+        return
+    for row in rows:
+        est = (
+            f"{row.estimate:.2%} [{row.interval_low:.0%}-{row.interval_high:.0%}]"
+            if row.estimate is not None
+            else "-"
+        )
+        typer.echo(
+            f"  {row.subject_type:<6} {row.subject_id:<24} topic={row.topic:<10} "
+            f"claim={row.claim_type:<12} n={row.effective_samples}/{row.sample_size} "
+            f"level={row.level:<12} est={est}"
+        )
+
+
+@app.command("health")
+def health_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    list_only: Annotated[bool, typer.Option("--list", help="只列出最新健康度。")] = False,
+    window_hours: Annotated[int, typer.Option("--window-hours", min=1, max=720)] = 24,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 15: 计算/查看信源抓取健康度(与内容可靠度分离)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            if not list_only:
+                created = snapshot_source_health(
+                    session, club_id=club_id, window_hours=window_hours
+                )
+                session.commit()
+            rows = latest_health(session, club_id=club_id)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"健康度计算失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not list_only:
+        typer.secho(f"[OK] 已生成 {created} 条健康度快照", fg=typer.colors.GREEN)
+    for row in rows:
+        latency = f"{row.avg_latency_ms:.0f}ms" if row.avg_latency_ms is not None else "-"
+        typer.echo(
+            f"  {row.source_id:<22} status={row.status:<10} ok={row.success_count} "
+            f"fail={row.fail_count} latency={latency} fresh={row.freshness_hours} h"
+        )
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

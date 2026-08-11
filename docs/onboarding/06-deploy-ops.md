@@ -49,4 +49,4 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。
 
-Phase 11～14 已实现 Artifact 保留/清理、Edition/Render 状态与模板版本（`compose/render/snapshots/rank/review/transfer` 等命令可用）；Phase 15+ 还将增加渠道发布、更正和撤回审计，规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。
+Phase 11～15 已实现 Artifact 保留/清理、Edition/Render 状态、模板版本、信源候选/健康度/可靠度（`compose/render/snapshots/rank/review/transfer/discovery/health/reliability` 等命令可用）；Phase 16+ 还将增加渠道发布、更正和撤回审计，规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。

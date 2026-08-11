@@ -23,6 +23,7 @@ from club_news.config.models import (
     PromptConfig,
     QualityConfig,
     RankingConfig,
+    ReliabilityRules,
     ReporterConfig,
     ScoringConfig,
     SourceConfig,
@@ -45,6 +46,7 @@ CONFIG_FILES: dict[str, str] = {
     "contexts": "contexts.yaml",
     "ranking": "ranking.yaml",
     "transfers": "transfers.yaml",
+    "reliability": "reliability.yaml",
 }
 
 
@@ -130,6 +132,7 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             contexts=ContextsConfig(**_strip_meta(loaded["contexts"])),
             ranking=RankingConfig(**_strip_meta(loaded["ranking"])),
             transfers=TransferRules(**_strip_meta(loaded["transfers"])),
+            reliability=ReliabilityRules(**_strip_meta(loaded["reliability"])),
             prompts={
                 prompt_id: PromptConfig(**prompt)
                 for prompt_id, prompt in loaded["prompts"].get("prompts", {}).items()

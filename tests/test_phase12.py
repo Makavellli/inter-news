@@ -356,6 +356,22 @@ def test_editorial_config_cross_references_rejected(tmp_path: Path) -> None:
         },
     )
     write_yaml(
+        tmp_path / "reliability.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "model_version": "1",
+            "default_prior_alpha": 1.0,
+            "default_prior_beta": 1.0,
+            "evaluation_windows_days": [30],
+            "min_sample_size": 5,
+            "min_effective_samples": 3,
+            "interval_confidence": 0.9,
+            "outcome_weights": {"confirmed": 1.0, "refuted": 0.0},
+        },
+    )
+    write_yaml(
         tmp_path / "transfers.yaml",
         {
             "schema_version": 1,

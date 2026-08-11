@@ -16,7 +16,7 @@
 | Fact | 可被证据支持或反驳的声明 | 可发布 Fact 必须绑定 Evidence |
 | DailyReport | 经选择的结构化日报 | 先 JSON，再渲染格式 |
 
-Phase 15+ 规划对象（当前尚不存在；Phase 11～14 的 StageArtifact/Context/ContentModule 等已实现）：
+Phase 16+ 规划对象（当前尚不存在；Phase 11～15 的 StageArtifact/Context/ContentModule/Discovery 等已实现）：
 
 | 对象 | 含义 | 关键约束 |
 | --- | --- | --- |

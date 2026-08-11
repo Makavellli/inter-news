@@ -8,6 +8,12 @@ from club_news.pipeline.collector import CollectSummary, SourceCollectOutcome, c
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.discovery import (
+    add_candidate,
+    approve_candidate,
+    list_candidates,
+    scan_source_candidates,
+)
 from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
@@ -16,9 +22,11 @@ from club_news.pipeline.evaluate import (
     save_evaluation,
 )
 from club_news.pipeline.facts import build_facts
+from club_news.pipeline.health import latest_health, snapshot_source_health
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
 from club_news.pipeline.rank import rank_stories
+from club_news.pipeline.reliability import compute_reliability_snapshots, latest_reliability
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.review import add_review_action, list_review_actions
 from club_news.pipeline.scorer import score_stories
@@ -38,9 +46,11 @@ __all__ = [
     "PolishProvider",
     "SourceCollectOutcome",
     "add_artifact_input",
+    "add_candidate",
     "add_review_action",
     "analyze_provenance",
     "apply_context_override",
+    "approve_candidate",
     "build_daily_report",
     "build_editorial_contexts",
     "build_facts",
@@ -51,10 +61,14 @@ __all__ = [
     "compose_edition",
     "compute_metrics",
     "compute_probability",
+    "compute_reliability_snapshots",
     "dedupe_club",
     "edit_stories",
     "extract_transfer_claims",
     "latest_evaluation",
+    "latest_health",
+    "latest_reliability",
+    "list_candidates",
     "list_cases",
     "list_review_actions",
     "normalize_club",
@@ -63,6 +77,8 @@ __all__ = [
     "record_outcome",
     "render_edition_artifact",
     "save_evaluation",
+    "scan_source_candidates",
     "score_stories",
+    "snapshot_source_health",
     "update_story_lifecycle",
 ]

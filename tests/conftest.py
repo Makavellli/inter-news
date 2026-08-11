@@ -406,6 +406,31 @@ def tmp_config_dir(tmp_path: Path) -> Path:
         },
     )
     write_yaml(
+        root / "reliability.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "model_version": "1",
+            "default_prior_alpha": 1.0,
+            "default_prior_beta": 1.0,
+            "evaluation_windows_days": [7, 30],
+            "min_sample_size": 5,
+            "min_effective_samples": 2,
+            "interval_confidence": 0.9,
+            "outcome_weights": {
+                "confirmed": 1.0,
+                "partially_confirmed": 0.7,
+                "refuted": 0.0,
+                "fabricated_or_unfounded": 0.0,
+                "aborted_external": None,
+                "changed_after_report": None,
+                "expired_unknown": None,
+                "superseded": None,
+            },
+        },
+    )
+    write_yaml(
         root / "ai.yaml",
         {
             "schema_version": 1,

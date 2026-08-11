@@ -40,7 +40,15 @@ Phase 14 已实现链路：
 | Outcome | 人工核验 | ClaimOutcome | 八类口径、外因中止不处罚 |
 | Probability | Case、Outcome | ProbabilitySnapshot | 可回放、feature breakdown、区间 |
 
-Phase 15+ 规划链路：
+Phase 15 已实现链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Discovery | 文章外链、人工提交 | SourceCandidate/Evidence | 只提名候选、Dossier 审批 |
+| Health | source_runs | SourceHealthSnapshot | 成功率/延迟/连续失败/新鲜度 |
+| Reliability | Claim Outcome | ReliabilitySnapshot | Beta 更新、样本/区间、可追溯 |
+
+Phase 16+ 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |

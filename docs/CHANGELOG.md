@@ -1,5 +1,13 @@
 # 变更日志
 
+## 0.8.0（2026-08-11）
+
+- Phase 15 完成：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`。
+- 信源发现：`club-news discovery scan|list|add|approve`；自动扫描只产生候选，审批必须 Dossier，绝不自动启用生产采集。
+- 抓取健康度：`club-news health` 按 source_runs 生成成功率/延迟/连续失败/新鲜度快照，与内容可靠度分表。
+- 可靠度：`club-news reliability` 按 (subject, topic, claim_type, window) 带先验 Beta 更新；中性 Outcome 不计样本；展示样本量、Wilson 区间与漂移，样本不足显示 insufficient；信誉变化全部可追溯到 Claim Outcome。
+- 新增 `config/reliability.yaml`；ADR-0015 转 Accepted；版本升至 `0.8.0`；测试 103→107（新增 4 个 Phase 15 测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.7.0（2026-08-11）
 
 - 修复 edit 可靠性：OpenAI 兼容后端增加 3 次重试（带/不带 response_format、退避），`_parse_json` 兼容代码围栏与尾注，`ai.yaml max_tokens` 提升到 8192。

@@ -53,6 +53,10 @@ EXPECTED_TABLES = {
     "transfer_claim_evidence",
     "transfer_claim_outcomes",
     "transfer_probability_snapshots",
+    "source_candidates",
+    "source_candidate_evidence",
+    "source_health_snapshots",
+    "reliability_snapshots",
     "alembic_version",
 }
 
@@ -65,7 +69,7 @@ def test_upgrade_creates_runtime_tables(tmp_db_url: str) -> None:
     tables = set(inspector.get_table_names())
 
     assert tables >= EXPECTED_TABLES
-    assert current_revision(tmp_db_url) == "0015"
+    assert current_revision(tmp_db_url) == "0016"
 
 
 def test_upgrade_is_idempotent(tmp_db_url: str) -> None:
@@ -75,7 +79,7 @@ def test_upgrade_is_idempotent(tmp_db_url: str) -> None:
     engine = create_engine(tmp_db_url)
     inspector = inspect(engine)
     assert set(inspector.get_table_names()) == EXPECTED_TABLES
-    assert current_revision(tmp_db_url) == "0015"
+    assert current_revision(tmp_db_url) == "0016"
 
 
 def test_current_revision_is_none_before_upgrade(tmp_db_url: str) -> None:

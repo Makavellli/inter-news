@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.7.0 / Phase 1～14 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 15～17 为规划。
+> 当前状态：`0.8.0 / Phase 1～15 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 16～17 为规划。
 
 ## 核心原则
 
@@ -30,13 +30,14 @@
 - Phase 12：`config/editorial.yaml` 注册 Profile（`daily-default`、`transfer-radar`）与模板（`daily-clean`、`inter-navy`）；`compose`/`render` 严格分离；渲染清单 `manifest.json`；官方来源判定改用 Source `authority` 角色。
 - Phase 13：Story 分类（`classification.yaml`）、可叠加 Editorial Context（`contexts.yaml`）与可解释排序（`ranking.yaml`）；`classify/context/rank/review` 命令；`compose` 按内容模块编排，空模块不输出，头条守卫禁止低可信传闻进入事实型头条；人工置顶/降权/隐藏/改模块可审计。
 - Phase 14：Transfer Case/Claim 账本（`transfers.yaml`、迁移 0015）；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放，官宣终态不再输出区间。
+- Phase 15：信源发现与可靠度（迁移 0016、`reliability.yaml`）；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新展示样本量/区间。
 
 ## 当前已知限制
 
 - 完整 `run` 会记录 SourceRun 失败，但 all-failed/required Source 失败尚未完整传播为 Job 失败/降级；Phase 10 必须人工检查来源结果。
 - `run --dry-run` 回滚数据库事务，但渲染文件可能已写入 `outputs/`。
 - `report` 为兼容入口：旧 `daily_reports` 继续可读，同时产出默认 Edition 与模板渲染；`cards` 尚无独立 CLI，`report` 与 `cards` 阶段仍会重复渲染卡片。
-- Phase 13 的排序权重是待校准初值，需影子运行标注集批准后才作为正式编辑策略；Phase 14 的 Claim 抽取以确定性规则为主（英文优先、意语部分支持），LLM 辅助抽取待迭代；Phase 15+ 的信源发现、比赛/国家队数据与多渠道生产仍为规划。
+- Phase 13 的排序权重是待校准初值，需影子运行标注集批准后才作为正式编辑策略；Phase 14 的 Claim 抽取以确定性规则为主（英文优先、意语部分支持），LLM 辅助抽取待迭代；Phase 15 可靠度需积累 Claim Outcome 样本后才产生输出；Phase 16+ 的比赛/国家队数据与多渠道生产仍为规划。
 
 ## 快速开始
 
@@ -74,6 +75,9 @@ uv run pytest
 | `club-news review --club inter --date ... [--action ...]` | 记录/列出人工编辑动作 |
 | `club-news transfer --club inter --date ... [--list]` | 抽取转会 Claim 并生成概率快照 |
 | `club-news transfer-outcome --claim ... --outcome ... --operator ...` | 记录 Claim 人工核验结果 |
+| `club-news discovery scan/list/add/approve` | 信源候选发现与 Dossier 审批（不自动启用） |
+| `club-news health --club inter` | 抓取健康度快照 |
+| `club-news reliability --club inter` | 可靠度快照（样本/区间/漂移） |
 | `club-news report --date YYYY-MM-DD` | 兼容入口：旧日报 + 默认 Edition 渲染 |
 | `club-news run --club inter --date YYYY-MM-DD` | 完整流水线（含锁与执行报告） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |
@@ -95,14 +99,14 @@ uv run pytest
 ## 仓库地图
 
 ```text
-config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers
+config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
 docs/               审核、架构、ADR、onboarding、运行手册与评测模板
-migrations/         Alembic 迁移（0001～0015）
+migrations/         Alembic 迁移（0001～0016）
 ```
 
 ## 文档
@@ -128,5 +132,6 @@ migrations/         Alembic 迁移（0001～0015）
 - `0.5.x`：Story 分类、Editorial Context 与可解释排序（Phase 13）；
 - `0.6.x`：Transfer Case/Claim 账本与概率快照（Phase 14）；
 - `0.7.x`：run 接入分类/排序、edit 重试与归因、Profile 模块差异化；
+- `0.8.x`：信源发现与可靠度反馈（Phase 15）；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。
-- `1.x`：按 Phase 15～17 逐步引入结构化赛事数据与有限渠道生产；不默认一次全部实施。
+- `1.x`：按 Phase 16～17 逐步引入结构化赛事数据与有限渠道生产；不默认一次全部实施。

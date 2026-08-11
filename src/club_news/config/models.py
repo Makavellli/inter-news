@@ -511,6 +511,23 @@ class TransferRules(BaseModel):
     probability: ProbabilityConfig = Field(default_factory=ProbabilityConfig)
 
 
+class ReliabilityRules(BaseModel):
+    """Reporter/Organization 可靠度: 先验、窗口、最小样本与 Outcome 权重。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    model_version: str = "1"
+    default_prior_alpha: float = Field(default=1.0, ge=0.1, le=100)
+    default_prior_beta: float = Field(default=1.0, ge=0.1, le=100)
+    evaluation_windows_days: list[int] = Field(default_factory=lambda: [7, 30, 90])
+    min_sample_size: int = Field(default=5, ge=1)
+    min_effective_samples: int = Field(default=3, ge=1)
+    interval_confidence: float = Field(default=0.9, ge=0.5, le=0.99)
+    # None 表示该 Outcome 不进入可靠度样本(中性/不重复计分)
+    outcome_weights: dict[str, float | None] = Field(default_factory=dict)
+
+
 class AIConfig(BaseModel):
     """中文润色/语义能力后端选择。"""
 
@@ -555,6 +572,7 @@ class ConfigBundle(BaseModel):
     contexts: ContextsConfig = Field(default_factory=ContextsConfig)
     ranking: RankingConfig = Field(default_factory=RankingConfig)
     transfers: TransferRules = Field(default_factory=TransferRules)
+    reliability: ReliabilityRules = Field(default_factory=ReliabilityRules)
     prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")
