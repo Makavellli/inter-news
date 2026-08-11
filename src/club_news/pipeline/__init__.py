@@ -21,6 +21,7 @@ from club_news.pipeline.evaluate import (
     latest_evaluation,
     save_evaluation,
 )
+from club_news.pipeline.experiment import decide_experiment, list_experiments, run_experiment
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.health import latest_health, snapshot_source_health
 from club_news.pipeline.match import (
@@ -74,6 +75,7 @@ __all__ = [
     "compute_metrics",
     "compute_probability",
     "compute_reliability_snapshots",
+    "decide_experiment",
     "dedupe_club",
     "edit_stories",
     "extract_transfer_claims",
@@ -83,12 +85,14 @@ __all__ = [
     "latest_reliability",
     "list_candidates",
     "list_cases",
+    "list_experiments",
     "list_review_actions",
     "normalize_club",
     "rank_stories",
     "record_artifact",
     "record_outcome",
     "render_edition_artifact",
+    "run_experiment",
     "save_evaluation",
     "scan_source_candidates",
     "score_stories",

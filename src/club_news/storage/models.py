@@ -846,6 +846,30 @@ class NationalTeamCallupRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class ExperimentRunRecord(Base):
+    """A/B 权重实验: 同一输入快照跑 base/variant 两份 Edition, 人工裁决后写回。"""
+
+    __tablename__ = "experiment_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    input_snapshot_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    base_edition_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    variant_edition_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    base_rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    variant_rules_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    override_spec: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    base_weights: Mapped[dict[str, float]] = mapped_column(JSON, nullable=False, default=dict)
+    variant_weights: Mapped[dict[str, float]] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="running")
+    winner: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class DailyReportRecord(Base):
     """One generated daily report."""
 

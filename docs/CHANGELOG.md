@@ -1,5 +1,13 @@
 # 变更日志
 
+## 0.10.0（2026-08-11）
+
+- 首个自我进化能力：A/B 权重实验模式（迁移 `0018` `experiment_runs`）。
+- `club-news experiment run --override "ranking.weights.base_importance=0.30,..."`：同一输入快照产出 base/variant 两份 Edition，规则版本并存、可回放对比。
+- `club-news experiment list / decide [--write-back]`：人工裁决胜者；`--write-back` 将胜者权重写回 `config/ranking.yaml`（原文件备份 `.bak-<id>`，不自动提交）。
+- 参数覆盖机制 `apply_param_overrides`：点分路径覆盖、覆盖后重新校验、不修改原配置；支持数值/布尔。
+- 版本升至 `0.10.0`；测试 111→114（新增 3 个实验模式测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.9.0（2026-08-11）
 
 - Phase 16 完成：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`config/match.yaml`。

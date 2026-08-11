@@ -20,6 +20,7 @@ from club_news.ai.polish import resolve_polish_system_prompt
 from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle, QualityTargets
+from club_news.config.overrides import parse_override_spec
 from club_news.config.redaction import redact_yaml
 from club_news.jobs import run_pipeline
 from club_news.jobs.runner import STAGES
@@ -42,6 +43,11 @@ from club_news.pipeline.evaluate import (
     compute_metrics,
     latest_evaluation,
     save_evaluation,
+)
+from club_news.pipeline.experiment import (
+    decide_experiment,
+    list_experiments,
+    run_experiment,
 )
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.health import latest_health, snapshot_source_health
@@ -103,6 +109,8 @@ discovery_app = typer.Typer(help="信源候选发现与审批(绝不直接启用
 app.add_typer(discovery_app, name="discovery")
 match_app = typer.Typer(help="比赛/阵容/国脚结构化数据(Phase 16)。")
 app.add_typer(match_app, name="match")
+experiment_app = typer.Typer(help="A/B 权重实验与写回(自我进化)。")
+app.add_typer(experiment_app, name="experiment")
 
 
 def _version_callback(value: bool) -> None:
@@ -1897,6 +1905,130 @@ def _parse_date(value: str) -> datetime:
     from datetime import date as _date
 
     return datetime.combine(_date.fromisoformat(value), datetime.min.time(), tzinfo=UTC)
+
+
+@experiment_app.command("run")
+def experiment_run_cmd(
+    override: Annotated[
+        str,
+        typer.Option(
+            "--override", help="key=value 列表, 逗号分隔, 如 ranking.weights.base_importance=0.30"
+        ),
+    ],
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """同一输入快照跑 base/variant 两套权重 Edition, 供人工满意度对比。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        spec = parse_override_spec(override)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            result = run_experiment(
+                session,
+                bundle=bundle,
+                club_id=club_id,
+                business_date=date_value,
+                outputs_root=outputs_root,
+                override_spec=spec,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 实验已创建: {result.experiment_id}", fg=typer.colors.GREEN)
+    typer.echo(f"  base   Edition: {result.base_edition_id}")
+    typer.echo(f"  variant Edition: {result.variant_edition_id}")
+    for key, value in spec.items():
+        typer.echo(f"  override: {key} = {value}")
+
+
+@experiment_app.command("list")
+def experiment_list_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """列出 A/B 实验与裁决状态。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            rows = list_experiments(session, club_id=club_id)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not rows:
+        typer.echo("暂无实验")
+        return
+    for row in rows:
+        winner = row.winner or "-"
+        typer.echo(
+            f"  {row.id[:8]} {row.business_date} status={row.status:<8} "
+            f"winner={winner:<7} base={row.base_edition_id[:8]} "
+            f"variant={row.variant_edition_id[:8]} spec={row.override_spec}"
+        )
+
+
+@experiment_app.command("decide")
+def experiment_decide_cmd(
+    experiment: Annotated[str, typer.Option("--experiment", help="实验 ID。")],
+    winner: Annotated[str, typer.Option("--winner", help="base|variant。")],
+    operator: Annotated[str, typer.Option("--operator", help="裁决人标识。")],
+    reason: Annotated[str | None, typer.Option("--reason", help="裁决理由。")] = None,
+    write_back: Annotated[
+        bool, typer.Option("--write-back", help="把胜者权重写回 config/ranking.yaml(带备份)。")
+    ] = False,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """裁决实验; --write-back 将胜者权重写回 ranking.yaml(原文件备份 .bak-<id>)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        config_root = Path(_resolve_config_dir(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            row = decide_experiment(
+                session,
+                experiment_id=experiment,
+                winner=winner,
+                operator=operator,
+                reason=reason,
+                ranking_path=config_root / "ranking.yaml" if write_back else None,
+                write_back=write_back,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 实验已裁决: winner={row.winner}", fg=typer.colors.GREEN)
+    if write_back:
+        typer.echo("  已写回 config/ranking.yaml (原文件备份为 .bak 文件, 请人工 review 后提交)")
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

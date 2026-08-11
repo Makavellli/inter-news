@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.9.0 / Phase 1～16 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 17 为规划。
+> 当前状态：`0.10.0 / Phase 1～16 功能实现完成（含 A/B 权重实验模式）`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 17 为规划。
 
 ## 核心原则
 
@@ -80,6 +80,7 @@ uv run pytest
 | `club-news health --club inter` | 抓取健康度快照 |
 | `club-news reliability --club inter` | 可靠度快照（样本/区间/漂移） |
 | `club-news match add-fixture/add-lineup/add-callup/add-squad/list` | 赛程/名单/征召结构化数据 |
+| `club-news experiment run/list/decide [--write-back]` | A/B 权重实验与胜者写回（自我进化） |
 | `club-news report --date YYYY-MM-DD` | 兼容入口：旧日报 + 默认 Edition 渲染 |
 | `club-news run --club inter --date YYYY-MM-DD` | 完整流水线（含锁与执行报告） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |
@@ -137,5 +138,6 @@ migrations/         Alembic 迁移（0001～0017）
 - `0.7.x`：run 接入分类/排序、edit 重试与归因、Profile 模块差异化；
 - `0.8.x`：信源发现与可靠度反馈（Phase 15）；
 - `0.9.x`：比赛/国脚结构化数据与赛程驱动 Context（Phase 16）；
+- `0.10.x`：A/B 权重实验与胜者写回（自我进化）；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。
 - `1.x`：按 Phase 17 引入多渠道生产；不默认一次全部实施。

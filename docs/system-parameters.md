@@ -89,9 +89,14 @@
 - 人工 ReviewAction → 排序偏差的标注来源；
 - 评测 Gold Set → 质量门槛的验收依据。
 
-建议的演进方向（按可玩性/价值排序）：
+已实现的演进能力（2026-08-11）：
 
-1. **实验模式**：`--params-override ranking.weights.base_importance=0.3` 或实验配置集，A/B 两套权重生成同快照 Edition，用人工排序满意度对比，胜者写回 YAML——把“人工校准”变成“受控实验”。
+1. **实验模式（已实现）**：`club-news experiment run --override "ranking.weights.base_importance=0.30,..."` 用同一输入快照产出 base/variant 两份 Edition；`experiment decide --winner base|variant [--write-back]` 记录人工裁决并把胜者权重写回 `config/ranking.yaml`（带 `.bak-<id>` 备份，不自动提交）。这已把“人工校准”变成“受控实验”。
+
+建议的后续演进方向（按可玩性/价值排序）：
+
+1. **实验模式扩展**：支持 contexts/transfers 等更多参数覆盖、自动生成两份 Edition 的对比报告。
+2. **自动校准报告**：每天把 ReviewAction/评测/可靠度变化汇总成 `self-report.md`（哪些参数命中、偏差方向），人工只做批准。
 2. **自动校准报告**：每天把 ReviewAction/评测/可靠度变化汇总成 `self-report.md`（哪些参数命中、偏差方向），人工只做批准。
 3. **“编辑智能体”自检**：LLM 对 Edition 做质检（事实引用、来源限定、标题真实性），输出问题清单，不直接改稿；质量门禁通过才进草稿。
 4. **异常自愈建议**：健康度下降/Context 反常/可信源缺位时，系统给出可操作建议（重试、降级、人工介入），由人执行。
