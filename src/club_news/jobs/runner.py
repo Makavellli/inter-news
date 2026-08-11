@@ -21,6 +21,7 @@ from club_news.jobs.progress import ProgressTracker
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import config_hash
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.editor import MockPolishProvider, edit_stories
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
@@ -52,6 +53,7 @@ STAGES = [
     "stories",
     "facts",
     "score",
+    "edit",
     "report",
     "cards",
 ]
@@ -253,6 +255,9 @@ def _dispatch(
         build_facts(session, club_id=club_id, provider=MockProvider())
     elif stage == "score":
         score_stories(session, club_id=club_id, rules=bundle.scoring)
+    elif stage == "edit":
+        edit_stories(session, club_id=club_id, provider=MockPolishProvider())
+
     elif stage == "report":
         record, _paths = build_daily_report(
             session,

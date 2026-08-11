@@ -1,6 +1,4 @@
-# 中文业务说明: 从已评分 Story 构建结构化日报并渲染。
-
-"""Daily report builder: select scored stories and render JSON/Markdown/HTML."""
+"""每日日报构建: 选择已评分 Story, 附带中文编辑结果与完整附加信息。"""
 
 from __future__ import annotations
 
@@ -10,13 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from club_news.render.html import render_html
 from club_news.render.markdown import render_markdown
 from club_news.storage.models import (
     DailyReportRecord,
+    FactRecord,
     NewsItemRecord,
     StoryDecisionRecord,
     StoryMemberRecord,
@@ -40,12 +39,19 @@ class ReportItem(BaseModel):
 
     title: str
     summary: str | None = None
+    body: str | None = None
     publish_level: str
     importance: float
     confidence: float
     qualifier: bool = False
     delta: str = "new"
     sources: list[ReportSource] = Field(default_factory=list)
+    published_at: str | None = None
+    image_url: str | None = None
+    category: str | None = None
+    language: str | None = None
+    translation_status: str = "raw"
+    fact_count: int = 0
 
 
 class DailyReportData(BaseModel):
@@ -63,7 +69,7 @@ def build_daily_report(
     report_date: str,
     outputs_root: Path,
 ) -> tuple[DailyReportRecord, dict[str, Path]]:
-    """Build the report, write outputs and persist the record."""
+    """构建日报: 正文、附加信息与中文编辑结果一并写入。"""
     decisions = list(
         session.scalars(
             select(StoryDecisionRecord)
@@ -90,22 +96,34 @@ def build_daily_report(
             if member_ids
             else []
         )
+        fact_count = session.scalar(
+            select(func.count()).select_from(FactRecord).where(FactRecord.story_id == story.id)
+        )
         sources = [ReportSource(source_name=item.source_id, url=item.url) for item in items]
         delta = "updated" if story.last_reported_at is not None else "new"
+        body = story.body_zh or _latest_body(items)
+        title = story.title_zh or story.title
         item = ReportItem(
-            title=story.title,
+            title=title,
             summary=story.delta_summary or (items[0].title if items else None),
+            body=body,
             publish_level=decision.publish_level,
             importance=decision.importance,
             confidence=decision.confidence,
             qualifier=decision.qualifier,
             delta=delta,
             sources=sources,
+            published_at=_latest_time(items),
+            image_url=_first_image(items),
+            category=_first_category(items, story),
+            language=_first_language(items),
+            translation_status=story.edit_status,
+            fact_count=int(fact_count or 0),
         )
         key = "headline" if decision.publish_level == "main" else decision.publish_level
         sections[key].append(item)
         story.last_reported_at = utcnow()
-        story.delta_summary = f"{delta}: {story.title}"
+        story.delta_summary = f"{delta}: {title}"
 
     report = DailyReportData(club_id=club_id, report_date=report_date, sections=sections)
     payload = report.model_dump(mode="json")
@@ -127,6 +145,38 @@ def build_daily_report(
     session.add(record)
     session.flush()
     return record, paths
+
+
+def _latest_body(items: list[NewsItemRecord]) -> str | None:
+    ordered = sorted(
+        items,
+        key=lambda item: (item.published_at is not None, item.published_at or item.collected_at),
+        reverse=True,
+    )
+    for item in ordered:
+        if item.content:
+            return item.content
+    for item in ordered:
+        if item.summary:
+            return item.summary
+    return None
+
+
+def _latest_time(items: list[NewsItemRecord]) -> str | None:
+    times = [item.published_at for item in items if item.published_at is not None]
+    return max(times).isoformat() if times else None
+
+
+def _first_image(items: list[NewsItemRecord]) -> str | None:
+    return next((item.image_url for item in items if item.image_url), None)
+
+
+def _first_category(items: list[NewsItemRecord], story: StoryRecord) -> str | None:
+    return next((item.category for item in items if item.category), story.data.get("category"))
+
+
+def _first_language(items: list[NewsItemRecord]) -> str | None:
+    return next((item.language for item in items if item.language), None)
 
 
 def _write_outputs(

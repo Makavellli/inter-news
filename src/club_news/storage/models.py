@@ -286,6 +286,10 @@ class StoryRecord(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_reported_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     delta_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    title_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    edit_status: Mapped[str] = mapped_column(String(16), nullable=False, default="raw")
+    edited_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(

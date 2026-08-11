@@ -83,6 +83,11 @@ def test_report_build_and_render(tmp_config_dir: Path, tmp_db_url: str, tmp_path
         assert record.status == "draft"
 
     DailyReportData.model_validate(record.data)
+    headline_item = record.data["sections"]["headline"][0]
+    assert headline_item["body"]
+    assert "completed the signing" in headline_item["body"]
+    assert headline_item["translation_status"] in {"raw", "translated"}
+    assert headline_item["published_at"]
     assert record.data["sections"]["headline"]
     assert record.data["sections"]["brief"]
     assert not record.data["sections"]["news"]

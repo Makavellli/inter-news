@@ -1,4 +1,4 @@
-"""每日日报 HTML 渲染(国际米兰黑蓝主题, 自包含样式)。"""
+"""每日日报 HTML 渲染(国际米兰黑蓝主题, 自包含样式, 含正文与附加信息)。"""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ article {
   margin-bottom: 18px;
 }
 article h3 { color: var(--navy); margin: 0 0 8px; }
+article .meta { color: #64748b; font-size: 13px; margin-bottom: 10px; }
 article .tag {
   color: var(--gold);
   background: var(--navy);
@@ -49,6 +50,8 @@ article .tag {
   padding: 1px 6px;
   font-size: 12px;
 }
+article img { max-width: 100%; border-radius: 8px; margin: 10px 0; }
+article .body { line-height: 1.75; white-space: pre-wrap; }
 a { color: var(--blue); }
 """
 
@@ -79,8 +82,25 @@ def render_html(report: dict[str, Any]) -> str:
             if item.get("delta") == "new":
                 tags.append('<span class="tag">新</span>')
             parts.append(f"<h3>{html.escape(item['title'])} {' '.join(tags)}</h3>")
+            meta = []
+            if item.get("published_at"):
+                meta.append(f"发布时间: {html.escape(item['published_at'][:16])}")
+            if item.get("category"):
+                meta.append(f"分类: {html.escape(item['category'])}")
+            if item.get("translation_status"):
+                meta.append(f"翻译: {html.escape(item['translation_status'])}")
+            if item.get("fact_count") is not None:
+                meta.append(f"事实引用: {item['fact_count']}")
+            if meta:
+                parts.append(f'<div class="meta">{" · ".join(meta)}</div>')
+            if item.get("image_url"):
+                parts.append(
+                    f'<img src="{html.escape(item["image_url"])}" alt="配图" loading="lazy">'
+                )
             if item.get("summary"):
                 parts.append(f"<p>{html.escape(item['summary'])}</p>")
+            if item.get("body"):
+                parts.append(f'<div class="body">{html.escape(item["body"])}</div>')
             for source in item.get("sources", []):
                 parts.append(
                     f'<p>来源: <a href="{html.escape(source["url"])}">'

@@ -3,6 +3,12 @@
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, SourceCollectOutcome, collect_club
 from club_news.pipeline.deduper import dedupe_club
+from club_news.pipeline.editor import (
+    CodexPolishProvider,
+    MockPolishProvider,
+    PolishProvider,
+    edit_stories,
+)
 from club_news.pipeline.evaluate import (
     EvaluationInputs,
     compute_metrics,
@@ -16,8 +22,11 @@ from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.scorer import score_stories
 
 __all__ = [
+    "CodexPolishProvider",
     "CollectSummary",
     "EvaluationInputs",
+    "MockPolishProvider",
+    "PolishProvider",
     "SourceCollectOutcome",
     "analyze_provenance",
     "build_daily_report",
@@ -26,6 +35,7 @@ __all__ = [
     "collect_club",
     "compute_metrics",
     "dedupe_club",
+    "edit_stories",
     "latest_evaluation",
     "normalize_club",
     "save_evaluation",
