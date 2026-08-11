@@ -8,6 +8,7 @@
 - 分类质量：改为标题优先、正文仅用于强信号类别；转会补充意语关键词（accordo/intesa/offerta/trattativa 等），match 去掉裸 `match` 词。
 - Profile 差异化：`EditionProfileConfig.module_capacity` 决定内容模块保留与容量，`transfer-radar` 不再输出 match/academy/player-life 等模块。
 - 事实抽取规则扩展：新增转会/伤病/比赛类别规则与同源去重，避免规则叠加产生伪冲突。
+- 中文润色模型从 `deepseek-v4-flash` 切换为 `deepseek-chat`（V3 非推理模型）：同 key 可用，JSON 稳定、速度更快；实测 19 篇 54s 全部翻译成功、质量良好。
 - 版本升至 `0.7.0`；测试 97→103（新增 edit 归因/重试解析/新规则/Profile 容量测试）；Ruff/mypy/pre-commit 全绿。
 
 ## 0.6.0（2026-08-11）

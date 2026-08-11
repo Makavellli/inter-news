@@ -8,7 +8,7 @@ codex:
 openai_compat:
   base_url: https://api.deepseek.com
   api_key_env: DEEPSEEK_API_KEY
-  model: deepseek-v4-flash
+  model: deepseek-chat  # V3 非推理模型, JSON 输出稳定, 适合高频润色/抽取
   timeout_seconds: 120
   temperature: 0.3
   max_tokens: 8192  # 推理型模型会先消耗推理 token, 需留足正文预算

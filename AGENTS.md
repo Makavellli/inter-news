@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.7.0`：Phase 1～14 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek）。
+配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.7.0`：Phase 1～14 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`）。
 
 ## 当前进度（2026-08-11）
 

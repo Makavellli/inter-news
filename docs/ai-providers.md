@@ -8,7 +8,7 @@
 | `codex` | Codex CLI（ChatGPT 配额） | Codex 配额 |
 | `openai_compat` | OpenAI 兼容 API（DeepSeek/Kimi/OpenAI 等） | 各平台 API 费用 |
 
-## 使用 DeepSeek
+## 使用 DeepSeek（当前默认 `deepseek-chat`）
 
 ```yaml
 provider: openai_compat
