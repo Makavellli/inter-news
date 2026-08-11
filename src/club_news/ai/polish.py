@@ -10,13 +10,25 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from club_news.config.models import CodexAIConfig, OpenAICompatAIConfig
+from club_news.config.models import CodexAIConfig, OpenAICompatAIConfig, PromptConfig
 from club_news.storage.models import FactRecord, NewsItemRecord, StoryRecord
 
 _SYSTEM_PROMPT = (
     "你是国际米兰中文新闻编辑。你只能基于提供的正文与事实进行翻译、润色与压缩, "
     "不得凭空补充任何事实。输出必须是 JSON, 字段: title_zh, body_zh, notes。"
 )
+
+
+def resolve_polish_system_prompt(
+    prompts: dict[str, PromptConfig] | None,
+    prompt_id: str = "polish.zh.v1",
+) -> str:
+    """从 Prompt 注册表取中文润色系统 Prompt, 缺失时回退内置默认值。"""
+    if prompts:
+        prompt = prompts.get(prompt_id)
+        if prompt is not None and prompt.system_prompt:
+            return prompt.system_prompt
+    return _SYSTEM_PROMPT
 
 
 @dataclass(frozen=True)
@@ -61,8 +73,9 @@ class MockPolishProvider:
 class OpenAICompatPolishProvider:
     """OpenAI 兼容 API 后端(DeepSeek/Kimi/OpenAI 等), 密钥从环境变量读取。"""
 
-    def __init__(self, config: OpenAICompatAIConfig) -> None:
+    def __init__(self, config: OpenAICompatAIConfig, system_prompt: str | None = None) -> None:
         self._config = config
+        self._system_prompt = system_prompt or _SYSTEM_PROMPT
         api_key = os.environ.get(config.api_key_env)
         if not api_key:
             raise RuntimeError(f"缺少环境变量 {config.api_key_env}")
@@ -86,7 +99,7 @@ class OpenAICompatPolishProvider:
         response = self._client.chat.completions.create(
             model=self._config.model,
             messages=[
-                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "system", "content": self._system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             temperature=self._config.temperature,
@@ -105,8 +118,9 @@ class OpenAICompatPolishProvider:
 class CodexPolishProvider:
     """Codex CLI 后端: 使用 codex exec 非交互执行, 消耗 Codex 配额。"""
 
-    def __init__(self, config: CodexAIConfig) -> None:
+    def __init__(self, config: CodexAIConfig, system_prompt: str | None = None) -> None:
         self._config = config
+        self._system_prompt = system_prompt or _SYSTEM_PROMPT
 
     def polish_story(
         self,
@@ -117,6 +131,7 @@ class CodexPolishProvider:
         target_language: str,
     ) -> PolishResult:
         prompt_text = build_polish_prompt(story, items, facts, target_language)
+        prompt_text = f"{self._system_prompt}\n\n{prompt_text}"
         schema = {
             "type": "object",
             "properties": {

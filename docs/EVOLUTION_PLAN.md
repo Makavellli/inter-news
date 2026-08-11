@@ -1,8 +1,8 @@
 # 产品演进总览：从固定日报到模块化多渠道新闻平台
 
-- 状态：规划文档
+- 状态：规划文档（Phase 11/12 已实现）
 - 更新日期：2026-08-11
-- 当前阶段：Phase 10 影子运行观察待执行
+- 当前阶段：Phase 10 影子运行观察待执行；Phase 11/12（可重放 EditionSpec、多 Profile/Prompt/模板）已实现
 
 ## 1. 文档职责
 
@@ -13,13 +13,13 @@
 - 当前已实现架构：`docs/architecture.md`。
 - 关键决策：`docs/adr/README.md`。
 
-本文中的 Phase 11～17 均为规划，不表示已经实现。
+本文中的 Phase 13～17 为规划，不表示已经实现；Phase 11/12 已按 ROADMAP 实现（EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多模板渲染）。
 
 ## 2. 总体方向
 
 ```mermaid
 flowchart LR
-  A["0.3.0 固定日报"] --> B["Phase 10 质量验收"]
+  A["0.4.0 固定日报 + EditionSpec"] --> B["Phase 10 质量验收"]
   B --> C["可重放 EditionSpec"]
   C --> D["多 Profile / Prompt / Template"]
   D --> E["情境化模块与排序"]

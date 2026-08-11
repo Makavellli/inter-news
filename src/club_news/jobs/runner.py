@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from club_news.ai.factory import build_polish_provider
+from club_news.ai.polish import resolve_polish_system_prompt
 from club_news.ai.providers import MockProvider
 from club_news.config.models import ConfigBundle
 from club_news.jobs.locker import acquire_lock, release_lock
@@ -264,7 +265,14 @@ def _dispatch(
             },
         )
     elif stage == "edit":
-        edit_stories(session, club_id=club_id, provider=build_polish_provider(bundle.ai))
+        edit_stories(
+            session,
+            club_id=club_id,
+            provider=build_polish_provider(
+                bundle.ai,
+                system_prompt=resolve_polish_system_prompt(bundle.prompts),
+            ),
+        )
 
     elif stage == "report":
         record, _paths = build_daily_report(

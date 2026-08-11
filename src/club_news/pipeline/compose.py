@@ -11,10 +11,12 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from club_news.config.models import RenderTemplateConfig
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
 from club_news.pipeline.snapshot import resolve_input_snapshot
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
 from club_news.render.edition import render_edition_html, render_edition_markdown
+from club_news.render.templates import TemplateTheme, resolve_template_theme
 from club_news.storage.models import (
     EditionItemRecord,
     EditionModuleRecord,
@@ -173,11 +175,13 @@ def render_edition_artifact(
     template_id: str = DEFAULT_TEMPLATE,
     template_version: str = "1",
     renderer_version: str = DEFAULT_RENDERER_VERSION,
+    templates: list[RenderTemplateConfig] | None = None,
 ) -> dict[str, Path]:
     """对同一 Edition 做确定性渲染, 相同输入产出相同 hash。"""
     run = session.get(EditionRunRecord, edition_id)
     if run is None:
         raise ValueError(f"edition not found: {edition_id}")
+    theme = resolve_template_theme(template_id, templates)
     spec = _load_spec(session, run)
     rendered: dict[str, Path] = {}
     base = outputs_root / run.business_date / run.club_id / "editions" / run.profile_id / run.id
@@ -191,7 +195,7 @@ def render_edition_artifact(
         _replace_render_artifact(
             session, edition_id, fmt, template_id, template_version, renderer_version
         )
-        text, ext = _render_text(fmt, spec)
+        text, ext = _render_text(fmt, spec, theme)
         out_dir = base / fmt
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"{template_id}.{ext}"
@@ -224,6 +228,7 @@ def render_edition_artifact(
                 role="edition",
             )
         rendered[fmt] = path
+    _write_manifest(session, run, theme, rendered, base)
     session.flush()
     return rendered
 
@@ -351,15 +356,54 @@ def _load_spec(session: Session, run: EditionRunRecord) -> dict[str, object]:
     ).model_dump(mode="json")
 
 
-def _render_text(fmt: str, spec: dict[str, object]) -> tuple[str, str]:
+def _render_text(
+    fmt: str,
+    spec: dict[str, object],
+    theme: TemplateTheme,
+) -> tuple[str, str]:
     if fmt == "markdown":
-        return render_edition_markdown(spec), "md"
+        return render_edition_markdown(spec, brand_title=theme.brand_title), "md"
     if fmt == "html":
-        return render_edition_html(spec), "html"
+        return render_edition_html(spec, theme=theme), "html"
     raise ValueError(f"unsupported format: {fmt}")
 
 
+def _write_manifest(
+    session: Session,
+    run: EditionRunRecord,
+    theme: TemplateTheme,
+    rendered: dict[str, Path],
+    base: Path,
+) -> None:
+    """写 Edition 渲染清单: 记录 Profile/模板/Renderer/输入快照与文件 hash。"""
+    manifest = {
+        "edition_id": run.id,
+        "club_id": run.club_id,
+        "business_date": run.business_date,
+        "profile_id": run.profile_id,
+        "profile_version": run.profile_version,
+        "input_snapshot_id": run.input_snapshot_id,
+        "template": theme.brand_title,
+        "renderer_version": DEFAULT_RENDERER_VERSION,
+        "config_hash": run.config_hash,
+        "files": [
+            {
+                "format": fmt,
+                "path": str(path),
+                "content_hash": _sha256(path.read_text(encoding="utf-8")),
+            }
+            for fmt, path in sorted(rendered.items())
+        ],
+    }
+    base.mkdir(parents=True, exist_ok=True)
+    manifest_path = base / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def _sha256(value: object) -> str:
+
     raw = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 

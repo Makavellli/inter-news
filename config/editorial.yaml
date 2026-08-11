@@ -1,0 +1,59 @@
+schema_version: 1
+status: draft
+
+default_profile: daily-default
+
+# EditionProfile 组合: 模块容量 + Prompt + 布局模板 + 渠道预设。
+profiles:
+  - id: daily-default
+    version: "1"
+    description: 每日综合版, 头条+新闻+简讯
+    module_policy:
+      headline: 1
+      news: 10
+      brief: 20
+    prompt_profile: polish.zh.v1
+    layout_template: daily-clean
+    channel_profile: markdown-default
+
+  - id: transfer-radar
+    version: "1"
+    description: 转会雷达, 侧重新闻与简讯
+    module_policy:
+      news: 15
+      brief: 10
+    prompt_profile: polish.zh.v1
+    layout_template: inter-navy
+    channel_profile: markdown-default
+
+# 渲染模板注册表: 模板只决定表达, 不增加事实。
+templates:
+  - id: daily-clean
+    version: "1"
+    description: 简洁黑蓝日报
+    formats: [markdown, html]
+    renderer: builtin
+    theme:
+      brand_title: INTER DAILY
+      subtitle: 国际米兰每日新闻
+      colors:
+        navy: "#0b1e3f"
+        blue: "#3b82f6"
+        gold: "#ffd75e"
+        bg: "#f4f6fb"
+        text: "#1c2430"
+
+  - id: inter-navy
+    version: "1"
+    description: 深蓝金强调版
+    formats: [html]
+    renderer: builtin
+    theme:
+      brand_title: FORZA INTER
+      subtitle: 国际米兰新闻速递
+      colors:
+        navy: "#001028"
+        blue: "#0047ab"
+        gold: "#c9a227"
+        bg: "#0b1220"
+        text: "#e8ecf4"

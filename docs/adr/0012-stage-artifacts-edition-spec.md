@@ -1,6 +1,6 @@
 # ADR-0012：版本化阶段 Artifact 与 EditionSpec
 
-- 状态：Proposed
+- 状态：Accepted（Phase 11 已实现，2026-08-11）
 - 日期：2026-08-11
 
 ## 背景
@@ -22,6 +22,8 @@
 - 代价：需要新增 Artifact/Edition 表、兼容迁移和更多存储空间；CLI 需要同时处理默认输入选择与显式快照。
 - 风险：若未限制 Artifact 保留期会持续增长；实施 Phase 11 时必须定义清理和引用保护策略。
 
-## 实施边界
+## 实施边界与验收
 
-本 ADR 仅批准目标方向，状态为 Proposed。Phase 10 退出前不实现；详细表结构和验收见 `docs/design/modular-editorial-platform.md`。
+- 已实现：迁移 `0013` 新增 `input_snapshots` 固定输入快照；`compose` 支持 `--input-snapshot/--as-of/--input-run`；Artifact DAG 边（快照→Edition→Render）与保留清理策略；同日多 Profile 并列；`report` 作为旧日报+默认 Edition 的兼容入口保留。
+- 验收：同一快照重放不受未来新闻影响；相同输入/配置/规则得到相同 Edition 内容 hash；同日两个 Edition 不覆盖；`run/report` 兼容测试通过；Artifact 引用、保留和清理策略有文档与测试（见 `tests/test_phase11.py`、`docs/design/modular-editorial-platform.md` 第 5/20 节）。
+- 详细表结构和验收见 `docs/design/modular-editorial-platform.md`。

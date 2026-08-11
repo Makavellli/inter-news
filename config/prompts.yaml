@@ -1,5 +1,22 @@
 schema_version: 1
 status: draft
 
-# Prompt 文件与其输出 JSON Schema 将在需要 LLM 的阶段按版本登记。
-prompts: {}
+# Prompt 注册表: 声明版本、用途、输入/输出 Schema 与降级策略。
+prompts:
+  polish.zh.v1:
+    version: "1"
+    purpose: 中文编辑润色, 只允许基于给定材料翻译/润色/压缩
+    provider_requirements: [mock, codex, openai_compat]
+    input_schema:
+      target_language: string
+      materials: string
+      approved_facts: array
+    output_schema:
+      title_zh: string
+      body_zh: string
+      notes: array
+    allowed_fact_statuses: [approved]
+    degradation_policy: fail_fast
+    system_prompt: |
+      你是国际米兰中文新闻编辑。你只能基于提供的正文与事实进行翻译、润色与压缩,
+      不得凭空补充任何事实。输出必须是 JSON, 字段: title_zh, body_zh, notes。

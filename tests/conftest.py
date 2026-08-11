@@ -150,7 +150,52 @@ def tmp_config_dir(tmp_path: Path) -> Path:
     )
     write_yaml(
         root / "prompts.yaml",
-        {"schema_version": 1, "status": "draft", "prompts": {}},
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "prompts": {
+                "polish.zh.v1": {
+                    "version": "1",
+                    "purpose": "测试润色",
+                    "system_prompt": "你是国际米兰中文新闻编辑。",
+                    "provider_requirements": ["mock"],
+                    "degradation_policy": "fail_fast",
+                }
+            },
+        },
+    )
+    write_yaml(
+        root / "editorial.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "default_profile": "daily-default",
+            "profiles": [
+                {
+                    "id": "daily-default",
+                    "version": "1",
+                    "description": "测试默认",
+                    "module_policy": {"headline": 1, "news": 10, "brief": 20},
+                    "prompt_profile": "polish.zh.v1",
+                    "layout_template": "daily-clean",
+                    "channel_profile": "markdown-default",
+                }
+            ],
+            "templates": [
+                {
+                    "id": "daily-clean",
+                    "version": "1",
+                    "description": "测试模板",
+                    "formats": ["markdown", "html"],
+                    "renderer": "builtin",
+                    "theme": {
+                        "brand_title": "INTER DAILY",
+                        "subtitle": "国际米兰每日新闻",
+                        "colors": {},
+                    },
+                }
+            ],
+        },
     )
 
     write_yaml(

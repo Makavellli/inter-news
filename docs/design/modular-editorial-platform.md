@@ -1,12 +1,12 @@
 # 模块化、情境化足球新闻生产平台详细设计
 
-- 文档状态：规划基线（尚未实现）
+- 文档状态：Phase 11/12 已实现，Phase 13～17 规划中
 - 版本：`1.0`
 - 日期：2026-08-11
-- 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17
-- 当前实现基线：`0.3.0`、Alembic `0011`
+- 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12 已实现）
+- 当前实现基线：`0.4.0`、Alembic `0013`
 
-> 本文是后续产品化阶段的详细功能设计，不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
+> 本文是后续产品化阶段的详细功能设计，其中 Phase 11/12（Stage Artifact、EditionSpec、Profile/Prompt/模板注册表、多渲染）已按 ROADMAP 实现，其余阶段仍不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
 
 ## 1. 设计目标
 
@@ -42,14 +42,26 @@ Phase 11～17 不因本设计自动获得以下授权：
 - `StoryDecision` 已分离 Confidence 与 Importance。
 - `DailyReport` 先生成结构化 JSON，再确定性渲染 Markdown、HTML 和卡片。
 - 来源、记者和评分已有 YAML 配置入口；运行数据保存在 SQLite。
+- Phase 11/12 已实现：`stage_artifacts/stage_artifact_inputs/input_snapshots/edition_runs/edition_modules/edition_items/render_artifacts`（迁移 0012/0013）；`compose`/`render`/`snapshots` 命令；`editorial.yaml` Profile 与模板注册表；`prompts.yaml` Prompt 注册表；`report` 兼容入口。
 
-### 3.2 已确认的缺口
+### 3.2 已确认的缺口与已解决项
 
-- 独立命令默认读取当前数据库全量状态，不能固定到某次上游运行或输入快照。
-- `DailyReport` 只有 `headline/news/brief`，无法表达业务模块、模块策略和同日多版本。
-- `daily_reports` 以 `(club_id, report_date)` 唯一，无法并存多个 profile 或重新编排版本。
-- Markdown/HTML 的栏目、品牌与 CSS 写在代码中；`prompts.yaml` 仍为空，中文润色系统 Prompt 写在 Provider 代码中。
+Phase 11/12 已解决：
+
+- 独立命令可固定输入：`input_snapshots`（迁移 0013），`compose --as-of/--input-run/--input-snapshot` 支持历史重放。
+- 同日多版本：`edition_runs` 以 `(club_id, business_date, profile_id, profile_version, input_snapshot_id)` 唯一，`daily-default` 与 `transfer-radar` 可并存。
+- 模板与 Prompt 注册：`editorial.yaml` 注册 Profile 与模板主题，`prompts.yaml` 注册 `polish.zh.v1`；模板只表达不携带事实。
+- 官方来源判定改为 Source `authority` 角色；中文编辑系统 Prompt 迁入注册表；`report` 保留为旧日报+默认 Edition 的兼容入口。
+
+Phase 13+ 仍存在的缺口：
+
 - 当前 Importance 主要由静态类别权重决定，没有 Editorial Context、时效、变化量、球队范围和多样性规则。
+- Reporter 可靠度配置是待校准占位值，没有 Claim 结果、样本量、时间窗口和可信区间。
+- 尚无赛程、阵容、出场、国家队征召、社交帖子等结构化证据模型。
+- 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
+- `--dry-run` 回滚数据库事务，但 Report/Render 文件写入不是数据库事务的一部分，当前不能视为完全无副作用预览。
+- `report` 阶段会生成卡片，随后 `cards` 阶段再次渲染；卡片尚无独立 CLI，阶段边界待澄清。
+- Renderer 输出路径仍含 `club_id` 目录假设，多俱乐部前需改为 `club_id` 配置化路径。
 - Reporter 可靠度配置是待校准占位值，没有 Claim 结果、样本量、时间窗口和可信区间。
 - 尚无赛程、阵容、出场、国家队征召、社交帖子等结构化证据模型。
 - 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
@@ -812,13 +824,13 @@ EditionSpec
 
 ### 已确认
 
-- 当前阶段、表结构、CLI 和固定日报实现：代码、迁移 `0001～0011`、`README.md`、`docs/architecture.md`。
+- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0013`、`README.md`、`docs/architecture.md`。
 - Confidence/Importance 分离、Fact/Evidence、Provenance 和来源合规边界：ADR-0005～0011。
-- 当前仍处于 Phase 10 观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
+- Phase 11/12 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染（ADR-0012、0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
 
 ### 规划决策
 
-- Stage Artifact、EditionSpec、Context/Ranking、Transfer Claim Ledger 和 Discovery 审批边界：ADR-0012～0015（Proposed）。
+- Context/Ranking、Transfer Claim Ledger 和 Discovery 审批边界：ADR-0013～0015（Proposed）。
 
 ### 待确认
 

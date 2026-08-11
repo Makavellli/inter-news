@@ -121,8 +121,12 @@ def _latest_body(items: list[NewsItemRecord]) -> str | None:
 
 
 def snapshot_content_hash(payload: dict[str, object]) -> str:
-    """快照内容 hash: 相同冻结输入得到相同 ID, 支持幂等复用。"""
-    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    """快照内容 hash: 相同冻结输入得到相同 ID, 支持幂等复用。
+
+    来源运行 ID 只是元数据, 不参与内容 hash, 避免同内容因运行不同而重复建快照。
+    """
+    content = {key: value for key, value in payload.items() if key != "source_run_id"}
+    raw = json.dumps(content, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

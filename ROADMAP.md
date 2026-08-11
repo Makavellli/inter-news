@@ -17,8 +17,8 @@
 | Phase 8（已完成） | 日报与渲染 | DailyReport、JSON/MD/HTML | 输出稳定、可点击来源、无格式幻觉 |
 | Phase 9（已完成） | 卡片、调度与运维 | 图片模板、锁、调度、告警、重放 | 每日无人值守生成草稿，失败可诊断 |
 | Phase 10（实现完成，观察待执行） | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
-| Phase 11（MVP 已实现） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
-| Phase 12（规划） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
+| Phase 11（已完成） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
+| Phase 12（已完成） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
 | Phase 13（规划） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
 | Phase 14（规划） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
 | Phase 15（规划） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
@@ -358,7 +358,7 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 
 ---
 
-## Phase 11：Stage Artifact + EditionSpec（规划）
+## Phase 11：Stage Artifact + EditionSpec（已完成，2026-08-11）
 
 ### 目标
 
@@ -401,9 +401,18 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 - 当前 `run/report` 行为有兼容测试；
 - Artifact 引用、保留和清理策略有文档与测试。
 
+### 验收结果（2026-08-11）
+
+- 迁移 `0013` 新增 `input_snapshots`，`compose` 支持 `--input-snapshot/--as-of/--input-run`，快照按内容 hash 幂等复用。
+- 固定快照重放测试：新增未来新闻后重放历史 Edition，内容完全一致。
+- `as_of` 上限测试：时点之后的决策不进入 Edition。
+- 同日 `daily-default` 与 `transfer-radar` 两个 Edition 互不覆盖；同一身份幂等复用。
+- Artifact DAG 边（快照→Edition→Render）与保留清理策略有测试覆盖。
+- 新增 5 个 Phase 11 测试；全部质量门禁通过。
+
 ---
 
-## Phase 12：EditionProfile + Prompt + Template Registry（规划）
+## Phase 12：EditionProfile + Prompt + Template Registry（已完成，2026-08-11）
 
 ### 目标
 
@@ -444,6 +453,17 @@ Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture �
 - 更换写作 Prompt 生成新 Edition 版本，不无痕覆盖旧版本；
 - 模板不能增加 EditionSpec 中不存在的事实；
 - Markdown/HTML 安全、链接和快照测试通过。
+
+### 验收结果（2026-08-11）
+
+- 新增 `config/editorial.yaml`（Profile 与模板注册表）与 Prompt 注册表；交叉引用校验生效（未知模板/Prompt 直接报错）。
+- `compose`/`render` 严格分离；`render` 只消费 EditionSpec 与模板主题，模板不携带事实。
+- 首批 Profile：`daily-default`、`transfer-radar`；首批模板：`daily-clean`、`inter-navy`。
+- 同一 Edition 两模板渲染：Story/Fact/Source 引用完全一致，仅视觉与品牌不同。
+- 更换 Profile 版本生成新 Edition 版本，不覆盖旧版本；渲染清单 `manifest.json` 记录输入快照、模板、Renderer 与文件 hash。
+- 官方来源判定改用 Source `authority` 角色；中文润色系统 Prompt 迁入注册表（`polish.zh.v1`）。
+- `report` 兼容入口保留：旧 `daily_reports` 继续可读，同时产出默认 Edition 与模板渲染。
+- 新增 6 个 Phase 12 测试；全部质量门禁通过。
 
 ---
 

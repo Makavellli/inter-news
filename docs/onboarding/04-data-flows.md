@@ -15,7 +15,15 @@
 | Report | 中文编辑 Story、Decision | DailyReport | Schema 校验、链接完整性 |
 | Render | DailyReport | JSON/MD/HTML/Card | HTML 转义、manifest/hash |
 
-Phase 11+ 规划链路：
+Phase 11/12 已实现链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Snapshot | Decision/Story/Fact | `input_snapshots` | 内容 hash、`as_of` 上限、幂等复用 |
+| Compose | 快照、Profile | EditionSpec | Fact/Source 引用完整、确定性 |
+| Render | EditionSpec、Template | Markdown/HTML Artifact | 模板不增事实、manifest/hash |
+
+Phase 13+ 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |
@@ -30,7 +38,7 @@ Phase 11+ 规划链路：
 
 - 时间统一存 UTC，原始文本和时区保留。
 - 中间契约和规则有版本，同一版本输入可重放。
-- 当前重放仍读取数据库当前状态；固定 Artifact 与 `as_of` 属于 Phase 11 规划。
+- `compose` 从固定输入快照生成 EditionSpec：`--as-of` 限制可见数据上限，`--input-run` 复用指定运行快照；同一内容 hash 幂等复用快照。
 - `outputs/` 是可检查产物，不是数据库的替代品。
 
 ## 数据质量重点

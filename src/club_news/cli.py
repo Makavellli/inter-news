@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 
 from club_news import __version__
 from club_news.ai.factory import build_polish_provider
+from club_news.ai.polish import resolve_polish_system_prompt
 from club_news.ai.providers import MockProvider
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle, QualityTargets
@@ -591,10 +592,39 @@ def report_cmd(
                 report_date=date_value,
                 outputs_root=outputs_root,
             )
+            # 迁移期兼容: report 同时产出新 Edition 与默认模板渲染, 旧 daily_reports 保留可读
+            edition = compose_edition(
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                outputs_root=outputs_root,
+                profile_id=bundle.editorial.default_profile,
+                source_run_id=job.id,
+                authority_source_ids=_authority_sources(bundle),
+            )
+            default_template = next(
+                (
+                    profile.layout_template
+                    for profile in bundle.editorial.profiles
+                    if profile.id == bundle.editorial.default_profile
+                ),
+                "daily-clean",
+            )
+            edition_paths = render_edition_artifact(
+                session,
+                edition_id=edition.id,
+                outputs_root=outputs_root,
+                formats=("markdown", "html"),
+                template_id=default_template,
+                templates=bundle.editorial.templates,
+            )
             stages.finish(
                 stage,
                 status=StageStatus.SUCCESS,
-                stats={"items": sum(len(v) for v in record.data["sections"].values())},
+                stats={
+                    "items": sum(len(v) for v in record.data["sections"].values()),
+                    "edition": edition.id,
+                },
             )
             jobs.finish(job, status=JobStatus.SUCCESS)
             job_id = job.id
@@ -608,6 +638,10 @@ def report_cmd(
     typer.secho(f"[OK] 日报生成完成: {date_value}", fg=typer.colors.GREEN)
     for name, path in paths.items():
         typer.echo(f"  {name}: {path}")
+    if edition_paths:
+        typer.secho(f"[OK] Edition 渲染完成: {edition.id}", fg=typer.colors.GREEN)
+        for name, path in edition_paths.items():
+            typer.echo(f"  edition-{name}: {path}")
     typer.echo(f"  Job: {job_id}")
 
 
@@ -853,7 +887,10 @@ def edit_cmd(
         database_url = database_url_from_config(bundle.app)
         upgrade_to_head(database_url)
         session_factory = create_session_factory(create_engine(database_url))
-        provider = build_polish_provider(bundle.ai)
+        provider = build_polish_provider(
+            bundle.ai,
+            system_prompt=resolve_polish_system_prompt(bundle.prompts),
+        )
         with session_factory() as session:
             jobs = JobRunRepository(session)
             job = jobs.create(
@@ -898,8 +935,8 @@ def compose_cmd(
         str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
     ] = None,
     profile: Annotated[
-        str, typer.Option("--profile", help="EditionProfile ID。")
-    ] = "daily-default",
+        str | None, typer.Option("--profile", help="EditionProfile ID, 默认取配置默认。")
+    ] = None,
     profile_version: Annotated[str, typer.Option("--profile-version", help="Profile 版本。")] = "1",
     input_snapshot_id: Annotated[
         str, typer.Option("--input-snapshot", help="输入快照 ID。")
@@ -920,6 +957,7 @@ def compose_cmd(
     try:
         bundle = load_config(_resolve_config_dir(config_dir))
         club_id = _require_club(club, bundle)
+        profile_id = profile or bundle.editorial.default_profile
         date_value = (
             report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
         )
@@ -944,7 +982,7 @@ def compose_cmd(
                 club_id=club_id,
                 business_date=date_value,
                 outputs_root=outputs_root,
-                profile_id=profile,
+                profile_id=profile_id,
                 profile_version=profile_version,
                 input_snapshot_id=input_snapshot_id,
                 config_hash=config_hash(bundle),
@@ -992,6 +1030,7 @@ def render_cmd(
                 outputs_root=outputs_root,
                 formats=(format_,),
                 template_id=template,
+                templates=bundle.editorial.templates,
             )
             session.commit()
     except ConfigLoadError as exc:

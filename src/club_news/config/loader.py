@@ -16,7 +16,9 @@ from club_news.config.models import (
     ClubConfig,
     ClusteringConfig,
     ConfigBundle,
+    EditorialConfig,
     NormalizationConfig,
+    PromptConfig,
     QualityConfig,
     ReporterConfig,
     ScoringConfig,
@@ -34,6 +36,7 @@ CONFIG_FILES: dict[str, str] = {
     "quality": "quality.yaml",
     "ai": "ai.yaml",
     "prompts": "prompts.yaml",
+    "editorial": "editorial.yaml",
 }
 
 
@@ -114,7 +117,11 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             clustering=ClusteringConfig(**_strip_meta(loaded["clustering"])),
             quality=QualityConfig(**_strip_meta(loaded["quality"])),
             ai=AIConfig(**_strip_meta(loaded["ai"])),
-            prompts=loaded["prompts"].get("prompts", {}),
+            editorial=EditorialConfig(**_strip_meta(loaded["editorial"])),
+            prompts={
+                prompt_id: PromptConfig(**prompt)
+                for prompt_id, prompt in loaded["prompts"].get("prompts", {}).items()
+            },
         )
     except ValidationError as exc:
         raise ConfigLoadError(_format_validation_error(exc)) from exc

@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.3.0 / Phase 1～10 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片与完整流水线编排；Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0。Phase 11～17 仅为规划。
+> 当前状态：`0.4.0 / Phase 1～12 功能实现完成`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排，以及 Stage Artifact + EditionSpec（Phase 11）与 Profile/Prompt/模板注册表、多模板渲染（Phase 12）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 13～17 为规划。
 
 ## 核心原则
 
@@ -12,7 +12,7 @@
 - AI 不是爬虫、数据库、事实源或调度器；AI 输出必须结构化并受事实账本约束。
 - 所有可发布结论必须能回溯至来源 URL；转载不得重复计为独立来源。
 - 先以 7～14 天影子运行验证质量，再讨论自动发布和多俱乐部扩展。
-- 内容选择、写作 Prompt、视觉模板和发布渠道在后续规划中保持解耦；当前固定 DailyReport 不代表已支持多模板。
+- 内容选择（Profile）、写作 Prompt、视觉模板和发布渠道解耦；同一 Edition 可多模板确定性渲染，模板不得携带事实。
 
 ## 当前已完成
 
@@ -25,14 +25,16 @@
 - 日报：`daily_reports` + Markdown/HTML/JSON/卡片渲染；
 - 编排：`run` 全流水线、`job_locks`、`--resume-from`、执行报告；
 - 评测：`evaluate` / `quality`、Gold Set 模板与运行手册。
-- 中文润色：`config/ai.yaml` 多后端（Mock / Codex / DeepSeek/Kimi）。
+- 中文润色：`config/ai.yaml` 多后端（Mock / Codex / DeepSeek/Kimi），系统 Prompt 注册于 `config/prompts.yaml`。
+- Phase 11：`compose`/`render` 与 EditionSpec；`input_snapshots` 固定输入快照，支持 `--as-of/--input-run` 历史重放；Artifact DAG 与保留清理；同日多 Profile 并列。
+- Phase 12：`config/editorial.yaml` 注册 Profile（`daily-default`、`transfer-radar`）与模板（`daily-clean`、`inter-navy`）；`compose`/`render` 严格分离；渲染清单 `manifest.json`；官方来源判定改用 Source `authority` 角色。
 
 ## 当前已知限制
 
 - 完整 `run` 会记录 SourceRun 失败，但 all-failed/required Source 失败尚未完整传播为 Job 失败/降级；Phase 10 必须人工检查来源结果。
 - `run --dry-run` 回滚数据库事务，但渲染文件可能已写入 `outputs/`。
-- `report` 当前固定为 `headline/news/brief` 且同日单份，品牌/布局硬编码；多 Edition/模板属于 Phase 11/12。
-- Scorer 的官方来源判断、中文编辑系统 Prompt、Renderer 品牌和输出路径仍包含 `inter`/国际米兰假设，多俱乐部或 Profile 化前必须消除。
+- `report` 为兼容入口：旧 `daily_reports` 继续可读，同时产出默认 Edition 与模板渲染；`cards` 尚无独立 CLI，`report` 与 `cards` 阶段仍会重复渲染卡片。
+- Phase 13+ 的模块动态排序、Editorial Context、转会 Claim、信源发现、比赛/国家队数据与多渠道生产仍为规划，未实现。
 
 ## 快速开始
 
@@ -42,6 +44,8 @@
 uv sync --dev
 uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)
 uv run club-news edit --club inter
+uv run club-news compose --club inter --date <date> --profile daily-default
+uv run club-news render <edition-id> --format html --template inter-navy
 uv run club-news evaluate --club inter --date <date> --gold <gold.json>
 uv run club-news quality --club inter
 uv run club-news locks
@@ -59,7 +63,10 @@ uv run pytest
 | `club-news normalize / dedupe` | 规范化 / 精确去重候选 |
 | `club-news provenance / stories / facts / score` | 来源追踪 / Story / Fact / 评分 |
 | `club-news edit --club inter` | 单独重做选中 Story 的中文编辑 |
-| `club-news report --date YYYY-MM-DD` | 生成并渲染日报 |
+| `club-news compose --club inter --date ... [--as-of ...] [--input-run ...]` | 从输入快照生成 EditionSpec（可历史重放） |
+| `club-news render <edition-id> --format md/html --template ...` | 用指定模板确定性渲染 Edition |
+| `club-news snapshots --club inter --date ...` | 列出可用输入快照 |
+| `club-news report --date YYYY-MM-DD` | 兼容入口：旧日报 + 默认 Edition 渲染 |
 | `club-news run --club inter --date YYYY-MM-DD` | 完整流水线（含锁与执行报告） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |
 | `club-news quality` | 查看最新质量指标与目标达成情况 |
@@ -80,14 +87,14 @@ uv run pytest
 ## 仓库地图
 
 ```text
-config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality
-prompts/            Prompt 治理说明；当前无业务 Prompt
+config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial
+src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
 docs/               审核、架构、ADR、onboarding、运行手册与评测模板
-migrations/         Alembic 迁移（0001～0011）
+migrations/         Alembic 迁移（0001～0013）
 ```
 
 ## 文档
@@ -109,5 +116,6 @@ migrations/         Alembic 迁移（0001～0011）
 - `0.1.x`：基础平台与可重复采集（Phase 1/2）；
 - `0.2.x`：去重、来源追踪、Story 和 Fact（Phase 3～6）；
 - `0.3.x`：日报、卡片、调度与影子运行（Phase 7～10）；
+- `0.4.x`：可重放 EditionSpec 与 Profile/Prompt/模板注册表（Phase 11/12）；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。
-- `1.x`：按 Phase 11～17 逐步引入可重放 Edition、多模板、情境模块、转会情报、结构化赛事数据与有限渠道生产；不默认一次全部实施。
+- `1.x`：按 Phase 13～17 逐步引入情境模块、转会情报、结构化赛事数据与有限渠道生产；不默认一次全部实施。

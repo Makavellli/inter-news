@@ -298,6 +298,78 @@ class OpenAICompatAIConfig(BaseModel):
     max_tokens: int = Field(default=2048, ge=64, le=32768)
 
 
+class PromptConfig(BaseModel):
+    """注册表中的一个 Prompt: 声明版本、用途、Schema 与降级策略。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = "1"
+    purpose: str = ""
+    system_prompt: str = Field(default="", min_length=0)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    allowed_fact_statuses: list[str] = Field(default_factory=list)
+    provider_requirements: list[str] = Field(default_factory=list)
+    degradation_policy: str = "fail_fast"
+
+
+class ModulePolicy(BaseModel):
+    """Profile 内各模块的容量上限, None 表示不限制。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    headline: int | None = Field(default=None, ge=0)
+    news: int | None = Field(default=None, ge=0)
+    brief: int | None = Field(default=None, ge=0)
+
+
+class EditionProfileConfig(BaseModel):
+    """EditionProfile: 模块策略 + Prompt + 布局模板的组合预设。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    version: str = "1"
+    description: str = ""
+    module_policy: ModulePolicy = Field(default_factory=ModulePolicy)
+    prompt_profile: str | None = None
+    layout_template: str = "daily-clean"
+    channel_profile: str = "markdown-default"
+
+
+class RenderTemplateTheme(BaseModel):
+    """模板视觉主题; 只影响表达, 不携带任何事实。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    brand_title: str = "INTER DAILY"
+    subtitle: str = ""
+    colors: dict[str, str] = Field(default_factory=dict)
+
+
+class RenderTemplateConfig(BaseModel):
+    """渲染模板注册项: 支持格式、Renderer 与主题。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
+    version: str = "1"
+    description: str = ""
+    formats: list[str] = Field(default_factory=list)
+    renderer: str = "builtin"
+    theme: RenderTemplateTheme = Field(default_factory=RenderTemplateTheme)
+
+
+class EditorialConfig(BaseModel):
+    """编辑策略配置: Profile 与渲染模板注册表。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default_profile: str = "daily-default"
+    profiles: list[EditionProfileConfig] = Field(default_factory=list)
+    templates: list[RenderTemplateConfig] = Field(default_factory=list)
+
+
 class AIConfig(BaseModel):
     """中文润色/语义能力后端选择。"""
 
@@ -337,7 +409,8 @@ class ConfigBundle(BaseModel):
     clustering: ClusteringConfig
     quality: QualityConfig
     ai: AIConfig
-    prompts: dict[str, Any] = Field(default_factory=dict)
+    editorial: EditorialConfig = Field(default_factory=EditorialConfig)
+    prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate_cross_references(self) -> ConfigBundle:
@@ -367,5 +440,31 @@ class ConfigBundle(BaseModel):
             if reporter.id in reporter_ids:
                 raise ValueError(f"duplicate reporter id: {reporter.id!r}")
             reporter_ids.add(reporter.id)
+
+        profile_ids: set[str] = set()
+        template_ids: set[str] = set()
+        for profile in self.editorial.profiles:
+            if profile.id in profile_ids:
+                raise ValueError(f"duplicate edition profile id: {profile.id!r}")
+            profile_ids.add(profile.id)
+            if profile.layout_template not in template_ids and not any(
+                template.id == profile.layout_template for template in self.editorial.templates
+            ):
+                raise ValueError(
+                    f"profile {profile.id!r} references unknown template "
+                    f"{profile.layout_template!r}"
+                )
+            if profile.prompt_profile is not None and profile.prompt_profile not in self.prompts:
+                raise ValueError(
+                    f"profile {profile.id!r} references unknown prompt {profile.prompt_profile!r}"
+                )
+        for template in self.editorial.templates:
+            if template.id in template_ids:
+                raise ValueError(f"duplicate render template id: {template.id!r}")
+            template_ids.add(template.id)
+        if self.editorial.default_profile not in profile_ids:
+            raise ValueError(
+                f"editorial.default_profile {self.editorial.default_profile!r} is not configured"
+            )
 
         return self
