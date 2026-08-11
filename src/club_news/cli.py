@@ -45,6 +45,12 @@ from club_news.pipeline.evaluate import (
 )
 from club_news.pipeline.facts import build_facts
 from club_news.pipeline.health import latest_health, snapshot_source_health
+from club_news.pipeline.match import (
+    add_callup,
+    add_lineup_rows,
+    add_squad_membership,
+    upsert_fixture,
+)
 from club_news.pipeline.normalizer import normalize_club
 from club_news.pipeline.provenance import analyze_provenance
 from club_news.pipeline.rank import rank_stories
@@ -68,9 +74,11 @@ from club_news.storage.db import (
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
 from club_news.storage.models import (
+    FixtureRecord,
     InputSnapshotRecord,
     JobLockRecord,
     JobStatus,
+    NationalTeamCallupRecord,
     StageStatus,
     StoryDecisionRecord,
     TransferClaimRecord,
@@ -93,6 +101,8 @@ app.add_typer(db_app, name="db")
 app.add_typer(source_app, name="source")
 discovery_app = typer.Typer(help="信源候选发现与审批(绝不直接启用生产采集)。")
 app.add_typer(discovery_app, name="discovery")
+match_app = typer.Typer(help="比赛/阵容/国脚结构化数据(Phase 16)。")
+app.add_typer(match_app, name="match")
 
 
 def _version_callback(value: bool) -> None:
@@ -1201,7 +1211,11 @@ def context_cmd(
                     rules=bundle.contexts,
                 )
             rows = build_editorial_contexts(
-                session, club_id=club_id, business_date=date_value, rules=bundle.contexts
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                rules=bundle.contexts,
+                match_rules=bundle.match,
             )
             session.commit()
     except ConfigLoadError as exc:
@@ -1212,8 +1226,10 @@ def context_cmd(
         raise typer.Exit(code=2) from exc
     typer.secho(f"[OK] Context 已更新: {date_value}", fg=typer.colors.GREEN)
     for row in sorted(rows, key=lambda r: -r.weight):
-        source = row.evidence.get("source", "-")
-        typer.echo(f"  {row.context_id:<22} weight={row.weight:.2f} source={source}")
+        fixture = row.evidence.get("fixture") or {}
+        source = fixture.get("source") or row.evidence.get("source", "-")
+        extra = f" fixture={fixture.get('fixture_id', '')[:8]}" if fixture else ""
+        typer.echo(f"  {row.context_id:<22} weight={row.weight:.2f} source={source}{extra}")
 
 
 @app.command("rank")
@@ -1245,7 +1261,11 @@ def rank_cmd(
                 authority_source_ids=_authority_sources(bundle),
             )
             build_editorial_contexts(
-                session, club_id=club_id, business_date=date_value, rules=bundle.contexts
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                rules=bundle.contexts,
+                match_rules=bundle.match,
             )
             ranked = rank_stories(
                 session,
@@ -1641,6 +1661,242 @@ def health_cmd(
             f"  {row.source_id:<22} status={row.status:<10} ok={row.success_count} "
             f"fail={row.fail_count} latency={latency} fresh={row.freshness_hours} h"
         )
+
+
+@match_app.command("add-fixture")
+def match_add_fixture_cmd(
+    competition: Annotated[str, typer.Option("--competition", help="赛事名称。")],
+    home: Annotated[str, typer.Option("--home", help="主队。")],
+    away: Annotated[str, typer.Option("--away", help="客队。")],
+    kickoff: Annotated[
+        str, typer.Option("--kickoff", help="开球时间 ISO 或 YYYY-MM-DD HH:MM(视为 UTC)。")
+    ],
+    status: Annotated[
+        str, typer.Option("--status", help="scheduled|live|finished|postponed|cancelled。")
+    ] = "scheduled",
+    home_score: Annotated[int | None, typer.Option("--home-score")] = None,
+    away_score: Annotated[int | None, typer.Option("--away-score")] = None,
+    round_label: Annotated[str | None, typer.Option("--round")] = None,
+    external_id: Annotated[str | None, typer.Option("--external-id")] = None,
+    source_url: Annotated[str | None, typer.Option("--source-url")] = None,
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """幂等录入一场比赛(同一对阵+开球时间只更新不重复)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            fixture = upsert_fixture(
+                session,
+                club_id=club_id,
+                competition=competition,
+                home_club=home,
+                away_club=away,
+                kickoff_at=_parse_kickoff(kickoff),
+                status=status,
+                home_score=home_score,
+                away_score=away_score,
+                round_label=round_label,
+                external_id=external_id,
+                source_url=source_url,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 赛程已记录: {fixture.id} ({home} vs {away})", fg=typer.colors.GREEN)
+
+
+@match_app.command("add-lineup")
+def match_add_lineup_cmd(
+    fixture: Annotated[str, typer.Option("--fixture", help="Fixture ID。")],
+    club_side: Annotated[str, typer.Option("--club-side", help="home|away。")],
+    player: Annotated[
+        list[str], typer.Option("--player", help="Name|POS|number|starter/bench, 可重复。")
+    ],
+    source_url: Annotated[str | None, typer.Option("--source-url")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """录入一队名单。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        players = []
+        for entry in player:
+            parts = [part.strip() for part in entry.split("|")]
+            players.append(
+                {
+                    "player_name": parts[0],
+                    "position": parts[1] if len(parts) > 1 and parts[1] else None,
+                    "shirt_number": int(parts[2]) if len(parts) > 2 and parts[2] else None,
+                    "is_starting": (parts[3] if len(parts) > 3 else "starter") != "bench",
+                }
+            )
+        with session_factory() as session:
+            created = add_lineup_rows(
+                session,
+                fixture_id=fixture,
+                club=club_side,
+                players=players,
+                source_url=source_url,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 名单已录入: {created} 名球员", fg=typer.colors.GREEN)
+
+
+@match_app.command("add-callup")
+def match_add_callup_cmd(
+    player: Annotated[str, typer.Option("--player")],
+    team: Annotated[str, typer.Option("--team", help="国家队名称。")],
+    valid_from: Annotated[str, typer.Option("--from", help="生效日期 YYYY-MM-DD。")],
+    status: Annotated[
+        str, typer.Option("--status", help="called_up|withdrawn|returned|injured。")
+    ] = "called_up",
+    competition: Annotated[str | None, typer.Option("--competition")] = None,
+    valid_to: Annotated[str | None, typer.Option("--to")] = None,
+    source_url: Annotated[str | None, typer.Option("--source-url")] = None,
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """录入国脚征召/退队/回归。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            row = add_callup(
+                session,
+                club_id=club_id,
+                player_name=player,
+                national_team=team,
+                valid_from=_parse_date(valid_from),
+                status=status,
+                competition=competition,
+                valid_to=_parse_date(valid_to) if valid_to else None,
+                source_url=source_url,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 征召记录: {row.id}", fg=typer.colors.GREEN)
+
+
+@match_app.command("add-squad")
+def match_add_squad_cmd(
+    player: Annotated[str, typer.Option("--player")],
+    valid_from: Annotated[str, typer.Option("--from", help="生效日期 YYYY-MM-DD。")],
+    scope: Annotated[
+        str,
+        typer.Option(
+            "--scope", help="first_team|reserve|primavera|academy|women|legends|club_wide。"
+        ),
+    ] = "first_team",
+    valid_to: Annotated[str | None, typer.Option("--to")] = None,
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """录入球员-俱乐部归属(国脚模块成员过滤用)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            row = add_squad_membership(
+                session,
+                club_id=club_id,
+                player_name=player,
+                valid_from=_parse_date(valid_from),
+                team_scope=scope,
+                valid_to=_parse_date(valid_to) if valid_to else None,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 归属记录: {row.id}", fg=typer.colors.GREEN)
+
+
+@match_app.command("list")
+def match_list_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """列出赛程与有效征召。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            fixtures = list(
+                session.scalars(
+                    select(FixtureRecord)
+                    .where(FixtureRecord.club_id == club_id)
+                    .order_by(FixtureRecord.kickoff_at)
+                )
+            )
+            callups = list(
+                session.scalars(
+                    select(NationalTeamCallupRecord)
+                    .where(NationalTeamCallupRecord.club_id == club_id)
+                    .order_by(NationalTeamCallupRecord.valid_from.desc())
+                )
+            )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo("赛程:")
+    for fixture in fixtures:
+        score = (
+            f"{fixture.home_score}-{fixture.away_score}" if fixture.home_score is not None else "-"
+        )
+        typer.echo(
+            f"  {fixture.kickoff_at.date()} {fixture.competition:<16} "
+            f"{fixture.home_club} vs {fixture.away_club} [{fixture.status}] {score}"
+        )
+    typer.echo("有效征召:")
+    for callup in callups:
+        typer.echo(
+            f"  {callup.player_name} -> {callup.national_team} "
+            f"[{callup.status}] {callup.valid_from.date()}"
+        )
+
+
+def _parse_kickoff(value: str) -> datetime:
+    """解析开球时间; 无时区时视为 UTC。"""
+    parsed = datetime.fromisoformat(value.replace(" ", "T"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _parse_date(value: str) -> datetime:
+    from datetime import date as _date
+
+    return datetime.combine(_date.fromisoformat(value), datetime.min.time(), tzinfo=UTC)
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

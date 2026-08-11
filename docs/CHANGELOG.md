@@ -1,5 +1,13 @@
 # 变更日志
 
+## 0.9.0（2026-08-11）
+
+- Phase 16 完成：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`config/match.yaml`。
+- `club-news match add-fixture|add-lineup|add-callup|add-squad|list`：赛程/名单/征召幂等写入，赛程修订不产生重复。
+- Context 赛程驱动：开球前/进行中/完赛分别触发 pre_match/matchday/post_match；国脚征召触发 international_break。
+- 国脚模块只包含 `squad_memberships` 有效成员；阵容/出场带来源 URL 可追溯。
+- 版本升至 `0.9.0`；测试 107→111（新增 4 个 Phase 16 测试）；Ruff/mypy/pre-commit 全绿。
+
 ## 0.8.0（2026-08-11）
 
 - Phase 15 完成：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`。

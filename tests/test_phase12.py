@@ -372,6 +372,20 @@ def test_editorial_config_cross_references_rejected(tmp_path: Path) -> None:
         },
     )
     write_yaml(
+        tmp_path / "match.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "pre_match_hours": 6.0,
+            "post_match_hours": 12.0,
+            "pre_match_weight": 0.7,
+            "matchday_weight": 0.9,
+            "post_match_weight": 0.8,
+            "callup_context_weight": 0.6,
+        },
+    )
+    write_yaml(
         tmp_path / "transfers.yaml",
         {
             "schema_version": 1,

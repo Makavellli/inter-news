@@ -722,6 +722,130 @@ class ReliabilitySnapshotRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class FixtureRecord(Base):
+    """Phase 16: 结构化赛程; 同一身份(对阵+开球时间)修订只更新不重复。"""
+
+    __tablename__ = "fixtures"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id",
+            "competition",
+            "home_club",
+            "away_club",
+            "kickoff_at",
+            name="uq_fixtures_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    competition: Mapped[str] = mapped_column(String(64), nullable=False)
+    round_label: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    home_club: Mapped[str] = mapped_column(String(128), nullable=False)
+    away_club: Mapped[str] = mapped_column(String(128), nullable=False)
+    kickoff_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="scheduled")
+    home_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    away_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class LineupRecord(Base):
+    """Phase 16: 一场比赛的一队球员(首发/替补/位置/号码)。"""
+
+    __tablename__ = "lineups"
+    __table_args__ = (
+        UniqueConstraint("fixture_id", "club", "player_name", name="uq_lineups_identity"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    fixture_id: Mapped[str] = mapped_column(
+        ForeignKey("fixtures.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club: Mapped[str] = mapped_column(String(16), nullable=False)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    position: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    shirt_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_starting: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class PlayerAppearanceRecord(Base):
+    """Phase 16: 球员单场出场与统计(口径由 Provider 记录引用)。"""
+
+    __tablename__ = "player_appearances"
+    __table_args__ = (
+        UniqueConstraint(
+            "fixture_id", "club", "player_name", name="uq_player_appearances_identity"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    fixture_id: Mapped[str] = mapped_column(
+        ForeignKey("fixtures.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    club: Mapped[str] = mapped_column(String(16), nullable=False)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    goals: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    assists: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    events: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class SquadMembershipRecord(Base):
+    """Phase 16: 球员-俱乐部归属与球队范围(带有效期, 支撑国脚模块过滤)。"""
+
+    __tablename__ = "squad_memberships"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id", "player_name", "valid_from", name="uq_squad_memberships_identity"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    team_scope: Mapped[str] = mapped_column(String(24), nullable=False, default="first_team")
+    valid_from: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    valid_to: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class NationalTeamCallupRecord(Base):
+    """Phase 16: 国脚征召/退队/回归/伤病(带有效期与来源)。"""
+
+    __tablename__ = "national_team_callups"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id",
+            "player_name",
+            "national_team",
+            "valid_from",
+            name="uq_national_team_callups_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    player_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    national_team: Mapped[str] = mapped_column(String(128), nullable=False)
+    competition: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="called_up")
+    valid_from: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    valid_to: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class DailyReportRecord(Base):
     """One generated daily report."""
 

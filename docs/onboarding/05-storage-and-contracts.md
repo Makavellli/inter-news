@@ -4,7 +4,7 @@
 
 ### 已确认
 
-- 迁移版本：`0016`。
+- 迁移版本：`0017`。
 - 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
 - 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
@@ -14,6 +14,7 @@
 - Phase 13 表：`story_classifications`、`editorial_contexts`、`rank_decisions`、`review_actions`。
 - Phase 14 表：`transfer_cases`、`transfer_claims`、`transfer_claim_evidence`、`transfer_claim_outcomes`、`transfer_probability_snapshots`。
 - Phase 15 表：`source_candidates`、`source_candidate_evidence`、`source_health_snapshots`、`reliability_snapshots`。
+- Phase 16 表：`fixtures`、`lineups`、`player_appearances`、`squad_memberships`、`national_team_callups`。
 - 时间列统一 UTC；SQLite 通过 `UTCDateTime` 保持时区语义。
 
 ## 契约演进原则
@@ -24,11 +25,10 @@
 - 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/inter/execution-report.json`。
 - 输入快照（`input_snapshots`）按内容 hash 幂等复用；`compose` 支持 `--as-of/--input-run` 历史重放。
 
-## Phase 16+ 规划表（当前不存在）
+## Phase 17 规划表（当前不存在）
 
 | 阶段 | 表组 | 用途 |
 | --- | --- | --- |
-| 16 | `fixtures/lineups/player_appearances/squad_memberships/national_team_callups` | 比赛和国家队结构化证据 |
 | 17 | `publication_records` 及媒体 Artifact | 审核、草稿、发布、音视频版本 |
 
 建议字段、唯一约束和实施顺序见 `docs/design/modular-editorial-platform.md`。实际迁移号在实现阶段分配，不因规划文档预留。

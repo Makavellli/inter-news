@@ -10,7 +10,7 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 
 - 已完成 Phase 1～9，Phase 10 评测工具已就绪；证据：`src/club_news/`、`migrations/versions/0001..0011`、`docs/operations/runbook.md`、`ROADMAP.md`。
 - 已启用 Inter Official 与 FCInterNews 两个信源，真实冒烟采集 24 条并落库。
-- 尚未完成：7～14 天影子运行人工观察；Phase 16+ 的比赛/国家队数据、多渠道生产；多俱乐部扩展。（Phase 11～15 的 EditionSpec、多模板、情境模块、转会情报、信源发现与可靠度已实现）
+- 尚未完成：7～14 天影子运行人工观察；Phase 17 的多渠道生产；多俱乐部扩展。（Phase 11～16 的 EditionSpec、多模板、情境模块、转会情报、信源发现与可靠度、比赛/国脚数据已实现）
 
 ## 系统边界
 
@@ -37,7 +37,7 @@ Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的
 1. `docs/requirements-review.md`
 2. `docs/architecture.md`
 3. `ROADMAP.md`
-4. `docs/design/modular-editorial-platform.md`（Phase 11/12/13/14/15 已实现，Phase 16+ 规划）
+4. `docs/design/modular-editorial-platform.md`（Phase 11/12/13/14/15/16 已实现，Phase 17 规划）
 5. `docs/operations/runbook.md`
 6. `docs/dossiers/`
 7. 本目录 01～08

@@ -10,7 +10,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from club_news.config.models import ContextsConfig
+from club_news.config.models import ContextsConfig, MatchConfig
+from club_news.pipeline.match import fixture_context_signals
 from club_news.storage.models import EditorialContextRecord, StoryClassificationRecord
 
 HUMAN_SOURCE = "human_override"
@@ -22,8 +23,12 @@ def build_editorial_contexts(
     club_id: str,
     business_date: str,
     rules: ContextsConfig,
+    match_rules: MatchConfig | None = None,
 ) -> list[EditorialContextRecord]:
-    """按信号计算可叠加 Context; 人工覆盖行保留, 自动行幂等重建。"""
+    """按信号计算可叠加 Context; 人工覆盖行保留, 自动行幂等重建。
+
+    match_rules 提供时, 赛程(赛前/比赛日/赛后)与国脚征召会作为强信号合并。
+    """
     existing = list(
         session.scalars(
             select(EditorialContextRecord).where(
@@ -66,6 +71,11 @@ def build_editorial_contexts(
         )
         session.add(row)
         rows.append(row)
+
+    if match_rules is not None:
+        _merge_fixture_signals(
+            rows, session, club_id=club_id, business_date=business_date, rules=match_rules
+        )
 
     active = [row for row in rows if row.weight >= rules.strong_threshold]
     regular = next((ctx for ctx in rules.contexts if ctx.id == rules.regular_context_id), None)
@@ -146,6 +156,37 @@ def context_snapshot_id(session: Session, *, club_id: str, business_date: str) -
     payload = sorted((row.context_id, row.weight, row.rules_version) for row in rows)
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _merge_fixture_signals(
+    rows: list[EditorialContextRecord],
+    session: Session,
+    *,
+    club_id: str,
+    business_date: str,
+    rules: MatchConfig,
+) -> None:
+    """把赛程/征召信号合并进自动行: 权重取 max, 证据追加, 缺失行补建。"""
+    by_id = {row.context_id: row for row in rows}
+    for context_id, (weight, evidence) in fixture_context_signals(
+        session, club_id=club_id, business_date=business_date, rules=rules
+    ).items():
+        row = by_id.get(context_id)
+        if row is None:
+            row = EditorialContextRecord(
+                club_id=club_id,
+                business_date=business_date,
+                context_id=context_id,
+                label=context_id,
+                weight=weight,
+                rules_version="1",
+            )
+            session.add(row)
+            rows.append(row)
+            by_id[context_id] = row
+            continue
+        row.weight = max(row.weight, weight)
+        row.evidence = {**row.evidence, "fixture": evidence}
 
 
 def _context_weight(

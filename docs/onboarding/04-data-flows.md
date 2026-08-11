@@ -48,7 +48,15 @@ Phase 15 已实现链路：
 | Health | source_runs | SourceHealthSnapshot | 成功率/延迟/连续失败/新鲜度 |
 | Reliability | Claim Outcome | ReliabilitySnapshot | Beta 更新、样本/区间、可追溯 |
 
-Phase 16+ 规划链路：
+Phase 16 已实现链路：
+
+| 阶段 | 输入 | 输出 | 质量控制 |
+| --- | --- | --- | --- |
+| Fixture/Lineup | 结构化录入 | Fixture/Lineup/Appearance | 幂等修订、来源 URL |
+| Callup/Squad | 征召/归属录入 | Callup/SquadMembership | 有效期、成员过滤 |
+| Context 融合 | 赛程/征召 | EditorialContext | 开球前/中/后权重 |
+
+Phase 17 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |

@@ -1,0 +1,11 @@
+schema_version: 1
+status: draft
+rules_version: "1"
+
+# 开球前/后 Context 窗口与权重(Phase 16 fixture 驱动)。
+pre_match_hours: 6.0
+post_match_hours: 12.0
+pre_match_weight: 0.7
+matchday_weight: 0.9
+post_match_weight: 0.8
+callup_context_weight: 0.6

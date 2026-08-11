@@ -279,7 +279,11 @@ def _dispatch(
         )
     elif stage == "context":
         build_editorial_contexts(
-            session, club_id=club_id, business_date=report_date, rules=bundle.contexts
+            session,
+            club_id=club_id,
+            business_date=report_date,
+            rules=bundle.contexts,
+            match_rules=bundle.match,
         )
     elif stage == "rank":
         rank_stories(

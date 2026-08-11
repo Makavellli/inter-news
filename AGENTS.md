@@ -2,7 +2,7 @@
 
 ## 项目定位
 
-配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.8.0`：Phase 1～15 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`）。
+配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.9.0`：Phase 1～16 已实现（采集、来源追踪、Story、Fact、评分、中文编辑、日报/卡片、编排评测、Stage Artifact + EditionSpec、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照），Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行；中文翻译/润色支持多后端（Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`）。
 
 ## 当前进度（2026-08-11）
 
@@ -16,7 +16,8 @@
 - Phase 13（已完成）：迁移 `0014` 新增 `story_classifications/editorial_contexts/rank_decisions/review_actions`；`classify/context/rank/review` 命令；`compose` 按内容模块编排，空模块不输出，头条守卫禁止低可信传闻进入事实型头条；人工动作可审计并参与重排。
 - Phase 14（已完成）：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15（已完成）：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新并展示样本/区间。
-- 后续规划：Phase 16～17 的比赛/国家队数据、多渠道生产仍为设计阶段，未实现。
+- Phase 16（已完成）：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`match add-fixture|add-lineup|add-callup|add-squad|list`；Context 由赛程/征召自动驱动；国脚模块只含有效成员。
+- 后续规划：Phase 17 的多渠道生产仍为设计阶段，未实现。
 
 ## Phase 10 当前已知缺口
 
@@ -28,7 +29,7 @@
 
 ## 开发边界
 
-- 先阅读 `README.md`、`docs/requirements-review.md`、`docs/architecture.md`、`ROADMAP.md`、`docs/EVOLUTION_PLAN.md` 与 `docs/operations/runbook.md`；实施 Phase 16+ 前还必须阅读 `docs/design/modular-editorial-platform.md`。
+- 先阅读 `README.md`、`docs/requirements-review.md`、`docs/architecture.md`、`ROADMAP.md`、`docs/EVOLUTION_PLAN.md` 与 `docs/operations/runbook.md`；实施 Phase 17 前还必须阅读 `docs/design/modular-editorial-platform.md`。
 - 俱乐部、信源、记者、评分、输出语言、Profile、Prompt 与模板不得硬编码在业务实现中。
 - 确定性工作由 Python 完成；LLM 只用于语义判断、事实抽取、中文翻译/润色等受约束的语言生成。
 - 任何可发布事实都必须能追溯到原始 URL；转载数量不得等同于独立来源数量。
@@ -46,7 +47,7 @@
 - 业务核心依赖抽象接口，外部 HTTP、LLM、时间和文件系统必须可替换、可测试。
 - 测试默认不得访问真实互联网；集成测试使用 fixture、mock 或明确标记的隔离环境。
 - 变更领域状态、契约或数据结构时，同步更新 `docs/`、ADR 与 `docs/CHANGELOG.md`。
-- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0016）。
+- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0017）。
 
 ## 环境变量
 
@@ -62,10 +63,10 @@
 
 ## 关键配置与存储
 
-- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability.yaml`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`）。
-- 表：`job_runs/stage_runs/source_runs/news_items/retrieved_artifacts/dedup_candidates/provenance_edges/stories/story_members/facts/fact_evidence/story_decisions/daily_reports/job_locks/quality_evaluations/stage_artifacts/stage_artifact_inputs/input_snapshots/edition_runs/edition_modules/edition_items/render_artifacts/story_classifications/editorial_contexts/rank_decisions/review_actions/transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots/source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`。
+- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match.yaml`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`）。
+- 表：`job_runs/stage_runs/source_runs/news_items/retrieved_artifacts/dedup_candidates/provenance_edges/stories/story_members/facts/fact_evidence/story_decisions/daily_reports/job_locks/quality_evaluations/stage_artifacts/stage_artifact_inputs/input_snapshots/edition_runs/edition_modules/edition_items/render_artifacts/story_classifications/editorial_contexts/rank_decisions/review_actions/transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots/source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots/fixtures/lineups/player_appearances/squad_memberships/national_team_callups`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
-- Phase 11/12/13/14/15 实现：迁移 `0012/0013/0014/0015/0016`；`compose`/`render`/`snapshots`/`classify`/`context`/`rank`/`review`/`transfer`/`transfer-outcome`/`discovery`/`health`/`reliability` 命令可用，`report` 为兼容入口（旧日报 + 默认 Edition）。
+- Phase 11/12/13/14/15 实现：迁移 `0012/0013/0014/0015/0016`；`compose`/`render`/`snapshots`/`classify`/`context`/`rank`/`review`/`transfer`/`transfer-outcome`/`discovery`/`health`/`reliability`/`match` 命令可用，`report` 为兼容入口（旧日报 + 默认 Edition）。
 - 执行报告、日报、Edition 与渲染产物写入 `outputs/<date>/inter/`，不入 Git。
 
 ## 提交前验证

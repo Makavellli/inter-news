@@ -22,7 +22,7 @@
 | Phase 13（已完成） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
 | Phase 14（已完成） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
 | Phase 15（已完成） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
-| Phase 16（规划） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
+| Phase 16（已完成） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
 | Phase 17（规划） | 渠道、多媒体与有限发布 | 公众号草稿、音频、视频、发布审计 | 审核闸门有效，失败不破坏事实产物 |
 | V2+（规划） | 多俱乐部与规模化 | 全局 Article、多租户/权限、按证据扩容 | 由实际用户、合规和容量数据驱动 |
 
@@ -337,7 +337,7 @@ uv run pytest
 
 ### 补充标注与当前已知缺口（当前唯一允许推进的阶段）
 
-Phase 11～15 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现；人工评测除现有五项门槛外，继续记录以下数据，为 Phase 16+ 规则提供训练/校准证据：
+Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现；人工评测除现有五项门槛外，继续记录以下数据，为 Phase 17 规则提供训练/校准证据：
 
 - 当天主要 Editorial Context（转会窗口、赛前、比赛日、赛后、国家队窗口、大赛、普通日）；
 - 每个 Story 的期望模块、球队范围和排序是否合理；
@@ -354,7 +354,7 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
 - 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；`outputs/<date>/inter/` 路径的多俱乐部化仍待 V2+。
 
-Phase 11～15 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现（迁移 0012～0016：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度）。Phase 16～17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
+Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
 
 ---
 
@@ -623,7 +623,7 @@ Phase 11～15 已按用户指示在分支 `codex/docs-modular-editorial-plan` �
 
 ---
 
-## Phase 16：Match Center + National Team + Social Evidence（规划）
+## Phase 16：Match Center + National Team + Social Evidence（已完成，2026-08-11）
 
 ### 目标
 
@@ -660,6 +660,16 @@ Phase 11～15 已按用户指示在分支 `codex/docs-modular-editorial-plan` �
 - 历史交锋和球员表现可追溯至 Provider 记录；
 - 国脚模块只包含有效俱乐部成员；
 - 未授权社交媒体素材不会进入对外 Artifact。
+
+### 验收结果（2026-08-11）
+
+- 迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`config/match.yaml` 配置开球前后 Context 窗口与权重。
+- `club-news match add-fixture|add-lineup|add-callup|add-squad|list` 幂等写入；同一对阵+开球时间修订只更新不重复（赛程修订不产生重复比赛）。
+- Context 由赛程驱动：开球前 6 小时触发 `pre_match=0.7`、进行中 `matchday=0.9`、完赛 `post_match=0.8`；有效国脚征召触发 `international_break=0.6`。
+- 国脚模块成员过滤：只有 `squad_memberships` 内有效球员可进入国家队模块（测试覆盖）。
+- 阵容/出场记录带 `source_url` 可追溯；社交媒体素材默认不允许进入对外 Artifact（沿用抓取合规边界）。
+- 真实数据验收：录入 Inter vs Bologna 赛程与 Lautaro 征召后，当日 Context 自动出现 `pre_match=0.70` 与 `international_break=0.60`。
+- 新增 4 个 Phase 16 测试；全部质量门禁通过（111 测试）。
 
 ---
 

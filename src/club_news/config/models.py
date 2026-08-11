@@ -511,6 +511,20 @@ class TransferRules(BaseModel):
     probability: ProbabilityConfig = Field(default_factory=ProbabilityConfig)
 
 
+class MatchConfig(BaseModel):
+    """比赛/国家队结构化数据规则: 开球前后 Context 窗口与权重。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rules_version: str = "1"
+    pre_match_hours: float = Field(default=6.0, ge=0, le=168)
+    post_match_hours: float = Field(default=12.0, ge=0, le=168)
+    pre_match_weight: float = Field(default=0.7, ge=0.0, le=1.0)
+    matchday_weight: float = Field(default=0.9, ge=0.0, le=1.0)
+    post_match_weight: float = Field(default=0.8, ge=0.0, le=1.0)
+    callup_context_weight: float = Field(default=0.6, ge=0.0, le=1.0)
+
+
 class ReliabilityRules(BaseModel):
     """Reporter/Organization 可靠度: 先验、窗口、最小样本与 Outcome 权重。"""
 
@@ -573,6 +587,7 @@ class ConfigBundle(BaseModel):
     ranking: RankingConfig = Field(default_factory=RankingConfig)
     transfers: TransferRules = Field(default_factory=TransferRules)
     reliability: ReliabilityRules = Field(default_factory=ReliabilityRules)
+    match: MatchConfig = Field(default_factory=MatchConfig)
     prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")

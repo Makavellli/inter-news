@@ -1,12 +1,12 @@
 # 模块化、情境化足球新闻生产平台详细设计
 
-- 文档状态：Phase 11/12/13/14/15 已实现，Phase 16～17 规划中
+- 文档状态：Phase 11/12/13/14/15/16 已实现，Phase 17 规划中
 - 版本：`1.0`
 - 日期：2026-08-11
-- 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15 已实现）
-- 当前实现基线：`0.8.0`、Alembic `0016`
+- 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15/16 已实现）
+- 当前实现基线：`0.9.0`、Alembic `0017`
 
-> 本文是后续产品化阶段的详细功能设计，其中 Phase 11/12/13/14/15（Stage Artifact、EditionSpec、Profile/Prompt/模板注册表、多渲染、Story 分类 + Editorial Context + 可解释排序、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度）已按 ROADMAP 实现，其余阶段仍不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
+> 本文是后续产品化阶段的详细功能设计，其中 Phase 11/12/13/14/15/16（Stage Artifact、EditionSpec、Profile/Prompt/模板注册表、多渲染、Story 分类 + Editorial Context + 可解释排序、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据与赛程驱动 Context）已按 ROADMAP 实现，其余阶段仍不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
 
 ## 1. 设计目标
 
@@ -24,7 +24,7 @@
 
 ## 2. 非目标与边界
 
-Phase 16～17 不因本设计自动获得以下授权：
+Phase 17 不因本设计自动获得以下授权：
 
 - 不绕过登录、付费墙、验证码、robots、ToS 或平台 API 限制。
 - 不自动启用新信源，不自动把搜索结果视为可信来源。
@@ -46,6 +46,7 @@ Phase 16～17 不因本设计自动获得以下授权：
 - Phase 13 已实现：`story_classifications/editorial_contexts/rank_decisions/review_actions`（迁移 0014）；`classify/context/rank/review` 命令；`classification.yaml/contexts.yaml/ranking.yaml`；`compose` 按内容模块编排，空模块不输出，头条守卫禁止低可信传闻进入事实型头条。
 - Phase 14 已实现：`transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`（迁移 0015）；`transfers.yaml`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15 已实现：`source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`（迁移 0016）；`reliability.yaml`；`discovery/health/reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新展示样本/区间。
+- Phase 16 已实现：`fixtures/lineups/player_appearances/squad_memberships/national_team_callups`（迁移 0017）；`match.yaml`；`match` 命令；Context 由赛程/征召自动驱动，国脚模块只含有效成员。
 
 ### 3.2 已确认的缺口与已解决项
 
@@ -57,7 +58,7 @@ Phase 11/12 已解决：
 - 官方来源判定改为 Source `authority` 角色；中文编辑系统 Prompt 迁入注册表；`report` 保留为旧日报+默认 Edition 的兼容入口。
 - `run` 全流水线已接入 `classify → context → rank`（13 节点），Story 重建后自动补算 Phase 13 产物；中文编辑带重试与单篇归因。
 
-Phase 16+ 仍存在的缺口：
+Phase 17 仍存在的缺口：
 
 - 当前 Importance 主要由静态类别权重决定，没有 Editorial Context、时效、变化量、球队范围和多样性规则。
 - Reporter 可靠度配置是待校准占位值，没有 Claim 结果、样本量、时间窗口和可信区间。
@@ -828,9 +829,9 @@ EditionSpec
 
 ### 已确认
 
-- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0016`、`README.md`、`docs/architecture.md`。
+- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0017`、`README.md`、`docs/architecture.md`。
 - Confidence/Importance 分离、Fact/Evidence、Provenance 和来源合规边界：ADR-0005～0011。
-- Phase 11/12/13/14/15 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度（ADR-0012～0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
+- Phase 11/12/13/14/15/16 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据（ADR-0012～0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
 
 ### 规划决策
 

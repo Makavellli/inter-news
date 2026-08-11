@@ -1,6 +1,6 @@
 # 需求与 MVP 技术设计审核
 
-> 本文记录 MVP 基线及其修订理由。Phase 11～15 的新增需求已实现（迁移 0012～0016，分支 `codex/docs-modular-editorial-plan`）；Phase 16～17 的新增需求仍为规划。详细功能与表结构见 `docs/design/modular-editorial-platform.md`，实施顺序见 `ROADMAP.md`。
+> 本文记录 MVP 基线及其修订理由。Phase 11～16 的新增需求已实现（迁移 0012～0017，分支 `codex/docs-modular-editorial-plan`）；Phase 17 的新增需求仍为规划。详细功能与表结构见 `docs/design/modular-editorial-platform.md`，实施顺序见 `ROADMAP.md`。
 
 ## 1. 审核结论
 
@@ -124,7 +124,7 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 - 只按转会最终是否官宣评价此前所有 Claim。
 - 让模板、Renderer、TTS 或视频合成阶段补充 EditionSpec 中不存在的事实。
 
-### 产品化新增业务规则（Phase 11～17；Phase 11～15 已实现，Phase 16～17 规划）
+### 产品化新增业务规则（Phase 11～17；Phase 11～16 已实现，Phase 17 规划）
 
 1. 模板与内容策略分离：视觉模板只改变呈现；内容模块、排序和语言风格分别配置。
 2. 不指定 Profile/模板时按 CLI→任务→Context→Club→全局顺序选择默认项，并记录选择原因。
@@ -157,7 +157,7 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 - [ ] 补齐 Source Dossier 已知缺口、恢复演练和运行限制。
 - [ ] 负责人批准进入 Phase 11、继续维持人工日报或暂停项目。
 
-### Phase 16～17 前置决策（Phase 11～15 已实现）
+### Phase 17 前置决策（Phase 11～16 已实现）
 
 - [x] ADR-0012/0013/0014/0016 已 Accepted（Phase 11～14）；ADR-0015 待评审。
 - [x] Artifact 保留/历史重放/旧 DailyReport 兼容、首批 Profile/模块/排序、转会 Claim/Outcome 口径已实现并测试。

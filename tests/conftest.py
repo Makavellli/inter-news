@@ -323,6 +323,14 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                     ],
                 },
                 {"id": "matchday", "label": "比赛日", "default_weight": 0.0, "signals": []},
+                {"id": "pre_match", "label": "赛前", "default_weight": 0.0, "signals": []},
+                {"id": "post_match", "label": "赛后", "default_weight": 0.0, "signals": []},
+                {
+                    "id": "international_break",
+                    "label": "国家队窗口",
+                    "default_weight": 0.0,
+                    "signals": [],
+                },
                 {"id": "regular_day", "label": "常规日", "default_weight": 0.5, "signals": []},
             ],
         },
@@ -428,6 +436,20 @@ def tmp_config_dir(tmp_path: Path) -> Path:
                 "expired_unknown": None,
                 "superseded": None,
             },
+        },
+    )
+    write_yaml(
+        root / "match.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "rules_version": "1",
+            "pre_match_hours": 6.0,
+            "post_match_hours": 12.0,
+            "pre_match_weight": 0.7,
+            "matchday_weight": 0.9,
+            "post_match_weight": 0.8,
+            "callup_context_weight": 0.6,
         },
     )
     write_yaml(

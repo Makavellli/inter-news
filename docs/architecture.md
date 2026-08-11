@@ -1,6 +1,6 @@
 # 系统架构
 
-> 本文以当前 `0.8.0` 已实现架构为主；Phase 11/12/13/14/15 已实现（EditionSpec、输入快照、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照、信源候选发现 + 健康度与可靠度快照），Phase 16～17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
+> 本文以当前 `0.9.0` 已实现架构为主；Phase 11/12/13/14/15/16 已实现（EditionSpec、输入快照、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照、信源候选发现 + 健康度与可靠度快照、比赛/国脚结构化数据与赛程驱动 Context），Phase 17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
 
 ## 1. 架构定位
 
@@ -27,7 +27,7 @@ flowchart LR
   Render --> Outputs["Versioned outputs/"]
 ```
 
-当前图是已实现的主链路。Phase 1～15 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、中文编辑、日报与卡片、流水线编排与锁、EditionSpec 与输入快照（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序 + 人工 review（Phase 13）、转会 Claim 账本与概率快照（Phase 14）、信源候选发现 + Dossier 审批 + 健康度/可靠度快照（Phase 15）。Phase 10 的评测工具已实现，7～14 天影子运行观察待执行。
+当前图是已实现的主链路。Phase 1～16 已实现：配置/存储/日志、采集、规范化与去重候选、来源追踪、Story、Fact、评分、中文编辑、日报与卡片、流水线编排与锁、EditionSpec 与输入快照（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序 + 人工 review（Phase 13）、转会 Claim 账本与概率快照（Phase 14）、信源候选发现 + Dossier 审批 + 健康度/可靠度快照（Phase 15）、比赛/国脚结构化数据与赛程驱动 Context（Phase 16）。Phase 10 的评测工具已实现，7～14 天影子运行观察待执行。
 
 ## 2. 模块职责与依赖方向
 
