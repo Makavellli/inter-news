@@ -159,20 +159,22 @@ def build_polish_prompt(
     facts: list[FactRecord],
     target_language: str,
 ) -> str:
-    """构造润色提示词: 仅包含正文与已批准事实, 输出 JSON。"""
-    materials = []
-    for item in sorted(
+    """构造润色提示词: 仅包含正文(截断)与已批准事实, 输出 JSON。"""
+    materials: list[str] = []
+    ordered = sorted(
         items,
         key=lambda it: (it.published_at is not None, it.published_at or it.collected_at),
         reverse=True,
-    ):
-        materials.append(f"[{item.source_id}] {item.title}\n{item.content or item.summary or ''}")
+    )
+    for item in ordered:
+        body = (item.content or item.summary or "")[:3000]
+        materials.append(f"[{item.source_id}] {item.title}\n{body}")
+    joined = "\n\n".join(materials)[:30000]
     fact_lines = [f"- {fact.statement}" for fact in facts]
     return (
         f"目标语言: {target_language}\n\n"
-        f"原始材料(只允许从此处取材):\n\n"
-        + "\n\n".join(materials)
-        + "\n\n已批准事实(不得超出):\n"
+        f"原始材料(只允许从此处取材):\n\n{joined}"
+        "\n\n已批准事实(不得超出):\n"
         + ("\n".join(fact_lines) if fact_lines else "(无)")
         + '\n\n请返回 JSON: {"title_zh": 中文标题, "body_zh": 中文正文, "notes": [编辑说明]}'
     )

@@ -11,6 +11,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 import typer
+from dotenv import load_dotenv
 from sqlalchemy import func, select
 
 from club_news import __version__
@@ -84,6 +85,7 @@ def main(
     ] = None,
 ) -> None:
     """Configure structured logging and show help when no subcommand is given."""
+    load_dotenv()
     configure_logging()
     if ctx.invoked_subcommand is None:
         typer.echo(ctx.get_help())
