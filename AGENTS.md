@@ -39,7 +39,7 @@
 - 业务核心依赖抽象接口，外部 HTTP、LLM、时间和文件系统必须可替换、可测试。
 - 测试默认不得访问真实互联网；集成测试使用 fixture、mock 或明确标记的隔离环境。
 - 变更领域状态、契约或数据结构时，同步更新 `docs/`、ADR 与 `docs/CHANGELOG.md`。
-- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0011）。
+- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0012）。
 
 ## 环境变量
 
@@ -56,7 +56,8 @@
 ## 关键配置与存储
 
 - 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai.yaml`，均带 `schema_version`（`ai.yaml` 另有 `provider` 与后端参数；`prompts.yaml` 当前为空注册表）。
-- 表：`job_runs/stage_runs/source_runs/news_items/retrieved_artifacts/dedup_candidates/provenance_edges/stories/story_members/facts/fact_evidence/story_decisions/daily_reports/job_locks/quality_evaluations`。
+- 表：`job_runs/stage_runs/source_runs/news_items/retrieved_artifacts/dedup_candidates/provenance_edges/stories/story_members/facts/fact_evidence/story_decisions/daily_reports/job_locks/quality_evaluations/stage_artifacts/stage_artifact_inputs/edition_runs/edition_modules/edition_items/render_artifacts`。
+- Phase 11 MVP：`compose`/`render` 与 EditionSpec 已实现（迁移 0012，分支 `codex/docs-modular-editorial-plan`）。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
 - 执行报告与日报产物写入 `outputs/<date>/inter/`，不入 Git。
 - Phase 11+ 建议表和配置只记录在详细设计中，实际 Schema 必须逐阶段通过 Alembic 和 Accepted ADR 引入。

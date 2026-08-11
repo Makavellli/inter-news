@@ -25,6 +25,7 @@ from club_news.jobs.runner import STAGES
 from club_news.logging_setup import configure_logging
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
+from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.evaluate import (
@@ -880,6 +881,109 @@ def edit_cmd(
         fg=typer.colors.GREEN,
     )
     typer.echo(f"  Job: {job_id}")
+
+
+@app.command("compose")
+def compose_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    profile: Annotated[
+        str, typer.Option("--profile", help="EditionProfile ID。")
+    ] = "daily-default",
+    profile_version: Annotated[str, typer.Option("--profile-version", help="Profile 版本。")] = "1",
+    input_snapshot_id: Annotated[
+        str, typer.Option("--input-snapshot", help="输入快照 ID。")
+    ] = "latest",
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 11: 从已评分 Story 生成 EditionSpec。"""
+    job_id = ""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            jobs = JobRunRepository(session)
+            job = jobs.create(
+                club_id=club_id,
+                config_version=str(bundle.schema_version),
+                config_hash=config_hash(bundle),
+                trigger="compose",
+            )
+            jobs.start(job)
+            stages = StageRunRepository(session)
+            stage = stages.create(job_run_id=job.id, stage="compose", ordering=1)
+            stages.start(stage)
+            edition = compose_edition(
+                session,
+                club_id=club_id,
+                business_date=date_value,
+                outputs_root=outputs_root,
+                profile_id=profile,
+                profile_version=profile_version,
+                input_snapshot_id=input_snapshot_id,
+                config_hash=config_hash(bundle),
+            )
+            stages.finish(stage, status=StageStatus.SUCCESS, stats={"edition": edition.id})
+            jobs.finish(job, status=JobStatus.SUCCESS)
+            job_id = job.id
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"compose 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 已生成 Edition: {edition.id}", fg=typer.colors.GREEN)
+    typer.echo(f"  Job: {job_id}")
+
+
+@app.command("render")
+def render_cmd(
+    edition_id: Annotated[str, typer.Argument(help="Edition ID。")],
+    format_: Annotated[str, typer.Option("--format", help="输出格式 markdown|html。")] = "markdown",
+    template: Annotated[str, typer.Option("--template", help="模板 ID。")] = "daily-clean",
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """Phase 11: 把 EditionSpec 确定性渲染为指定格式。"""
+    if format_ not in ("markdown", "html"):
+        typer.secho(f"不支持的格式: {format_}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            paths = render_edition_artifact(
+                session,
+                edition_id=edition_id,
+                outputs_root=outputs_root,
+                formats=(format_,),
+                template_id=template,
+            )
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"render 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    for fmt, path in paths.items():
+        typer.echo(f"  {fmt}: {path}")
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:

@@ -440,3 +440,158 @@ class QualityEvaluationRecord(Base):
     fact_error_rate: Mapped[float] = mapped_column(Float, nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class StageArtifactRecord(Base):
+    """Phase 11: 版本化阶段产物, 记录内容 hash 与范围。"""
+
+    __tablename__ = "stage_artifacts"
+    __table_args__ = (
+        UniqueConstraint(
+            "artifact_type",
+            "scope_key",
+            "contract_version",
+            "content_hash",
+            name="uq_stage_artifacts_type_scope_hash",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    job_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    stage_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    artifact_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    contract_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    scope_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class StageArtifactInputRecord(Base):
+    """Phase 11: Artifact DAG 边。"""
+
+    __tablename__ = "stage_artifact_inputs"
+    __table_args__ = (
+        UniqueConstraint(
+            "output_artifact_id",
+            "input_artifact_id",
+            "role",
+            name="uq_stage_artifact_inputs_triple",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    output_artifact_id: Mapped[str] = mapped_column(
+        ForeignKey("stage_artifacts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    input_artifact_id: Mapped[str] = mapped_column(
+        ForeignKey("stage_artifacts.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class EditionRunRecord(Base):
+    """Phase 11: 同一事实快照下的一份编辑版本。"""
+
+    __tablename__ = "edition_runs"
+    __table_args__ = (
+        UniqueConstraint(
+            "club_id",
+            "business_date",
+            "profile_id",
+            "profile_version",
+            "input_snapshot_id",
+            name="uq_edition_runs_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    profile_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    profile_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_snapshot_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    context_snapshot_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    schema_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class EditionModuleRecord(Base):
+    """Phase 11: Edition 内一个内容模块。"""
+
+    __tablename__ = "edition_modules"
+    __table_args__ = (
+        UniqueConstraint("edition_id", "position", name="uq_edition_modules_position"),
+        UniqueConstraint("edition_id", "module_id", name="uq_edition_modules_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    edition_id: Mapped[str] = mapped_column(
+        ForeignKey("edition_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    module_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    module_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    priority_tier: Mapped[str] = mapped_column(String(16), nullable=False)
+    render_hints: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class EditionItemRecord(Base):
+    """Phase 11: Edition 内一个 Story 条目。"""
+
+    __tablename__ = "edition_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    edition_module_id: Mapped[str] = mapped_column(
+        ForeignKey("edition_modules.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    story_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    content_priority: Mapped[float] = mapped_column(Float, nullable=False)
+    certainty_label: Mapped[str] = mapped_column(String(32), nullable=False)
+    fact_refs: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    source_refs: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False, default=list)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class RenderArtifactRecord(Base):
+    """Phase 11: 同一 Edition 的一份确定性渲染结果。"""
+
+    __tablename__ = "render_artifacts"
+    __table_args__ = (
+        UniqueConstraint(
+            "edition_id",
+            "format",
+            "template_id",
+            "template_version",
+            "renderer_version",
+            name="uq_render_artifacts_identity",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    edition_id: Mapped[str] = mapped_column(
+        ForeignKey("edition_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    format: Mapped[str] = mapped_column(String(16), nullable=False)
+    template_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    template_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    renderer_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="done")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)

@@ -17,7 +17,7 @@
 | Phase 8（已完成） | 日报与渲染 | DailyReport、JSON/MD/HTML | 输出稳定、可点击来源、无格式幻觉 |
 | Phase 9（已完成） | 卡片、调度与运维 | 图片模板、锁、调度、告警、重放 | 每日无人值守生成草稿，失败可诊断 |
 | Phase 10（实现完成，观察待执行） | 影子运行与 MVP 验收 | 7～14 天人工评测、修正、运行手册 | 五项质量门槛达标后标记 1.0 |
-| Phase 11（规划） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
+| Phase 11（MVP 已实现） | 阶段契约与 EditionSpec | Artifact DAG、可固定输入重放、同日多 Edition | 历史重放不读未来数据，旧日报兼容 |
 | Phase 12（规划） | 多 Profile、Prompt 与模板 | compose/render 分离、默认模板、多渲染 | 同一 Edition 两模板稳定输出且内容一致 |
 | Phase 13（规划） | 情境、模块与动态排序 | EditorialContext、ContentModule、RankDecision | 标注集上排序提升且解释完整 |
 | Phase 14（规划） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
@@ -354,7 +354,7 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论；
 - Scorer 官方来源判断、中文编辑 Prompt、Renderer 品牌和 `outputs/<date>/inter/` 路径中的 Inter 硬编码需按职责在 Phase 10 收尾或 Phase 11～13 消除。
 
-人工模板见 `docs/templates/daily-evaluation.md`。Phase 10 未退出前，Phase 11～17 仅允许完善设计、fixture 和 ADR，不允许提前实现业务代码。
+Phase 10 未退出前，Phase 11～17 原则上仅允许完善设计、fixture 和 ADR。例外：Phase 11 MVP（compose/render 与 StageArtifact DAG）已于 2026-08-11 按用户指示在分支 `codex/docs-modular-editorial-plan` 先行实现，其余 Phase 11+ 业务代码仍禁止提前实现。
 
 ---
 
