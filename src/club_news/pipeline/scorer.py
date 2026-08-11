@@ -30,8 +30,13 @@ def score_stories(
     *,
     club_id: str,
     rules: ScoringConfig,
+    authority_source_ids: set[str] | None = None,
 ) -> int:
     """(Re)create audited decisions for every story of a club."""
+
+    # 官方来源由配置的 authority 角色决定, 不硬编码具体信源。
+    authority = authority_source_ids or {"inter_official_news"}
+
     session.execute(delete(StoryDecisionRecord).where(StoryDecisionRecord.club_id == club_id))
 
     stories = list(session.scalars(select(StoryRecord).where(StoryRecord.club_id == club_id)))
@@ -66,7 +71,7 @@ def score_stories(
             )
             is not None
         )
-        official = any(item.source_id == "inter_official_news" for item in items)
+        official = any(item.source_id in authority for item in items)
 
         if official:
             confidence = rules.confidence.weights.official
@@ -79,7 +84,7 @@ def score_stories(
         else:
             confidence = rules.confidence.weights.unknown
 
-        category = _category(story, items)
+        category = _category(story, items, authority)
         importance = float(
             getattr(rules.importance.weights, category, rules.importance.weights.other)
         )
@@ -116,8 +121,12 @@ def score_stories(
     return len(stories)
 
 
-def _category(story: StoryRecord, items: Sequence[NewsItemRecord]) -> str:
-    if any(item.source_id == "inter_official_news" for item in items):
+def _category(
+    story: StoryRecord,
+    items: Sequence[NewsItemRecord],
+    authority: set[str],
+) -> str:
+    if any(item.source_id in authority for item in items):
         return "official"
     text = " ".join(item.title for item in items)
     if _INJURY_RE.search(text):

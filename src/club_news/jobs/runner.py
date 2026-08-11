@@ -255,7 +255,14 @@ def _dispatch(
     elif stage == "facts":
         build_facts(session, club_id=club_id, provider=MockProvider())
     elif stage == "score":
-        score_stories(session, club_id=club_id, rules=bundle.scoring)
+        score_stories(
+            session,
+            club_id=club_id,
+            rules=bundle.scoring,
+            authority_source_ids={
+                source.id for source in bundle.sources if "authority" in source.roles
+            },
+        )
     elif stage == "edit":
         edit_stories(session, club_id=club_id, provider=build_polish_provider(bundle.ai))
 

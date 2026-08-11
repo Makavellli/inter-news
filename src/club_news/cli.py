@@ -49,6 +49,7 @@ from club_news.storage.db import (
 )
 from club_news.storage.migrations import current_revision, upgrade_to_head
 from club_news.storage.models import (
+    InputSnapshotRecord,
     JobLockRecord,
     JobStatus,
     StageStatus,
@@ -522,7 +523,12 @@ def score_cmd(
             stages = StageRunRepository(session)
             stage = stages.create(job_run_id=job.id, stage="score", ordering=1)
             stages.start(stage)
-            scored = score_stories(session, club_id=club_id, rules=bundle.scoring)
+            scored = score_stories(
+                session,
+                club_id=club_id,
+                rules=bundle.scoring,
+                authority_source_ids=_authority_sources(bundle),
+            )
             stages.finish(stage, status=StageStatus.SUCCESS, stats={"scored": scored})
             jobs.finish(job, status=JobStatus.SUCCESS)
             job_id = job.id
@@ -898,6 +904,14 @@ def compose_cmd(
     input_snapshot_id: Annotated[
         str, typer.Option("--input-snapshot", help="输入快照 ID。")
     ] = "latest",
+    as_of: Annotated[
+        str | None,
+        typer.Option("--as-of", help="历史重放可见数据上限 (ISO 时间)。"),
+    ] = None,
+    input_run: Annotated[
+        str | None,
+        typer.Option("--input-run", help="复用指定运行的最后输入快照。"),
+    ] = None,
     outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
     config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
 ) -> None:
@@ -934,6 +948,10 @@ def compose_cmd(
                 profile_version=profile_version,
                 input_snapshot_id=input_snapshot_id,
                 config_hash=config_hash(bundle),
+                as_of=datetime.fromisoformat(as_of) if as_of else None,
+                input_run_id=input_run,
+                source_run_id=job.id,
+                authority_source_ids=_authority_sources(bundle),
             )
             stages.finish(stage, status=StageStatus.SUCCESS, stats={"edition": edition.id})
             jobs.finish(job, status=JobStatus.SUCCESS)
@@ -984,6 +1002,60 @@ def render_cmd(
         raise typer.Exit(code=2) from exc
     for fmt, path in paths.items():
         typer.echo(f"  {fmt}: {path}")
+
+
+@app.command("snapshots")
+def snapshots_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", min=1, max=100)] = 10,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """列出可用输入快照, 供 compose 历史重放使用。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = (
+            report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+        )
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            rows = list(
+                session.scalars(
+                    select(InputSnapshotRecord)
+                    .where(
+                        InputSnapshotRecord.club_id == club_id,
+                        InputSnapshotRecord.business_date == date_value,
+                    )
+                    .order_by(InputSnapshotRecord.created_at.desc())
+                    .limit(limit)
+                )
+            )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not rows:
+        typer.echo("暂无输入快照")
+        return
+    typer.echo(f"俱乐部 {club_id} 业务日期 {date_value} 的输入快照:")
+    for row in rows:
+        items = len(row.payload.get("items", []))
+        as_of = row.as_of.isoformat() if row.as_of else "-"
+        typer.echo(
+            f"  {row.id}  items={items}  as_of={as_of}  run={row.source_run_id or '-'}  "
+            f"hash={row.content_hash[:12]}"
+        )
+
+
+def _authority_sources(bundle: ConfigBundle) -> set[str]:
+    """从配置提取 authority 角色信源, 供评分与 compose 判断官方来源。"""
+    return {source.id for source in bundle.sources if "authority" in source.roles}
 
 
 def _print_collect_summary(summary: CollectSummary) -> None:

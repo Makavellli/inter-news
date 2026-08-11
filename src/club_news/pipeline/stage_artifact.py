@@ -46,6 +46,39 @@ def record_artifact(
     return artifact
 
 
+PROTECTED_ARTIFACT_TYPES = ("input_snapshot", "edition", "render")
+
+
+def prune_stage_artifacts(
+    session: Session,
+    *,
+    before: object,
+    dry_run: bool = False,
+) -> list[StageArtifactRecord]:
+    """清理超过保留期且不再被引用的中间 Artifact(不清理契约产物)。
+
+    ??????? Artifact ?????????????; input_snapshot?
+    edition?render ??????????, ????? review/publication ???
+    """
+    edges = list(session.scalars(select(StageArtifactInputRecord)))
+    linked = {edge.input_artifact_id for edge in edges} | {
+        edge.output_artifact_id for edge in edges
+    }
+    rows = list(
+        session.scalars(select(StageArtifactRecord).where(StageArtifactRecord.created_at < before))
+    )
+    candidates = [
+        row
+        for row in rows
+        if row.id not in linked and row.artifact_type not in PROTECTED_ARTIFACT_TYPES
+    ]
+    if not dry_run:
+        for row in candidates:
+            session.delete(row)
+        session.flush()
+    return candidates
+
+
 def add_artifact_input(
     session: Session,
     *,
@@ -53,7 +86,16 @@ def add_artifact_input(
     input_artifact_id: str,
     role: str,
 ) -> StageArtifactInputRecord:
-    """记录 Artifact DAG 边(output 使用了哪个 input)。"""
+    """记录 Artifact DAG 边(output 使用了哪个 input), 幂等不重复建边。"""
+    existing = session.scalar(
+        select(StageArtifactInputRecord).where(
+            StageArtifactInputRecord.output_artifact_id == output_artifact_id,
+            StageArtifactInputRecord.input_artifact_id == input_artifact_id,
+            StageArtifactInputRecord.role == role,
+        )
+    )
+    if existing is not None:
+        return existing
     edge = StageArtifactInputRecord(
         output_artifact_id=output_artifact_id,
         input_artifact_id=input_artifact_id,

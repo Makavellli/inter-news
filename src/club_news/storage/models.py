@@ -492,6 +492,26 @@ class StageArtifactInputRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class InputSnapshotRecord(Base):
+    """Phase 11: 固定输入快照, 冻结一次 compose 所依赖的 Story/Fact 范围。"""
+
+    __tablename__ = "input_snapshots"
+    __table_args__ = (
+        UniqueConstraint("scope_key", "content_hash", name="uq_input_snapshots_scope_hash"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    snapshot_type: Mapped[str] = mapped_column(String(24), nullable=False, default="story_set")
+    scope_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    as_of: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    source_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class EditionRunRecord(Base):
     """Phase 11: 同一事实快照下的一份编辑版本。"""
 

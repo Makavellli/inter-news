@@ -1,27 +1,26 @@
-"""Phase 11: Edition compose/render, 与旧 report 兼容。"""
+"""Phase 11: Edition compose/render, 支持输入快照重放与旧 report 兼容。"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
-from club_news.pipeline.stage_artifact import record_artifact
+from club_news.pipeline.snapshot import resolve_input_snapshot
+from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
 from club_news.render.edition import render_edition_html, render_edition_markdown
 from club_news.storage.models import (
     EditionItemRecord,
     EditionModuleRecord,
     EditionRunRecord,
-    FactRecord,
-    NewsItemRecord,
     RenderArtifactRecord,
-    StoryDecisionRecord,
-    StoryMemberRecord,
-    StoryRecord,
+    StageArtifactRecord,
 )
 
 SELECTED_LEVELS = ("main", "news", "brief")
@@ -40,32 +39,46 @@ def compose_edition(
     input_snapshot_id: str = "latest",
     context_snapshot_id: str | None = None,
     config_hash: str = "",
+    as_of: datetime | None = None,
+    input_run_id: str | None = None,
+    source_run_id: str | None = None,
+    authority_source_ids: set[str] | None = None,
 ) -> EditionRunRecord:
-    """从已评分 Story 生成 EditionSpec 并持久化, 幂等替换同一身份 Edition。"""
-    _replace_edition(
+    """从固定输入快照生成 EditionSpec 并持久化, 幂等替换同一身份 Edition。"""
+    snapshot = resolve_input_snapshot(
+        session,
+        club_id=club_id,
+        business_date=business_date,
+        input_snapshot_id=input_snapshot_id,
+        as_of=as_of,
+        input_run_id=input_run_id,
+        source_run_id=source_run_id,
+        authority_source_ids=authority_source_ids,
+    )
+    module_specs = _build_modules(snapshot.payload)
+    # 幂等: 同一身份且内容一致时直接复用, 不无痕覆盖旧版本。
+    existing = _find_edition(
         session,
         club_id=club_id,
         business_date=business_date,
         profile_id=profile_id,
         profile_version=profile_version,
-        input_snapshot_id=input_snapshot_id,
+        input_snapshot_id=snapshot.id,
     )
-    decisions = list(
-        session.scalars(
-            select(StoryDecisionRecord)
-            .where(
-                StoryDecisionRecord.club_id == club_id,
-                StoryDecisionRecord.publish_level.in_(SELECTED_LEVELS),
-            )
-            .order_by(StoryDecisionRecord.importance.desc())
-        )
-    )
+    if existing is not None:
+        existing_spec = _load_spec(session, existing)
+        current_modules = [module.model_dump(mode="json") for module in module_specs]
+        if existing_spec["modules"] == current_modules:
+            return existing
+        session.delete(existing)
+        session.flush()
+
     edition_run = EditionRunRecord(
         club_id=club_id,
         business_date=business_date,
         profile_id=profile_id,
         profile_version=profile_version,
-        input_snapshot_id=input_snapshot_id,
+        input_snapshot_id=snapshot.id,
         context_snapshot_id=context_snapshot_id,
         status="draft",
         schema_version="1",
@@ -74,7 +87,6 @@ def compose_edition(
     session.add(edition_run)
     session.flush()
 
-    module_specs = _build_modules(session, decisions)
     for module in module_specs:
         module_record = EditionModuleRecord(
             edition_id=edition_run.id,
@@ -110,7 +122,7 @@ def compose_edition(
         business_date=business_date,
         profile_id=profile_id,
         profile_version=profile_version,
-        input_snapshot_id=input_snapshot_id,
+        input_snapshot_id=snapshot.id,
         context_snapshot_id=context_snapshot_id,
         schema_version="1",
         config_hash=config_hash,
@@ -124,13 +136,29 @@ def compose_edition(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    record_artifact(
+    edition_scope = (
+        f"{club_id}:{business_date}:{profile_id}:{profile_version}:{snapshot.id}:{edition_run.id}"
+    )
+    edition_artifact = record_artifact(
         session,
         artifact_type="edition",
-        scope_key=f"{club_id}:{business_date}:{profile_id}:{profile_version}:{input_snapshot_id}",
+        scope_key=edition_scope,
         content_hash=_sha256(payload),
         storage_ref=str(edition_path),
         config_hash=config_hash or None,
+    )
+    snapshot_artifact = record_artifact(
+        session,
+        artifact_type="input_snapshot",
+        scope_key=snapshot.scope_key,
+        content_hash=snapshot.content_hash,
+        config_hash=config_hash or None,
+    )
+    add_artifact_input(
+        session,
+        output_artifact_id=edition_artifact.id,
+        input_artifact_id=snapshot_artifact.id,
+        role="input_snapshot",
     )
     session.flush()
     return edition_run
@@ -153,6 +181,12 @@ def render_edition_artifact(
     spec = _load_spec(session, run)
     rendered: dict[str, Path] = {}
     base = outputs_root / run.business_date / run.club_id / "editions" / run.profile_id / run.id
+    edition_artifact = session.scalar(
+        select(StageArtifactRecord).where(
+            StageArtifactRecord.artifact_type == "edition",
+            StageArtifactRecord.scope_key.like(f"%:{edition_id}"),
+        )
+    )
     for fmt in formats:
         _replace_render_artifact(
             session, edition_id, fmt, template_id, template_version, renderer_version
@@ -175,29 +209,36 @@ def render_edition_artifact(
                 status="done",
             )
         )
-        record_artifact(
+        render_artifact = record_artifact(
             session,
             artifact_type="render",
             scope_key=f"{edition_id}:{fmt}:{template_id}:{template_version}:{renderer_version}",
             content_hash=content_hash,
             storage_ref=str(path),
         )
+        if edition_artifact is not None:
+            add_artifact_input(
+                session,
+                output_artifact_id=render_artifact.id,
+                input_artifact_id=edition_artifact.id,
+                role="edition",
+            )
         rendered[fmt] = path
     session.flush()
     return rendered
 
 
-def _build_modules(
-    session: Session, decisions: list[StoryDecisionRecord]
-) -> list[EditionModuleSpec]:
+def _build_modules(payload: dict[str, Any]) -> list[EditionModuleSpec]:
+    """从冻结快照 items 按 publish_level 分模块(不含 LLM 决策)。"""
     module_specs: list[EditionModuleSpec] = []
+    entries = [item for item in payload.get("items", []) if isinstance(item, dict)]
     for module_type, position in (("headline", 0), ("news", 1), ("brief", 2)):
-        items = []
-        for decision in decisions:
-            key = "headline" if decision.publish_level == "main" else decision.publish_level
+        items: list[EditionItemSpec] = []
+        for entry in entries:
+            key = "headline" if entry.get("publish_level") == "main" else entry.get("publish_level")
             if key != module_type:
                 continue
-            item = _build_item(session, decision)
+            item = _build_item(entry)
             if item is not None:
                 items.append(item)
         if items:
@@ -215,73 +256,43 @@ def _build_modules(
     return module_specs
 
 
-def _build_item(
-    session: Session,
-    decision: StoryDecisionRecord,
-) -> EditionItemSpec | None:
-    story = session.get(StoryRecord, decision.story_id)
-    if story is None:
+def _build_item(entry: dict[str, Any]) -> EditionItemSpec | None:
+    """从快照条目构造 Edition item, 只使用冻结内容, 不读未来数据。"""
+    title = entry.get("title_zh") or entry.get("title") or ""
+    if not title:
         return None
-    member_ids = [
-        row.news_item_id
-        for row in session.scalars(
-            select(StoryMemberRecord).where(StoryMemberRecord.story_id == story.id)
-        )
-    ]
-    items = (
-        list(session.scalars(select(NewsItemRecord).where(NewsItemRecord.id.in_(member_ids))))
-        if member_ids
-        else []
-    )
-    fact_ids = list(session.scalars(select(FactRecord.id).where(FactRecord.story_id == story.id)))
-    body = story.body_zh or _latest_body(items)
-    title = story.title_zh or story.title
-    source_refs = [{"source_name": item.source_id, "url": item.url} for item in items]
+    body = entry.get("body_zh") or entry.get("latest_body")
+    source_refs = entry.get("source_refs") or []
+    fact_ids = entry.get("fact_ids") or []
     hash_input = title + (body or "") + json.dumps(source_refs, ensure_ascii=False)
     return EditionItemSpec(
-        story_id=story.id,
+        story_id=str(entry.get("story_id") or ""),
         position=0,
-        title=title,
-        body=body,
-        confidence=decision.confidence,
-        content_priority=decision.importance,
-        certainty_label=_certainty_label(decision, items),
-        fact_refs=fact_ids,
-        source_refs=source_refs,
+        title=str(title),
+        body=str(body) if body is not None else None,
+        confidence=float(entry.get("confidence") or 0.0),
+        content_priority=float(entry.get("importance") or 0.0),
+        certainty_label=_certainty_label(entry),
+        fact_refs=[str(ref) for ref in fact_ids],
+        source_refs=[dict(ref) for ref in source_refs],
         content_hash=hashlib.sha256(hash_input.encode("utf-8")).hexdigest(),
     )
 
 
-def _certainty_label(
-    decision: StoryDecisionRecord,
-    items: list[NewsItemRecord],
-) -> str:
-    if any(item.source_id == "inter_official_news" for item in items):
+def _certainty_label(entry: dict[str, Any]) -> str:
+    """按来源角色与置信度给出可解释标签(官方来源由 authority 角色决定)。"""
+    if entry.get("official"):
         return "官方已确认"
-    if decision.qualifier:
+    if entry.get("qualifier"):
         return "据单一来源"
-    if decision.confidence >= 0.9:
+    confidence = float(entry.get("confidence") or 0.0)
+    if confidence >= 0.9:
         return "高可信"
-    if decision.confidence >= 0.65:
+    if confidence >= 0.65:
         return "报道"
-    if decision.confidence >= 0.5:
+    if confidence >= 0.5:
         return "传闻"
     return "待核实"
-
-
-def _latest_body(items: list[NewsItemRecord]) -> str | None:
-    ordered = sorted(
-        items,
-        key=lambda item: (item.published_at is not None, item.published_at or item.collected_at),
-        reverse=True,
-    )
-    for item in ordered:
-        if item.content:
-            return item.content
-    for item in ordered:
-        if item.summary:
-            return item.summary
-    return None
 
 
 def _load_spec(session: Session, run: EditionRunRecord) -> dict[str, object]:
@@ -353,7 +364,7 @@ def _sha256(value: object) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _replace_edition(
+def _find_edition(
     session: Session,
     *,
     club_id: str,
@@ -361,8 +372,9 @@ def _replace_edition(
     profile_id: str,
     profile_version: str,
     input_snapshot_id: str,
-) -> None:
-    existing = session.scalar(
+) -> EditionRunRecord | None:
+    """按 Edition 身份查询已存在版本。"""
+    return session.scalar(
         select(EditionRunRecord).where(
             EditionRunRecord.club_id == club_id,
             EditionRunRecord.business_date == business_date,
@@ -371,9 +383,6 @@ def _replace_edition(
             EditionRunRecord.input_snapshot_id == input_snapshot_id,
         )
     )
-    if existing is not None:
-        session.delete(existing)
-        session.flush()
 
 
 def _replace_render_artifact(
