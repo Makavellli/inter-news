@@ -31,6 +31,8 @@ logs/
 # Browser artifacts
 playwright-report/
 test-results/
+web/node_modules/
+web/dist/
 
 # Local evaluation sheets
 gold-*.json

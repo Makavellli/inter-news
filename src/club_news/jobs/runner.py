@@ -115,7 +115,7 @@ def run_pipeline(
             raise RuntimeError(f"lock busy: {lock_key}")
         jobs.start(run)
         tracker = ProgressTracker(
-            outputs_root / report_date / "inter" / "progress.json",
+            outputs_root / report_date / club_id / "progress.json",
             run_id=run.id,
             club_id=club_id,
             report_date=report_date,
@@ -312,7 +312,7 @@ def _dispatch(
             outputs_root=outputs_root,
         )
         session.flush()
-        render_cards(record.data, outputs_root / report_date / "inter" / "cards")
+        render_cards(record.data, outputs_root / report_date / club_id / "cards")
     elif stage == "cards":
         existing = session.scalar(
             select(DailyReportRecord).where(
@@ -321,7 +321,7 @@ def _dispatch(
             )
         )
         if existing is not None:
-            render_cards(existing.data, outputs_root / report_date / "inter" / "cards")
+            render_cards(existing.data, outputs_root / report_date / club_id / "cards")
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:
@@ -387,7 +387,7 @@ def _write_execution_report(
     status: JobStatus,
     outcomes: list[StageOutcome],
 ) -> Path:
-    out_dir = outputs_root / report_date / "inter"
+    out_dir = outputs_root / report_date / club_id
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "execution-report.json"
     payload = {

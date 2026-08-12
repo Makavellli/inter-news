@@ -8,7 +8,8 @@ from typing import Any
 import yaml
 
 _SECRET_KEY_PATTERN = re.compile(
-    r"(token|secret|password|api[_-]?key|private[_-]?key|credential)",
+    r"(^|[_-])(secret|password|api[_-]?key|private[_-]?key|credential|"
+    r"access[_-]?token|refresh[_-]?token|token)($|[_-])",
     re.IGNORECASE,
 )
 

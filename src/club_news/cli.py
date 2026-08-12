@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import webbrowser
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -112,6 +113,36 @@ match_app = typer.Typer(help="比赛/阵容/国脚结构化数据(Phase 16)。")
 app.add_typer(match_app, name="match")
 experiment_app = typer.Typer(help="A/B 权重实验与写回(自我进化)。")
 app.add_typer(experiment_app, name="experiment")
+
+
+@app.command("web")
+def web_cmd(
+    host: Annotated[str, typer.Option("--host", help="监听地址, 默认仅本机访问。")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", min=1, max=65535)] = 8765,
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="启动后打开浏览器。")
+    ] = True,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """启动本地 UI 管理控制台。"""
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        typer.secho(
+            "当前控制台只支持回环地址, 远程访问需先配置真实认证。",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    os.environ["CLUB_NEWS_CONFIG_DIR"] = str(_resolve_config_dir(config_dir))
+    try:
+        import uvicorn
+    except ImportError as exc:
+        typer.secho("缺少 Web 运行依赖, 请先执行 uv sync --dev", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    url = f"http://{host}:{port}"
+    if open_browser:
+        webbrowser.open(url)
+    typer.secho(f"管理控制台: {url}", fg=typer.colors.GREEN)
+    uvicorn.run("club_news.web.app:create_app", host=host, port=port, reload=False, factory=True)
 
 
 def _version_callback(value: bool) -> None:

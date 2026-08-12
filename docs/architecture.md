@@ -1,6 +1,6 @@
 # 系统架构
 
-> 本文以当前 `0.10.1` 已实现架构为主；Phase 11/12/13/14/15/16 已实现（EditionSpec、输入快照、Profile/Prompt/模板注册表、Story 分类 + Editorial Context + 可解释排序、Transfer Case/Claim 账本与概率快照、信源候选发现 + 健康度与可靠度快照、比赛/国脚结构化数据与赛程驱动 Context），并具备 A/B 权重实验模式（自我进化）。Phase 17 的目标架构只在第 13 节摘要展示，详细设计见 `docs/design/modular-editorial-platform.md`。规划节点、表和命令不得视为当前能力。
+> 本文以当前 `0.11.0` 已实现架构为主；Phase 11/12/13/14/15/16、A/B 权重实验模式与本地 Web 管理控制台均已实现。Phase 10 的观察验收仍待执行；Phase 17 的目标架构只在后文摘要展示，规划节点、表和命令不得视为当前能力。
 
 ## 1. 架构定位
 
@@ -42,6 +42,7 @@ flowchart LR
 | `ai` | 结构化语义能力端口与 Provider | 抓网页、持久化、调度 |
 | `render` | 从 DailyReport 渲染确定格式 | 自行补事实或改变评分 |
 | `jobs` | 锁、重跑、阶段状态、失败策略 | 具体解析选择器 |
+| `web` | FastAPI 查询/操作适配、能力注册表、持久化单 Worker | 复制业务规则、任意 SQL/Shell/路径 |
 
 依赖规则：外层适配器可以依赖领域契约，领域层不得反向依赖 Typer、SQLAlchemy、httpx、Playwright 或任何 LLM SDK。
 
@@ -137,13 +138,18 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 - 采集：`news_items`、`retrieved_artifacts`、`dedup_candidates`。
 - 语义：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - 质量：`quality_evaluations`。
+- 管理控制台：`operation_requests`、`operation_events`、`audit_events`。
 
-Schema 只通过 Alembic 迁移演进（0001～0011），不使用 `create_all()` 代替正式迁移。
+Schema 只通过 Alembic 迁移演进（0001～0019），不使用 `create_all()` 代替正式迁移。
+
+## 9.2 本地管理控制台
+
+`club-news web` 通过 FastAPI 同源托管 `/api/v1` 和构建后的 Vite SPA。写操作不在 HTTP 请求中直接执行，而是写入 SQLite 操作队列，由单 Worker 调用现有业务函数；SSE 只读取持久化事件。控制台默认只允许回环监听，配置保持只读，Artifact 通过数据库 ID 与 `outputs` 根目录校验访问。该适配层不改变 YAML、CLI 或领域契约，详细决策见 ADR-0017。
 ## 10. 演进边界
 
 SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。
 
-当前 DailyReport 仍存在明确边界：栏目固定为 `headline/news/brief`，同一俱乐部同一日期只保存一份，Markdown/HTML 品牌与布局写在 Renderer 中。它适合 Phase 10 验证，不代表已经支持多 Profile、多模板或多渠道生产。
+当前 DailyReport 仍是兼容模型：栏目固定为 `headline/news/brief`，同一俱乐部同一日期只保存一份。多 Profile 与多模板已由 EditionSpec/EditionRun 实现；多渠道生产仍未实现。
 
 
 ## 11. 每日业务流程图（端到端）
@@ -179,7 +185,7 @@ flowchart LR
   ST --> SD["story_decisions"]
   SD --> ED["stories 中文编辑字段<br/>title_zh/body_zh/edit_status"]
   ED --> DR["daily_reports"]
-  DR --> OUT["outputs/<date>/inter/<br/>JSON/MD/HTML/cards"]
+  DR --> OUT["outputs/<date>/<club>/<br/>JSON/MD/HTML/cards"]
   RUN["job_runs/stage_runs/source_runs<br/>job_locks/quality_evaluations"] -. 审计与进度 .-> OUT
 ```
 

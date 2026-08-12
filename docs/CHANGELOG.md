@@ -1,5 +1,14 @@
 # 变更日志
 
+## 0.11.0（2026-08-13）
+
+- 集成本地 Web 管理控制台：React 19 + TypeScript + Vite SPA，由 `club-news web` 与 FastAPI 同源托管，默认只监听回环地址。
+- 映射原有 44 个 CLI 叶子能力和 13 个流水线节点；提供总览、运行/节点契约、Story→Fact→Evidence、Edition/Artifact、信源、转会、比赛、质量/实验、配置与操作队列视图。
+- 迁移 `0019` 新增 `operation_requests/operation_events/audit_events`；单 Worker 持久化队列支持幂等键、重启恢复、RBAC、SSE 事件和操作审计。
+- Artifact 只能按数据库 ID 并在 `outputs` 根目录内解析；配置展示脱敏且只读，修复 `min_shared_tokens/max_tokens` 被宽泛 token 规则误脱敏的问题。
+- `run` 的 progress、cards 和 execution report 输出路径改用 `club_id`，移除 `inter` 硬编码且保持 Inter 现有路径兼容。
+- Phase 17 未进入实施；required Source/DEGRADED、dry-run 文件副作用和 report/cards 重复渲染仍保留为 Phase 10 已知边界。
+
 ## 0.10.1（2026-08-11）
 
 - 实验模式自动对比报告：`experiment run` 自动生成 `outputs/<date>/<club>/experiments/<id>/comparison.md`；`experiment report` 可随时重新生成。

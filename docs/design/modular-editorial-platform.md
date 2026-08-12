@@ -4,7 +4,7 @@
 - 版本：`1.0`
 - 日期：2026-08-11
 - 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15/16 已实现）
-- 当前实现基线：`0.10.1`、Alembic `0018`
+- 当前实现基线：`0.11.0`、Alembic `0019`（内容平台 Phase 1～16 + 本地管理控制台）
 
 > 本文是后续产品化阶段的详细功能设计，其中 Phase 11/12/13/14/15/16（Stage Artifact、EditionSpec、Profile/Prompt/模板注册表、多渲染、Story 分类 + Editorial Context + 可解释排序、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据与赛程驱动 Context）已按 ROADMAP 实现，其余阶段仍不表示相关表、命令、配置或能力已经存在。当前可运行能力以 `README.md`、代码、迁移和 `docs/operations/runbook.md` 为准；实施顺序与退出条件以 `ROADMAP.md` 为准。
 
@@ -830,7 +830,7 @@ EditionSpec
 
 ### 已确认
 
-- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0018`、`README.md`、`docs/architecture.md`。
+- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0019`、`README.md`、`docs/architecture.md`。
 - Confidence/Importance 分离、Fact/Evidence、Provenance 和来源合规边界：ADR-0005～0011。
 - Phase 11/12/13/14/15/16 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据（ADR-0012～0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
 

@@ -2,7 +2,7 @@
 
 ## 1. 结论
 
-可行，且成本很低。已实现为“实时进度 JSON + CLI 查看”，并在 `run` 全流水线中接入：每个阶段与每个信源的状态都会原子写入 `outputs/<date>/inter/progress.json`，供运行期间随时查看。
+可行，且成本很低。已实现为“实时进度 JSON + CLI/UI 查看”，并在 `run` 全流水线中接入：每个阶段与每个信源的状态都会原子写入 `outputs/<date>/<club>/progress.json`，供运行期间随时查看。
 
 ## 2. 可选方案对比
 

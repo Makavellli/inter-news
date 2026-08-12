@@ -870,6 +870,69 @@ class ExperimentRunRecord(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class OperationRequestRecord(Base):
+    """持久化的 Web/API 操作请求, 由单 Worker 执行。"""
+
+    __tablename__ = "operation_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    operation_id: Mapped[str] = mapped_column(String(96), nullable=False, index=True)
+    club_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    business_date: Mapped[str | None] = mapped_column(String(10), nullable=True, index=True)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False, default="local-admin")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued", index=True)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class OperationEventRecord(Base):
+    """Operation 的追加写事件, 供运行回放和 SSE 使用。"""
+
+    __tablename__ = "operation_events"
+    __table_args__ = (
+        UniqueConstraint("operation_request_id", "sequence", name="uq_operation_event_seq"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    operation_request_id: Mapped[str] = mapped_column(
+        ForeignKey("operation_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    stage_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class AuditEventRecord(Base):
+    """高风险与人工操作的统一审计事件。"""
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(96), nullable=False, index=True)
+    target_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    target_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    operation_request_id: Mapped[str | None] = mapped_column(
+        ForeignKey("operation_requests.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    before: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    after: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result: Mapped[str] = mapped_column(String(24), nullable=False, default="success")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
 class DailyReportRecord(Base):
     """One generated daily report."""
 

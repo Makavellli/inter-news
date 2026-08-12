@@ -1,0 +1,42 @@
+# 项目当前进展与下一阶段演进
+
+- 更新日期：2026-08-13
+- 当前版本：0.11.0
+- 数据库迁移：0019
+- 当前主线：Phase 10 影子运行观察与 MVP 验收
+- 辅助能力：本地 Web 管理控制台已集成
+- 后续阶段：Phase 17 仍为规划，未获准实施
+
+## 当前已经具备
+
+1. Phase 1～16 的采集、规范化、去重、来源追踪、Story、Fact、评分、中文编辑、Edition、分类/Context/排序、转会、信源发现/可靠度、比赛/国家队和 A/B 实验能力。
+2. `run` 的 13 节点编排、Job/Stage/SourceRun、锁、断点续跑、进度和执行报告。
+3. 44 个原有 CLI 叶子能力；0.11.0 新增 `club-news web` 作为第 45 个入口命令，不改变原有命令语义。
+4. 本地管理控制台：总览、运行和节点契约、内容证据链、Edition/产物、信源、转会、比赛、质量/实验、只读配置和操作队列。
+5. FastAPI 查询接口、SQLite 持久化操作队列、单 Worker、幂等键、RBAC、SSE 事件、审计事件和安全 Artifact Resolver。
+6. YAML 仍是静态配置事实源；控制台第一版不提供无审计配置写回，不增加任意 Shell/SQL/路径能力。
+
+## 当前仍需完成
+
+Phase 10 的工程工具已就绪，但真正的验收证据尚未完成：
+
+- 连续 7～14 天执行真实影子运行并录入 Gold Set。
+- 每天人工核查 SourceRun；required Source/all-failed 尚未完整传播到 Job 状态。
+- 校准 Phase 13 排序初始权重、Phase 14 转会概率和 Phase 15 可靠度样本。
+- 处理 `dry-run` 文件副作用及 `report/cards` 重复渲染的兼容债务。
+- 基于真实观察数据决定是否达到 MVP 1.0，不能因为 UI 完成而提前宣告验收。
+
+## 下一阶段建议顺序
+
+1. Phase 10 观察执行：使用 CLI 或控制台完成每日运行、SourceRun 检查、Story/Fact/Evidence 审核和 `evaluate/quality`。
+2. 运行语义收口：required Source/DEGRADED、完全无副作用预览、report/cards 责任边界。
+3. 控制台增强（仍不进入发布）：补充节点 Artifact 覆盖、统一 Problem Details、操作锁/取消边界、更多查询分页和 UI E2E。
+4. MVP 决策：连续门槛达标后再标记 1.0；未达标则继续修规则和积累样本。
+5. Phase 17 决策门：只有在渠道权限、素材许可、人工审核、更正/撤回和成本明确后，才讨论公众号、音频、视频和有限发布。
+
+## 演进护栏
+
+- UI/API/CLI 必须继续调用同一业务实现，禁止出现第二套评分、事实、排序或渲染逻辑。
+- 多俱乐部、远程多用户、PostgreSQL、对象存储和分布式 Worker 必须由真实容量或协作需求触发。
+- 模板和前端只能表达已有 Edition/Fact，不得创造事实或改变 Confidence/Priority。
+- 新信源继续执行 Dossier、ToS、robots、许可和验证日期流程。

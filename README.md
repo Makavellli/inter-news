@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.10.1 / Phase 1～16 功能实现完成（含 A/B 权重实验模式与自动对比报告）`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 17 为规划。
+> 当前状态：`0.11.0 / Phase 1～16 + 本地 Web 管理控制台已实现`。原有 44 个 CLI 叶子能力和 13 节点流水线均已映射到控制台，Phase 10 的 7～14 天影子运行（人工评测与观察）仍待执行，达标后才能进入 MVP 1.0；Phase 17 仍为规划。
 
 ## 核心原则
 
@@ -46,6 +46,11 @@
 
 ```powershell
 uv sync --dev
+Set-Location web
+npm install
+npm run build
+Set-Location ..
+uv run club-news web
 uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)
 uv run club-news edit --club inter
 uv run club-news compose --club inter --date <date> --profile daily-default
@@ -61,6 +66,7 @@ uv run pytest
 | 命令 | 说明 |
 | --- | --- |
 | `club-news config validate/show` | 校验 / 脱敏展示配置 |
+| `club-news web [--no-open]` | 启动仅回环访问的本地管理控制台；需先构建 `web/dist` |
 | `club-news db upgrade/status` | Alembic 迁移与状态 |
 | `club-news source list/test <id>` | 信源列表 / 单源试采集（不落库） |
 | `club-news collect --club inter --since-hours N` | 采集并落库 |
@@ -103,13 +109,14 @@ uv run pytest
 
 ```text
 config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match
-src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
+src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/web/CLI
+web/                React + TypeScript + Vite 管理控制台源码（dist 不入 Git）
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
 docs/               审核、架构、ADR、onboarding、运行手册与评测模板
-migrations/         Alembic 迁移（0001～0018）
+migrations/         Alembic 迁移（0001～0019）
 ```
 
 ## 文档
@@ -126,6 +133,9 @@ migrations/         Alembic 迁移（0001～0018）
 10. [变更日志](docs/CHANGELOG.md)
 11. [AI 后端配置](docs/ai-providers.md)
 12. [系统参数与自我进化机制](docs/system-parameters.md)
+13. [本地 Web 管理控制台使用与接口说明](docs/web-console.md)
+14. [UI 管理控制台整改方案](docs/design/ui-management-console-remediation-plan.md)
+15. [项目当前进展与下一阶段演进](docs/project-status.md)
 
 ## 版本策略
 

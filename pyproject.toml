@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "inter-news"
-version = "0.10.1"
+version = "0.11.0"
 description = "Configuration-driven football club news production pipeline, starting with Inter."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -29,6 +29,8 @@ dependencies = [
   "openai>=1.80",
   "alembic>=1.16",
   "typer>=0.16",
+  "fastapi>=0.116",
+  "uvicorn[standard]>=0.35",
 ]
 
 [project.scripts]

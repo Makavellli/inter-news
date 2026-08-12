@@ -24,6 +24,7 @@
 | Phase 15（已完成） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
 | Phase 16（已完成） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
 | Phase 17（规划） | 渠道、多媒体与有限发布 | 公众号草稿、音频、视频、发布审计 | 审核闸门有效，失败不破坏事实产物 |
+| UI 管理控制台（已完成，0.11.0） | 可视化现有能力，辅助 Phase 10 | 本地 SPA、FastAPI、Operation Queue、审计 | 不复制业务逻辑、不开放远程/发布、原 CLI 回归通过 |
 | V2+（规划） | 多俱乐部与规模化 | 全局 Article、多租户/权限、按证据扩容 | 由实际用户、合规和容量数据驱动 |
 
 ---
@@ -352,7 +353,7 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - 定义 required/optional Source，或在尚未实现时明确禁止依赖该发布门槛；
 - `--dry-run` 的文件副作用需隔离，或文档化为“数据库回滚但可能产生预览文件”；
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
-- 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；`outputs/<date>/inter/` 路径的多俱乐部化仍待 V2+。
+- 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；0.11.0 已将 run 进度、卡片和执行报告路径统一为 `outputs/<date>/<club>/`。
 
 Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
 

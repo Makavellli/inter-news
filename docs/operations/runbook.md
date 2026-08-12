@@ -6,8 +6,10 @@
 
 ## 每日流程
 
+可选控制台入口：先在 `web/` 执行 `npm install && npm run build`，再在仓库根目录执行 `uv run club-news web`。浏览器默认打开 `http://127.0.0.1:8765`。控制台用于查看和触发现有能力，不替代本手册中的 SourceRun 人工核查和 Phase 10 质量门槛。
+
 1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`（13 节点：collect→…→score→classify→context→rank→edit→report→cards）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线。
-2. 检查执行报告：`outputs/<date>/inter/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。
+2. 检查执行报告：`outputs/<date>/<club>/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。
 3. 人工审核 `daily-news.md`，填写 `docs/templates/daily-evaluation.md` 或生成 Gold Set JSON。
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`
 5. 查看指标：`uv run club-news quality --club inter`
@@ -51,6 +53,9 @@
 
 密钥只从环境变量读取；`.env` 不提交，样例见 `.env.example`。
 ## 已知限制
+
+- 控制台当前只支持回环单用户模式；请求头角色用于本地审计，不是真实远程认证，不得改成公网监听。
+- 配置中心为脱敏只读视图；静态配置仍通过 YAML + Git 评审。`web/dist` 为本地构建产物，不提交 Git。
 
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。

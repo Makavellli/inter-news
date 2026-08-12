@@ -114,6 +114,22 @@ def test_redact_hides_secret_values() -> None:
     assert redacted["name"] == "Inter"
 
 
+def test_redact_preserves_non_secret_token_count_settings() -> None:
+    value = {
+        "min_shared_tokens": 2,
+        "max_tokens": 2048,
+        "api_key": "secret-value",
+        "refresh-token": "secret-token",
+    }
+
+    assert redact(value) == {
+        "min_shared_tokens": 2,
+        "max_tokens": 2048,
+        "api_key": "***",
+        "refresh-token": "***",
+    }
+
+
 def test_redact_yaml_hides_secret_values(tmp_config_dir: Path) -> None:
     bundle = load_config(tmp_config_dir)
 
