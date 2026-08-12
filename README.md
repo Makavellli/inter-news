@@ -2,7 +2,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.10.0 / Phase 1～16 功能实现完成（含 A/B 权重实验模式）`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 17 为规划。
+> 当前状态：`0.10.1 / Phase 1～16 功能实现完成（含 A/B 权重实验模式与自动对比报告）`。已完成采集、来源追踪、Story、Fact、评分、中文编辑、日报、卡片、完整流水线编排、Stage Artifact + EditionSpec（Phase 11）、Profile/Prompt/模板注册表与多模板渲染（Phase 12）、Story 分类 + Editorial Context + 可解释排序（Phase 13），以及 Transfer Case/Claim 账本与概率快照（Phase 14）。Phase 10 的 7～14 天影子运行（人工评测与观察）待执行，达标后进入 MVP 1.0；Phase 17 为规划。
 
 ## 核心原则
 
