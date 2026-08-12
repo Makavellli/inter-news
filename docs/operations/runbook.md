@@ -6,7 +6,7 @@
 
 ## 每日流程
 
-可选控制台入口：先在 `web/` 执行 `npm install && npm run build`，再在仓库根目录执行 `uv run club-news web`。浏览器默认打开 `http://127.0.0.1:8765`。控制台用于查看和触发现有能力，不替代本手册中的 SourceRun 人工核查和 Phase 10 质量门槛。
+可选控制台入口：确认 Node.js 20.19+，先在 `web/` 执行 `npm install && npm run build`，再在仓库根目录执行 `uv run club-news web`。浏览器默认打开 `http://127.0.0.1:8765`。控制台用于查看和触发现有能力，不替代本手册中的 SourceRun 人工核查和 Phase 10 质量门槛。
 
 1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`（13 节点：collect→…→score→classify→context→rank→edit→report→cards）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线。
 2. 检查执行报告：`outputs/<date>/<club>/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。

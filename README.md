@@ -111,7 +111,6 @@ uv run pytest
 config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/web/CLI
 web/                React + TypeScript + Vite 管理控制台源码（dist 不入 Git）
-src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/CLI
 tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
@@ -149,5 +148,6 @@ migrations/         Alembic 迁移（0001～0019）
 - `0.8.x`：信源发现与可靠度反馈（Phase 15）；
 - `0.9.x`：比赛/国脚结构化数据与赛程驱动 Context（Phase 16）；
 - `0.10.x`：A/B 权重实验与胜者写回（自我进化）；
+- `0.11.x`：本地 Web 管理控制台、持久化操作队列与审计；
 - `1.0.0`：质量门槛达标且具备可运维的 MVP。
 - `1.x`：按 Phase 17 引入多渠道生产；不默认一次全部实施。

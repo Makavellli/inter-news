@@ -14,6 +14,7 @@
 
 - 使用 `uv` 创建环境；
 - 运行 CLI、Ruff、mypy 和 pytest；
+- 涉及前端时，在 `web/` 运行 `npm run lint` 与 `npm test`；
 - 阅读 CI workflow，确认本地命令一致。
 
 ## 第 4 天：走读路线图
@@ -34,5 +35,6 @@
 - [ ] 我能解释 publisher 与 origin 的区别。
 - [ ] 我知道 AI 输入为何是不可信材料。
 - [ ] 我能运行全部质量门禁。
+- [ ] 我能启动本地控制台，并知道它不得用于公网监听。
 - [ ] 我能区分旧 DailyReport 兼容模型与新的 EditionSpec/多模板渲染链路。
 - [ ] 我知道 Phase 10 和下一个规划 Phase 的退出条件。

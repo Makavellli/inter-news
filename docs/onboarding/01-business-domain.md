@@ -16,7 +16,7 @@
 | Fact | 可被证据支持或反驳的声明 | 可发布 Fact 必须绑定 Evidence |
 | DailyReport | 经选择的结构化日报 | 先 JSON，再渲染格式 |
 
-Phase 17 规划对象（当前尚不存在；Phase 11～16 的 StageArtifact/Context/ContentModule/Discovery/Fixture 等已实现）：
+Phase 11～16 已实现的扩展对象：
 
 | 对象 | 含义 | 关键约束 |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ Phase 17 规划对象（当前尚不存在；Phase 11～16 的 StageArtifact/Con
 | EditionSpec | 一期内容的稳定结构化契约 | 多 Renderer 共享，不允许 Renderer 补事实 |
 | TransferCase | 一笔潜在转会的长期事件 | 可中止、回退、官宣或辟谣 |
 | TransferClaim | 某来源在某时点的具体主张 | 是可靠度评价的最小单位 |
+
+Phase 17 仍规划 `PublicationRecord` 与音视频媒体 Artifact；当前数据库和控制台均不提供真实发布能力。
 
 ## 术语
 
@@ -45,4 +47,4 @@ Phase 17 规划对象（当前尚不存在；Phase 11～16 的 StageArtifact/Con
 - “重大新闻”的人工定义和 Gold Set 负责人。
 - 面向个人阅读还是公开/商业发布。
 - 最终渠道和编辑风格。
-- 首批 EditionProfile、模块容量、球队范围和转会概率展示方式。
+- Phase 17 的渠道、素材、审核、更正/撤回和转会概率对外展示方式。

@@ -15,7 +15,7 @@ Set-Location ..
 uv run club-news web
 ```
 
-默认地址为 `http://127.0.0.1:8765`。可用 `--no-open` 禁止自动打开浏览器，或用 `--port` 修改本地端口。当前命令拒绝非回环 `--host`；若要远程访问，必须先设计真实认证、会话/CSRF、TLS 和最小权限，不能只移除该检查。
+前端要求 Node.js 20.19+。默认地址为 `http://127.0.0.1:8765`。可用 `--no-open` 禁止自动打开浏览器，或用 `--port` 修改本地端口。当前命令拒绝非回环 `--host`；若要远程访问，必须先设计真实认证、会话/CSRF、TLS 和最小权限，不能只移除该检查。
 
 开发前端时可在另一个终端运行 `npm run dev`，Vite 会把 `/api` 代理到 `127.0.0.1:8765`。
 
@@ -75,7 +75,7 @@ $body = @{
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/v1/operations -Headers $headers -ContentType application/json -Body $body
 ```
 
-相同 `Idempotency-Key` 返回原 Operation，不重复执行。操作状态为 `queued → running → success|failed`；服务重启时遗留 `running` 会重排为 `queued`。操作、事件和审计分别保存在迁移 0019 的三张表中。
+相同 `Idempotency-Key` 返回原 Operation，不重复执行。操作状态为 `queued → running → success|failed`；服务重启时遗留 `running` 会重排为 `queued`。操作、事件和审计分别保存在迁移 0019 的三张表中。当前不支持安全取消；运行中的操作只能等待完成，失败后按新 Operation 重试。
 
 ## 本地角色
 

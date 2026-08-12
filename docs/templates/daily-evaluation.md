@@ -31,7 +31,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 |  |  |  |  |  |  |  |
 
-结果类型建议：`confirmed / partially_confirmed / refuted / aborted_external / changed_after_report / expired_unknown`。当前仅做人工记录，不表示动态可靠度功能已经实现。
+结果类型建议：`confirmed / partially_confirmed / refuted / fabricated_or_unfounded / aborted_external / changed_after_report / expired_unknown / superseded`。Phase 14/15 的 Outcome 与可靠度快照已实现；填写后应通过 CLI 或控制台录入，模板只作为人工审核底稿。
 
 ## 汇总
 

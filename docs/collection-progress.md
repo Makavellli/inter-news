@@ -11,7 +11,7 @@
 | 只依赖数据库 `stage_runs/source_runs` | 已有表，零新增 | 长任务未提交前外部看不到实时状态；Web 查询需额外接口 | 不适合实时展示 |
 | 进度 JSON 文件 | 实现简单、跨进程可见、无需网络 | 单文件无历史；只适用于单实例 | 采用 |
 | 内存事件 + 日志 | 实现最简单 | 只能看日志，无法结构化消费 | 辅助 |
-| 进度服务/SSE/WebSocket | 最适合未来 Web 后台 | 需引入常驻服务，超出 MVP | 后续 V1 再评估 |
+| 进度服务/SSE/WebSocket | 适合浏览器持续观察 | 需要常驻 Web 进程 | Operation 事件已采用 SSE；runner 进度仍保留 JSON |
 
 ## 3. 实施内容
 
@@ -32,4 +32,4 @@ uv run club-news progress --club inter --date 2026-08-11
 
 - 仅支持单实例单任务进度；并发由 `job_locks` 保证。
 - 进度文件每次运行覆盖；如需历史，可归档到 `execution-report.json`。
-- V1 若做 Web 后台，可把 `ProgressTracker` 改为事件总线 + SSE 推送。
+- 本地控制台已通过 `/api/v1/runtime` 读取进度快照，并用 OperationEvent SSE 推送后台操作事件；`ProgressTracker` 与 OperationEvent 仍是两套通道，后续可在不破坏 JSON 兼容的前提下统一。

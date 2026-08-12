@@ -338,7 +338,7 @@ uv run pytest
 
 ### 补充标注与当前已知缺口（当前唯一允许推进的阶段）
 
-Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现；人工评测除现有五项门槛外，继续记录以下数据，为 Phase 17 规则提供训练/校准证据：
+Phase 11～16 已在当前代码基线实现；人工评测除现有五项门槛外，继续记录以下数据，为 Phase 17 规则提供训练/校准证据：
 
 - 当天主要 Editorial Context（转会窗口、赛前、比赛日、赛后、国家队窗口、大赛、普通日）；
 - 每个 Story 的期望模块、球队范围和排序是否合理；
@@ -355,7 +355,7 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
 - 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；0.11.0 已将 run 进度、卡片和执行报告路径统一为 `outputs/<date>/<club>/`。
 
-Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` 实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
+Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
 
 ---
 
@@ -367,9 +367,7 @@ Phase 11～16 已按用户指示在分支 `codex/docs-modular-editorial-plan` �
 
 ### 前置决策门
 
-- Phase 10 达到退出条件并由负责人批准继续产品化；
-- ADR-0012 从 Proposed 评审为 Accepted 或按评审结果修订；
-- 批准 Stage Artifact 保留期、默认输入选择和历史重放语义。
+- 历史决策（实施前）：负责人批准继续产品化，ADR-0012 转 Accepted，并批准 Stage Artifact 保留期、默认输入选择和历史重放语义。
 
 ### 节点任务
 

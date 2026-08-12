@@ -1,6 +1,6 @@
 # 需求与 MVP 技术设计审核
 
-> 本文记录 MVP 基线及其修订理由。Phase 11～16 的新增需求已实现（迁移 0012～0017，分支 `codex/docs-modular-editorial-plan`）；Phase 17 的新增需求仍为规划。详细功能与表结构见 `docs/design/modular-editorial-platform.md`，实施顺序见 `ROADMAP.md`。
+> 本文记录 MVP 基线及其修订理由。当前版本为 `0.11.0`：Phase 11～16（迁移 0012～0017）、A/B 实验（0018）与本地 Web 管理控制台（0019）已实现；Phase 17 仍为规划。详细功能与表结构见 `docs/design/modular-editorial-platform.md`，实施顺序见 `ROADMAP.md`。
 
 ## 1. 审核结论
 
@@ -15,7 +15,7 @@
 5. Phase 4～9：已完成（2026-08-10），实现来源追踪、Story、Fact、评分、日报/卡片与流水线编排。
 6. Phase 10：实现完成（2026-08-10），7～14 天影子运行观察待执行。
 
-2026-08-11 已完成下一阶段的文档规划：将固定 DailyReport 演进为 Stage Artifact、EditionSpec、多 Profile/模板、Editorial Context、模块化排序、转会 Claim/Outcome、信源候选审批及多渠道生产。该规划不改变 Phase 10 当前状态，也不表示相关代码已经实现。
+2026-08-11 已完成并实现固定 DailyReport 向 Stage Artifact、EditionSpec、多 Profile/模板、Editorial Context、模块化排序、转会 Claim/Outcome、信源候选审批和比赛/国家队结构化数据的演进。多渠道生产仍为 Phase 17 规划；这些扩展不替代 Phase 10 的 7～14 天观察验收。
 
 V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phase 2 开始实施。
 
@@ -92,7 +92,7 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 - 每次 Job 有状态、来源级结果、配置哈希、统计和错误摘要。
 - 默认人工审核；无来源事实为零，严重事实错误为零。
 
-### Should（MVP 后紧接）
+### Should（MVP 后紧接；当前均已实现基线）
 
 - Story 生命周期与 Daily Delta，避免连续多日重复写旧进展。
 - 来源健康度、重试、退避、限流、缓存与内容留存策略。
@@ -104,12 +104,12 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 - EditionProfile 将模块策略、排序、Prompt、布局和渠道规则组合为可配置预设。
 - Editorial Context、ContentModule 和可解释动态优先级；Confidence 与 Content Priority 保持独立。
 
-### Could（后续版本）
+### Could（原始后续范围；部分已实现）
 
-- 多俱乐部、多语言、Web 管理台。
-- TransferCase、TransferClaim、ClaimOutcome、可靠度快照和转会概率区间。
-- Web Search/引用链自动发现 SourceCandidate，但经 Dossier 与人工批准后才能启用。
-- 结构化赛程、首发、赛果、球员表现、国家队征召和合规社交素材。
+- 多俱乐部、多语言、远程多用户管理台。
+- TransferCase、TransferClaim、ClaimOutcome、可靠度快照和转会概率区间：已实现基线，仍待样本校准。
+- 引用链自动发现 SourceCandidate：已实现；Web Search 接入与具体候选启用仍需 Dossier、许可和人工批准。
+- 结构化赛程、首发、球员出场/归属和国家队征召：已实现确定性录入；第三方赛果/统计 Provider 与社交素材仍待批准。
 - 公众号草稿、音频、视频和经批准的有限发布。
 - OpenAI Responses API 与图像生成。
 - PostgreSQL、对象存储、队列和分布式 Worker。
@@ -127,7 +127,7 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 ### 产品化新增业务规则（Phase 11～17；Phase 11～16 已实现，Phase 17 规划）
 
 1. 模板与内容策略分离：视觉模板只改变呈现；内容模块、排序和语言风格分别配置。
-2. 不指定 Profile/模板时按 CLI→任务→Context→Club→全局顺序选择默认项，并记录选择原因。
+2. 不指定 Profile/模板时使用 `editorial.yaml` 全局默认项；CLI 可显式覆盖。任务/Context/Club 多级路由与 `selection_reason` 仍是后续增强，未实现前不得依赖。
 3. 同一俱乐部同一日期允许综合版、转会版、赛前版和赛后版并存，不得相互覆盖。
 4. 转会官宣在转会模块最高优先；官宣前消息必须保留来源限定和概率不确定性。
 5. 一线队、预备队/Primavera、青训等优先级配置化；女足使用独立策略，不默认归为青年层级。
@@ -155,12 +155,12 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 - [ ] 验证完整 `run` 的信源失败状态、required Source 降级和 Job 成功率口径；当前代码不应被假定已完整实现该门槛。
 - [ ] 确认人工平均审核时间目标及实际达成情况。
 - [ ] 补齐 Source Dossier 已知缺口、恢复演练和运行限制。
-- [ ] 负责人批准进入 Phase 11、继续维持人工日报或暂停项目。
+- [ ] 负责人基于 Phase 10 证据批准 MVP 1.0、继续维持人工日报或暂停项目；Phase 11～16 的领域代码已提前完成，不再把“进入 Phase 11”作为待办。
 
 ### Phase 17 前置决策（Phase 11～16 已实现）
 
-- [x] ADR-0012/0013/0014/0016 已 Accepted（Phase 11～14）；ADR-0015 待评审。
+- [x] ADR-0012～0016 已 Accepted，Phase 11～16 的领域能力已实现。
 - [x] Artifact 保留/历史重放/旧 DailyReport 兼容、首批 Profile/模块/排序、转会 Claim/Outcome 口径已实现并测试。
-- [ ] 批准信源 Discovery 候选→Dossier→人工批准流程与可靠度展示方式（Phase 15）。
-- [ ] 批准新数据 Provider、Search/社交 API、许可、预算和统计口径（Phase 16）。
+- [x] Discovery 候选→Dossier→人工批准流程与可靠度展示方式已按 ADR-0015 实现；具体新信源仍需逐项审批。
+- [x] Phase 16 的确定性录入与实体/来源契约已实现；第三方数据 Provider、Search/社交 API、许可和预算仍需逐项批准。
 - [ ] 批准公众号、TTS、视频素材、审核、发布、更正和撤回策略（Phase 17）。

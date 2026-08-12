@@ -4,7 +4,7 @@
 
 ### 已确认
 
-- 迁移版本：`0018`。
+- 迁移版本：`0019`。
 - 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
 - 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
@@ -16,6 +16,7 @@
 - Phase 15 表：`source_candidates`、`source_candidate_evidence`、`source_health_snapshots`、`reliability_snapshots`。
 - Phase 16 表：`fixtures`、`lineups`、`player_appearances`、`squad_memberships`、`national_team_callups`。
 - 自我进化表：`experiment_runs`（A/B 权重实验与裁决）。
+- 管理控制台表：`operation_requests`、`operation_events`、`audit_events`（持久化操作、SSE 事件与审计）。
 - 时间列统一 UTC；SQLite 通过 `UTCDateTime` 保持时区语义。
 
 ## 契约演进原则

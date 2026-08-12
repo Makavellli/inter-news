@@ -23,17 +23,17 @@
 | 配置 Draft/发布、远程认证 | 未实现 | YAML 只读；远程访问禁用，后续需独立决策 |
 | Phase 17 发布 | 未实现 | 不在本次集成范围 |
 
-## 1. 整改结论
+## 1. 整改结论与当前落地形态
 
 本项目不应把 UI 做成“在网页里拼 CLI 参数并解析终端输出”，而应建设一个面向编辑、运营和运维的控制台：CLI 与 Web API 共同调用同一套应用服务，所有长任务通过受控后台执行，所有节点通过统一契约暴露输入、输出、参数、版本、日志、指标和证据链。
 
-推荐目标形态：
+0.11.0 已按以下形态落地；标明“后续”的能力仍未实现：
 
 1. 保留当前模块化单体、SQLite、YAML 与 `outputs/`，第一阶段不引入 PostgreSQL、Redis、消息队列或分布式 Worker。
-2. 后端增加应用服务层、查询服务层和 Web API 适配器；CLI 只负责参数解析与结果展示。
-3. 增加基于 SQLite 的持久化操作队列与单 Worker，避免 HTTP 请求直接承载 30～120 秒任务。
-4. 前端采用类型化 SPA，围绕“运行监控、内容审阅、证据追踪、Edition 预览、配置治理、质量实验”组织页面。
-5. 先交付只读控制台，再开放可重算操作、人工审阅和配置发布；高风险操作必须有权限、确认、幂等和审计。
+2. 后端已增加查询/操作服务与 Web API 适配器，直接复用现有 pipeline/application 函数；CLI 保持兼容，尚未完成所有命令的统一 Command Service 抽取。
+3. 已增加基于 SQLite 的持久化操作队列与进程内单 Worker，避免 HTTP 请求直接承载 30～120 秒任务。
+4. 前端已采用 React/TypeScript/Vite SPA，围绕“运行监控、内容审阅、证据追踪、Edition 预览、只读配置、质量实验”组织页面。
+5. 已开放白名单可重算操作与现有人工动作；配置发布、远程协作和真实发布仍后续评审。高风险操作受权限、确认、幂等和审计约束。
 6. UI 首个业务目标应服务 Phase 10 影子运行：降低每日检查 SourceRun、节点结果、事实证据、人工评测和排序调整的成本，而不是提前实现 Phase 17 发布。
 
 ## 2. 现状基线与整改原因
@@ -42,7 +42,7 @@
 
 - 当前 Typer CLI 暴露 44 个叶子命令，覆盖流水线、配置、数据库、信源、Edition、审核、转会、比赛、可靠度和 A/B 实验。
 - `run` 固定编排 13 个节点：`collect → normalize → dedupe → provenance → stories → facts → score → classify → context → rank → edit → report → cards`。
-- 当前 SQLite 已迁移至 `0018`，应用表覆盖 Job/Stage/SourceRun、NewsItem、Story、Fact、Decision、Edition、Artifact、Context、Rank、Transfer、Discovery、Match、Quality 与 Experiment。
+- 当前 SQLite 已迁移至 `0019`，共 44 张表，除原有业务表外新增 `operation_requests/operation_events/audit_events`。
 - 静态参数由 17 份 YAML 管理，Pydantic 已提供字段类型、范围和跨文件引用校验，可作为 UI 表单 Schema 的主要来源。
 - `input_snapshots`、`stage_artifacts`、`stage_artifact_inputs`、EditionSpec 和 RenderArtifact 已具备部分输入快照与产物追踪基础。
 - `progress.json`、`execution-report.json`、Edition `manifest.json` 和数据库运行表已经提供一部分可观测数据。
@@ -51,25 +51,25 @@
 
 | 优先级 | 现状问题 | 对 UI 的影响 | 整改方向 |
 | --- | --- | --- | --- |
-| P0 | CLI 中重复包含配置加载、迁移、Session、Job/Stage 和业务调用 | Web 若复用 CLI 会产生双套逻辑或解析终端文本 | 抽取应用服务，CLI/API 共用 |
+| 部分关闭 | CLI 仍包含配置加载、迁移、Session、Job/Stage 编排 | Web 已直接复用现有业务函数且不解析 CLI 文本；全面 Command Service 抽取仍待后续 | 保持契约测试，逐步收敛应用服务 |
 | P0 | 只有部分独立命令创建 `job_runs/stage_runs` | UI 无法统一展示谁在何时执行了什么 | 所有有副作用操作统一进入 Operation/Job 审计 |
-| P0 | `STAGES` 只是字符串数组，`_dispatch` 为 `if/elif`，没有完整节点元数据 | 无法自动生成节点参数、输入输出和副作用说明 | 建立 `StageDefinition` 注册表 |
+| 已关闭（0.11.0） | runner 的 `STAGES` 仍是执行顺序数组 | Web 已以 13 个 `StageCapability` 暴露输入、输出、配置区和副作用 | runner 与 Web 注册表仍需契约测试防漂移 |
 | P0 | 当前 `stage_runs.stats` 多数只有耗时或简单计数 | 节点详情页无法解释输入、输出、跳过、警告和版本 | 扩展阶段运行契约与 Artifact 记录 |
-| P0 | 进度只写 `progress.json` 当前快照，没有历史事件流 | 刷新后只能看到最新状态，无法可靠回放执行过程 | 持久化 OperationEvent，SSE 推送 |
+| 已关闭（Operation） | runner 进度仍写 `progress.json` 快照 | `OperationEvent` 已追加写并由 SSE 回放；节点内细粒度事件仍有限 | 后续统一两类进度通道 |
 | P0 | 完整 `run` 未完整传播 all-failed/required Source；UI 可能显示“成功”但关键源失败 | 产生错误的绿色状态和发布暗示 | 先统一 Job/SourceRun 聚合与 `DEGRADED` 语义 |
 | P0 | `run --dry-run` 仍可能写文件 | UI 的“预览”按钮会误导用户 | 拆分文件沙箱或改名并明确副作用 |
 | P0 | 独立 `report` 会产出旧日报、Edition 和渲染；`run` 中 `report` 只产旧日报并渲染卡片，随后 `cards` 又重复渲染 | 同名操作结果不一致，产物关系混乱 | 统一 report/compose/render/cards 契约 |
 | 已关闭（0.11.0） | `outputs/<date>/inter/` 与进度/报告路径曾存在 `inter` 硬编码 | 多俱乐部切换时 UI 定位错误 | run 进度、卡片和执行报告已改为 `club_id` 与受控路径解析 |
-| P0 | 当前无身份、角色和统一审计；`operator` 是自由文本 | 无法安全开放审核、配置写回和数据库升级 | 最小身份模型 + RBAC + 审计日志 |
-| P0 | UI 若直接暴露 Manifest 的绝对路径，会有任意文件读取风险 | 产物预览和下载不安全 | 只通过 Artifact ID 和根目录白名单提供文件 |
+| 已关闭（本地模式） | 原系统没有身份、角色和统一审计 | 已实现请求头身份、五级 RBAC 与 `audit_events`；仅适用于回环单用户审计 | 远程访问前必须换成真实认证 |
+| 已关闭（0.11.0） | Manifest 绝对路径可能造成任意文件读取 | 只通过 Artifact ID 和 `outputs` 根目录白名单提供文件 | 保持路径穿越测试 |
 | P1 | YAML 目前基本只读，只有实验权重写回带备份 | “配置中心”缺少草稿、差异、校验、发布和回滚 | 增加配置草稿/修订服务，YAML 仍是事实源 |
-| P1 | 当前按字段名关键词脱敏，`min_shared_tokens`、`max_tokens` 会被误判为秘密 | UI 会隐藏正常业务参数 | 改为字段级敏感元数据，不靠宽泛关键词 |
-| P1 | Query Repository 只覆盖少量运行写入 | 列表、过滤、分页、聚合可能散落在路由层 | 建立只读查询服务和 DTO |
+| 已关闭（0.11.0） | 原字段名关键词脱敏会误判 `min_shared_tokens/max_tokens` | 当前脱敏逻辑已修正并有测试 | 后续继续向显式敏感元数据收敛 |
+| 部分关闭 | Query Repository 原来只覆盖少量运行写入 | `ConsoleService` 已提供分页 Run/Story 与各业务聚合查询；统一过滤/Problem Details 仍待补齐 | 扩充稳定 DTO 与列表契约 |
 | P1 | 历史 StageArtifact 只覆盖部分稳定产物 | 13 节点无法全部展示固定输入/输出 | 分阶段扩展 Artifact 类型和引用关系 |
 
-### 2.3 本次不做
+### 2.3 原方案边界与当前剩余非范围
 
-- 不实现 Web API、前端、Worker、数据库迁移和新命令。
+- 原方案梳理阶段不直接实现代码；0.11.0 随后已经实现 Web API、前端、Worker、迁移 0019 和 `club-news web`。
 - 不改变当前评分、排序、概率或可靠度算法。
 - 不自动提交或推送 Git，不替代 YAML 的静态配置事实源。
 - 不开放任意 Shell、SQL、文件路径或 Python 函数调用。
@@ -129,11 +129,11 @@ flowchart TD
 
 默认聚焦“今日 + 当前俱乐部”，展示：
 
-- 最近 Job 状态、当前节点、运行耗时、锁、配置 hash。
+- 最新 Job 状态、当前节点、运行耗时、锁、配置 hash。
 - 各 SourceRun 成功/失败、抓取数、新鲜度和健康度。
 - 13 节点状态条，失败、降级、警告和可重试入口。
 - 今日 NewsItem、Story、Fact、可发布 Decision、Rank、Edition 和 Render 数量。
-- 质量门槛、最近评测趋势、人工审核待办。
+- 质量门槛、近期评测趋势、人工审核待办。
 - 当前 Context 权重、活跃比赛/征召、转会 Case 摘要。
 - 明确的风险横幅：required Source 未实现、dry-run 文件副作用、排序/概率仍待校准等。
 
@@ -184,7 +184,7 @@ flowchart LR
   EI --> RA["Render Artifact"]
 ```
 
-推荐页面：
+当前已落地页面/视图：
 
 - NewsItem 列表/详情：原始与规范化字段对照、响应证据摘要、原始 URL、发布时间、hash。
 - Duplicate 候选：左右对比、命中理由、规则版本；当前只读，不增加未设计的合并动作。
@@ -200,7 +200,7 @@ flowchart LR
 - Edition 列表：日期、Profile、版本、快照、Context、状态、内容 hash。
 - Edition 详情：模块树、条目顺序、Fact/Source 引用、与另一 Edition 的差异。
 - Render 中心：模板/格式选择、Markdown 源码、HTML 沙箱预览、Manifest、文件 hash、下载。
-- A/B 对比：base/variant 模块、头条、顺序与权重差异；裁决与写回必须分成两次确认。
+- A/B 实验列表与操作入口已落地；完整 base/variant 可视化 Diff 仍由比较报告承载，裁决与写回保持受控能力。
 - 旧 `daily_reports` 放入“兼容产物”区域，不与 EditionSpec 混为同一种对象。
 
 ### 4.5 其他业务中心
@@ -249,28 +249,27 @@ flowchart LR
 | Match | `match add-fixture`、`add-lineup`、`add-callup`、`add-squad`、`list` | 比赛与国家队 | 结构化录入 / 只读 |
 | Experiment | `experiment run`、`list`、`decide`、`report` | 质量与实验 | 后台生成、裁决、配置写回 |
 
-整改完成后，每个叶子操作都必须在“能力清单”中声明：参数 Schema、权限、是否只读、是否需要网络、是否后台执行、幂等策略、输入/输出类型、危险等级和确认文案。UI 只能渲染白名单能力，不接受任意命令字符串。
+0.11.0 的每个叶子操作已在能力清单中声明参数 Schema、权限、只读/写入类型、网络、后台执行和危险等级；写操作统一使用幂等键入队。Stage 的输入/输出类型由独立 13 节点注册表声明。UI 只渲染白名单能力，不接受任意命令字符串。
 
 除 44 个 CLI 叶子命令外，仓库还存在未独立暴露的内部能力，例如 `cards` 节点、`add_appearance`、Artifact 保留清理和锁心跳/释放。整改时应逐项判断其产品语义：需要用户操作的能力进入白名单；纯内部维护函数继续隐藏。不能因为函数存在就自动在 UI 中生成按钮。
 
-## 7. 目标技术架构
+## 7. 已实现技术架构与后续边界
 
 ### 7.1 推荐技术选择
 
-| 层 | 推荐 | 原因 |
+| 层 | 当前选择 | 说明 |
 | --- | --- | --- |
 | API | FastAPI + Pydantic | 与现有 Pydantic/SQLAlchemy/Python 类型体系一致，可生成 OpenAPI |
-| Application | 纯 Python Command/Query Service | CLI 与 API 共享，不绑定 Typer/FastAPI |
-| Worker | 单独 Python 进程 + SQLite 持久化队列 | 适合当前单机规模，重启不丢请求，不提前引入 Redis |
+| Application | `ConsoleService` 查询/操作层 + 现有 Pipeline 函数 | API 不解析 CLI 文本；全面 Command Service 抽取仍可继续 |
+| Worker | Web 进程内单线程 Worker + SQLite 持久化队列 | 适合当前单机规模，重启重排队，不提前引入 Redis |
 | 实时更新 | SSE + 常规轮询回退 | 当前主要是单向进度推送，复杂度低于 WebSocket |
 | Frontend | React + TypeScript + Vite | 适合复杂后台、类型化 API、DAG 与证据图交互 |
-| UI 组件 | Ant Design 类后台组件库 | 表格、表单、步骤条、抽屉和权限状态成熟 |
-| 图表 | ECharts | 质量趋势、权重、分项和健康度 |
-| DAG/关系图 | React Flow 类库 | 流水线、Artifact DAG、Provenance/Fact 证据链 |
+| UI 组件 | 自有 React/CSS 组件 | 当前未引入 Ant Design，保持依赖克制 |
+| 图表/DAG | 原生 CSS/组件 | 当前以状态链、看板和简单趋势呈现；复杂交互图仍后续 |
 | 数据 | SQLite + SQLAlchemy + Alembic | 保持当前部署形态；容量证据出现后再评估 PostgreSQL |
 | 配置 | YAML + Pydantic JSON Schema + Git | 保持静态配置事实源与可 diff/回滚能力 |
 
-前端框架是推荐项而非已批准决策。实施前应根据维护者前端经验确认 React 或 Vue；无论选择哪一个，后端契约和应用服务整改不应改变。
+React 19 + TypeScript + Vite 已在 0.11.0 落地；后端契约与应用服务不得依赖具体前端框架。
 
 ### 7.2 组件关系
 
@@ -305,9 +304,9 @@ flowchart LR
 
 ## 8. 应用、节点与 API 契约
 
-### 8.1 StageDefinition 注册表
+### 8.1 StageCapability 注册表
 
-建议为每个稳定节点声明：
+当前 `StageCapability` 已声明 `id/label/description/input_types/output_types/config_sections/side_effects/supports_resume/supports_retry`。下列仍是后续可扩展字段：
 
 ```text
 id / label / description
@@ -320,12 +319,9 @@ idempotency_strategy / failure_policy
 handler
 ```
 
-注册表同时生成：
+当前注册表用于 API `meta` 和 UI 节点说明；后续可进一步生成：
 
 - CLI 参数校验的公共 Schema。
-- API `capabilities` 响应。
-- UI 节点说明、表单和按钮状态。
-- 文档中的节点契约清单。
 - 契约测试参数集。
 
 ### 8.2 OperationRequest
@@ -374,13 +370,13 @@ handler
 
 ## 9. 建议数据模型调整
 
-以下均为规划，实施时必须通过新的 Alembic 迁移和 ADR：
+前三张表已由迁移 0019 实现；其余仍为规划，实施时必须通过新的 Alembic 迁移和 ADR：
 
 | 表/调整 | 用途 |
 | --- | --- |
-| `operation_requests` | 持久化 UI/API 操作、参数、actor、幂等键、队列和结果引用 |
-| `operation_events` | 追加写状态、进度、警告、日志摘要和阶段事件，供 SSE/回放 |
-| `audit_events` | 统一记录人工动作、审批、配置发布、数据库升级和高风险操作 |
+| `operation_requests`（已实现） | 持久化 UI/API 操作、参数、actor、幂等键、队列和结果引用 |
+| `operation_events`（已实现） | 追加写状态、消息和结果事件，供 SSE/回放 |
+| `audit_events`（已实现） | 统一记录操作、结果和 before/after 摘要 |
 | `config_drafts` | 保存基于某个 config hash 的草稿、patch、校验结果和状态 |
 | `config_revisions` | 保存发布后的文件 hash、操作者、来源、备份引用和 Git 状态 |
 | 扩展 `stage_runs` | 增加 attempt、input/output refs、warnings、worker、参数快照等结构化字段 |
@@ -392,9 +388,9 @@ handler
 
 ### 10.1 三种视图
 
-1. Effective：合并环境覆盖后的脱敏有效配置，只读。
-2. Source：按 YAML 文件展示 Git 管理的原始配置。
-3. Draft：基于指定 config hash 的编辑草稿，允许表单/YAML 双视图。
+1. Effective（已实现）：合并环境覆盖后的脱敏有效配置，只读。
+2. Source（规划增强）：按 YAML 文件展示 Git 管理的原始配置。
+3. Draft（规划增强）：基于指定 config hash 的编辑草稿，允许表单/YAML 双视图。
 
 ### 10.2 配置发布流程
 
@@ -440,62 +436,59 @@ flowchart LR
 
 ### 11.3 审计
 
-审计事件至少包含：actor、角色、action、target、before/after、reason、request_id、operation_id、配置 hash、时间和结果。审计记录追加写，业务页面的“最近操作”只是视图，不替代审计表。
+审计事件至少包含：actor、角色、action、target、before/after、reason、request_id、operation_id、配置 hash、时间和结果。审计记录追加写，业务页面的“近期操作”只是视图，不替代审计表。
 
 ## 12. 分阶段实施计划
 
-实施前先由负责人确认是否把本方案作为独立 UI 整改轨道写入 `ROADMAP.md`。建议按以下可验证增量推进：
+负责人已批准本地 UI 整改轨道并完成 0.11.0 基线。以下按当前状态记录已交付与剩余工作：
 
 ### UI-0：契约与语义收口（P0）
 
-目标：不做页面，先让同一操作只有一套业务语义。
+状态：部分完成。
 
-- 新增 Proposed ADR：Web/API 边界、后台执行、配置写回与身份模式。
-- 抽取 Application Command/Query Service；CLI 行为保持兼容。
-- 建立 44 操作能力清单与 13 节点 `StageDefinition`。
-- 统一所有写操作的 Job/Stage/actor/参数审计。
-- 关闭或明确 feature flag：required Source/DEGRADED、dry-run 文件副作用、report/compose/render/cards 语义、`inter` 路径硬编码。
-- 修复字段级脱敏，建立安全 Artifact Resolver。
+- ADR-0017 已 Accepted，冻结本地 Web/API、后台队列、配置只读和身份边界。
+- 已建立 44 操作能力清单与 13 节点 `StageCapability`，CLI 行为保持兼容。
+- Web 写操作已统一进入 Operation/actor/参数审计；CLI 原生动作仍保留各自既有审计模型。
+- `club_id` 路径、脱敏和安全 Artifact Resolver 已关闭；required Source/DEGRADED、dry-run 文件副作用与 report/cards 重复渲染仍未关闭。
 
-退出条件：CLI 回归通过；同一服务可被 CLI 与测试直接调用；能力清单覆盖率 100%；四项已知运行语义有明确结论。
+剩余退出条件：统一 CLI/API Command Service 的范围与契约测试；关闭三项既有运行语义缺口。
 
 ### UI-1：只读可观测控制台
 
-目标：先让 Phase 10 的每日运行可看、可查、可追溯。
+状态：基线已完成。
 
-- Read-only API、OpenAPI、分页 Query Service。
-- 总览、运行列表/详情、13 节点 DAG、SourceRun、日志摘要。
+- Read-only API、OpenAPI、Run/Story 分页 Query。
+- 总览、运行列表/详情、13 节点状态链、SourceRun 与统计摘要。
 - Content 主链路查询与 Edition/Artifact 安全预览。
-- 配置 Effective/Source 只读页、质量趋势、系统状态。
+- 配置 Effective 只读页、质量趋势和系统状态；Source 原文件视图仍待增强。
 - 历史缺失字段用“未记录”展示。
 
-退出条件：无需 CLI/SQLite 浏览器即可完成每日影子运行检查；UI 无数据库/YAML/文件写操作。
+后续增强：统一 Problem Details、更多列表筛选/分页、节点事件和 Artifact 覆盖。
 
 ### UI-2：后台执行与重放
 
-目标：安全启动和观察流水线及可重算节点。
+状态：基线已完成。
 
 - `operation_requests/events`、单 Worker、SSE、幂等和资源锁。
 - 允许 `run`、独立节点、source test、compose、render、health、reliability、experiment run。
 - 风险分级、参数表单、执行前摘要、可重试/可恢复判断。
-- 输入快照选择、从节点重跑和新旧运行对比。
+- 已可通过能力参数发起运行/节点/Edition 操作；可视化快照选择、从节点重跑向导和新旧运行 Diff 仍待增强。
 
-退出条件：浏览器刷新/服务重启不丢操作状态；重复提交不重复执行；CLI/API 对同一输入产生等价结果。
+已满足持久化、重启重排队与幂等提交；CLI/API 等价性需继续扩大契约测试覆盖。
 
 ### UI-3：编辑与人工审核工作台
 
-目标：把人工判断变为结构化、可审计操作。
+状态：部分完成。
 
-- ReviewAction、Context override、Claim Outcome、Candidate add/approve、Gold Set 表单。
-- Story/Fact/Evidence 三栏审阅，Rank 模块看板和分项解释。
-- Edition 对比、渲染预览、审核待办。
-- 所有动作带 actor、reason、before/after 和并发控制。
+- ReviewAction、Context override、Claim Outcome、Candidate add/approve 和 Evaluation 已映射为白名单操作。
+- Story/Fact/Evidence 详情、Rank 分项、Edition 模块和 RenderArtifact 已可查看。
+- 专用三栏审阅、Edition 可视化 Diff、审核待办和并发版本控制仍待增强。
 
 退出条件：人工调整率、审核耗时和原因可统计；UI 不允许绕过事实、来源和发布资格守卫。
 
 ### UI-4：配置治理与实验闭环
 
-目标：安全地“看参数—改草稿—验证—实验—批准—写回”。
+状态：Effective 配置只读与现有 A/B 操作已完成；Draft/发布治理未实现。
 
 - Schema 表单、跨引用组件、YAML 高级模式。
 - Draft、Diff、Impact、Validation、Revision、Rollback。
@@ -519,22 +512,18 @@ flowchart LR
 
 ### P0：没有这些能力就不开放写操作
 
-1. Application Service 抽取，CLI/API 禁止双实现。
-2. 44 操作能力清单与 13 节点契约注册表。
-3. 所有写操作统一 Operation/Job/Stage 审计。
-4. required Source、partial/degraded 状态聚合。
-5. dry-run 文件副作用隔离或显式改名。
-6. report/compose/render/cards 语义和重复渲染收口。
-7. `club_id` 输出路径去硬编码与安全 Artifact Resolver。
-8. 字段级脱敏、最小身份/RBAC、风险分级。
+1. required Source、partial/degraded 状态聚合。
+2. dry-run 文件副作用隔离或显式改名。
+3. report/compose/render/cards 语义和重复渲染收口。
+4. 扩大 CLI/API 共享 Application Service 与等价性契约测试。
+5. 统一 Problem Details、分页/筛选和并发版本控制。
 
 ### P1：形成可用控制台
 
-1. Read-only Query API 和分页/筛选 DTO。
-2. 总览、运行 DAG、内容证据链、Edition/Artifact 预览。
-3. SQLite 操作队列、Worker、SSE、幂等、重试。
-4. 人工审核、Context、Outcome、Evaluation 表单。
-5. 配置只读视图、质量和健康度趋势。
+1. 可视化输入快照选择、从节点重跑与运行/Edition Diff。
+2. 专用审核工作台、待办、原因统计和并发控制。
+3. 更多节点 Artifact/事件覆盖与 Source 原文件视图。
+4. UI E2E、SSE 断线重连和可访问性回归。
 
 ### P2：治理与协作增强
 
@@ -544,6 +533,8 @@ flowchart LR
 4. Phase 17 渠道生产和发布审批。
 
 ## 14. 测试与验收
+
+以下是完整整改轨道的验收清单。0.11.0 已覆盖能力/节点契约、查询、Operation 幂等与恢复、Artifact 路径、脱敏、前端 lint/test/build 和本地浏览器冒烟；配置草稿、取消、复杂并发与完整 UI E2E 对应尚未实现的增强项。
 
 ### 14.1 后端
 
@@ -575,33 +566,27 @@ flowchart LR
 - 配置改变前可看到 Diff 与影响，改变后可审计、验证和恢复。
 - UI 不绕过低可信头条守卫、Source Dossier、人工审核或未来发布闸门。
 
-## 15. 关键决策门与待确认项
+## 15. 已决策边界与待确认项
 
-实施前需要负责人确认：
+0.11.0 已决策：仅本机回环、单用户本地审计、React、配置只读、`db upgrade` 仅 SystemAdmin 能力、Phase 17 不随 UI 自动进入开发。仍需确认：
 
-1. 首期部署是仅本机回环访问，还是需要局域网/公网访问；这决定认证和运维范围。
-2. 首期用户是单人还是多人；若多人，需要确认角色、审批和审计保留期。
-3. 前端团队更熟悉 React 还是 Vue；建议技术不应凌驾于维护能力。
-4. 配置中心首期是否只读；建议写回能力延后到 UI-4。
-5. UI 是否允许查看来源全文；需要结合来源 ToS、版权与留存政策确认。
-6. 哪些阶段允许安全取消，哪些只能等待完成或下次重跑。
-7. `db upgrade` 是否允许从 UI 执行；建议本地 SystemAdmin 可用，远程部署默认关闭。
-8. 是否把 UI-0/UI-1 作为 Phase 10 的辅助整改轨道写入 ROADMAP；未经确认不实施。
-9. Phase 17 的公众号、音视频和发布不随本方案自动进入开发。
+1. 是否需要局域网/公网或多人协作；如需要，必须先设计真实认证、会话/CSRF、TLS、权限与审计保留期。
+2. 配置 Draft/Diff/发布/回滚的责任人与 Git 工作流。
+3. 来源全文在 UI 的展示与留存是否满足各 Source 的 ToS/版权边界。
+4. 哪些阶段允许安全取消，哪些只能等待完成或下次重跑。
+5. Phase 17 的公众号、音视频、素材许可、审核与撤回策略。
 
-## 16. 推荐的首个实施迭代
+## 16. 下一整改迭代建议
 
-如果方案获批，首个迭代只做 UI-0 的最小纵切，不做漂亮大屏：
+0.11.0 已完成首个纵切。下一迭代应优先解决状态可信度与验证缺口：
 
-1. 形成 ADR，冻结 Operation/Stage/Artifact/API 边界。
-2. 抽取 `run`、单节点和查询的 Application Service。
-3. 建立能力清单，先覆盖 `run/collect/normalize/.../cards` 13 节点。
-4. 统一 Job/Stage 记录，补足输入引用、参数、版本、计数和警告。
-5. 解决 required Source、dry-run、report/cards、`inter` 路径四个阻断项。
-6. 交付只读 API 原型：运行列表、运行详情、节点详情、SourceRun、Story→Evidence 链路。
-7. 通过 CLI 回归、离线 API 测试和安全路径测试后，再进入 UI-1 页面开发。
+1. 解决 required Source/DEGRADED、dry-run 与 report/cards 三个主业务阻断项。
+2. 为 CLI/API 等价性、Operation 恢复、SSE 重连和关键页面补足契约/E2E 测试。
+3. 扩展 StageRun/Artifact 的输入引用、参数、计数、警告与事件覆盖。
+4. 增加输入快照选择、从节点重跑与运行/Edition Diff。
+5. 再评审配置 Draft/发布；未获批前继续保持只读。
 
-这样首个可见版本虽然功能克制，但数据是真实、状态可信、后续不会因 CLI 与 UI 双套逻辑而返工。
+该顺序直接服务 Phase 10：先让绿色状态可信，再提高操作效率。
 
 ## 17. 证据来源
 
@@ -616,11 +601,9 @@ flowchart LR
 
 ### 推断/建议
 
-- FastAPI、React、SSE、SQLite 持久化 Worker 是基于现有技术栈与当前单机规模的推荐，不是已批准架构。
-- 角色划分、页面导航和新增表是本方案建议，实施前必须评审。
+- 配置 Draft、多用户远程访问、复杂 DAG/证据图和 Phase 17 页面仍是建议，尚未批准实现。
 
 ### 当前最需人工优先校验
 
-- UI 是否主要服务单人影子运行，还是立即面向团队协作。
-- UI-0/UI-1 是否允许在 Phase 10 观察期作为辅助整改推进。
-- 配置写回、数据库升级和历史全文展示的权限与合规边界。
+- Phase 10 是否按手册持续录入 7～14 天样本，以及 SourceRun 风险是否被每天人工核查。
+- 配置写回、远程协作和历史全文展示的权限与合规边界。

@@ -8,9 +8,10 @@ flowchart TD
   B --> C["去重与出处关系"]
   C --> D["Story 生命周期"]
   D --> E["Fact + Evidence"]
-  E --> F["评分与中文编辑"]
-  F --> G["DailyReport JSON"]
-  G --> H["Markdown / HTML / Card"]
+  E --> F["评分 + 分类 / Context / Rank"]
+  F --> G["中文编辑 + InputSnapshot"]
+  G --> H["EditionSpec / DailyReport 兼容"]
+  H --> I["RenderArtifact / MD / HTML / Card"]
 ```
 
 ### 已确认
@@ -20,9 +21,9 @@ flowchart TD
 - AI 和调度均可替换；证据：`docs/adr/0003-ai-and-scheduling-boundaries.md`。
 - SQLite 通过 Alembic 迁移演进；证据：`docs/adr/0004-sqlite-and-migrations.md`。
 - 来源追踪、Story、Fact、评分、日报与流水线编排决策见 `docs/adr/0005..0011`。
-- Phase 1～9 已实现；Phase 10 影子运行观察待执行。
+- Phase 1～16、A/B 实验与本地 Web 管理控制台已实现；Phase 10 影子运行观察待执行。
 
-## Phase 17 规划视角
+## 模块化内容与 Phase 17 规划视角
 
 ```mermaid
 flowchart TD
@@ -34,7 +35,7 @@ flowchart TD
   D --> E3["Video"]
 ```
 
-规划的核心变化是增加 StageArtifact 固定输入，以 EditionSpec 分离“选择什么内容”和“如何呈现”。详细设计见 `docs/design/modular-editorial-platform.md`，Proposed 决策见 ADR-0012～0015。
+StageArtifact 固定输入、EditionSpec 分离“选择什么内容”和“如何呈现”以及 Context/Ranking 已由 Phase 11～16 实现；图中的 WeChat、Audio、Video 仍属 Phase 17 规划。详细设计见 `docs/design/modular-editorial-platform.md`，已接受决策见 ADR-0012～0016。
 
 ### 关键依赖纪律
 

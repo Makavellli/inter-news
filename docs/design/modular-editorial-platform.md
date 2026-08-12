@@ -37,8 +37,8 @@ Phase 17 不因本设计自动获得以下授权：
 
 ### 3.1 已确认的当前能力
 
-- `collect`、`normalize`、`dedupe`、`provenance`、`stories`、`facts`、`score`、`edit`、`report` 已暴露独立 CLI。
-- `run` 固定执行 collect→normalize→dedupe→provenance→stories→facts→score→edit→report→cards，并支持 `--resume-from` 与 `--dry-run`。
+- `collect`、`normalize`、`dedupe`、`provenance`、`stories`、`facts`、`score`、`classify`、`context`、`rank`、`edit`、`report` 已暴露独立 CLI。
+- `run` 固定执行 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards，并支持 `--resume-from` 与 `--dry-run`。
 - `StoryDecision` 已分离 Confidence 与 Importance。
 - `DailyReport` 先生成结构化 JSON，再确定性渲染 Markdown、HTML 和卡片。
 - 来源、记者和评分已有 YAML 配置入口；运行数据保存在 SQLite。
@@ -59,25 +59,18 @@ Phase 11/12 已解决：
 - 官方来源判定改为 Source `authority` 角色；中文编辑系统 Prompt 迁入注册表；`report` 保留为旧日报+默认 Edition 的兼容入口。
 - `run` 全流水线已接入 `classify → context → rank`（13 节点），Story 重建后自动补算 Phase 13 产物；中文编辑带重试与单篇归因。
 
-Phase 17 仍存在的缺口：
+当前仍存在的缺口：
 
-- 当前 Importance 主要由静态类别权重决定，没有 Editorial Context、时效、变化量、球队范围和多样性规则。
-- Reporter 可靠度配置是待校准占位值，没有 Claim 结果、样本量、时间窗口和可信区间。
-- 尚无赛程、阵容、出场、国家队征召、社交帖子等结构化证据模型。
-- 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
+- 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样完整汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
 - `--dry-run` 回滚数据库事务，但 Report/Render 文件写入不是数据库事务的一部分，当前不能视为完全无副作用预览。
-- `report` 阶段会生成卡片，随后 `cards` 阶段再次渲染；卡片尚无独立 CLI，阶段边界待澄清。
-- Renderer 输出路径仍含 `club_id` 目录假设，多俱乐部前需改为 `club_id` 配置化路径。
-- Reporter 可靠度配置是待校准占位值，没有 Claim 结果、样本量、时间窗口和可信区间。
-- 尚无赛程、阵容、出场、国家队征召、社交帖子等结构化证据模型。
-- 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
-- `--dry-run` 回滚数据库事务，但 Report/Render 文件写入不是数据库事务的一部分，当前不能视为完全无副作用预览。
-- `report` 阶段会生成卡片，随后 `cards` 阶段再次渲染；卡片尚无独立 CLI，阶段边界需要在 Phase 11 澄清。
-- Scorer 官方来源判断、中文编辑系统 Prompt、Renderer 品牌与输出路径仍包含 Inter 假设；后续必须分别改为 Source role、PromptProfile、Template/Club 配置和 `club_id` 路径。
+- `report` 阶段会生成卡片，随后 `cards` 阶段再次渲染；卡片尚无独立 CLI，阶段边界需要在 Phase 10 收口。
+- Phase 13 排序、Phase 14 概率与 Phase 15 可靠度模型已实现但仍是待校准初值；需要影子运行标注与 Claim Outcome 样本。
+- Phase 16 已提供赛程、阵容、出场、归属和征召的确定性录入模型；第三方统计/赛果 Provider、发布会转录与社交 Evidence 仍需合规和数据口径决策。
+- 0.11.0 已实现回环本地控制台；配置 Draft/发布、远程多用户认证和 Phase 17 发布仍未实现。
 
 因此，后续必须先建立契约和编辑中间层，再接公众号、音频、视频或自动发布。
 
-## 4. 目标架构
+## 4. 当前内容架构与 Phase 17 扩展
 
 ```mermaid
 flowchart LR
@@ -118,6 +111,8 @@ flowchart LR
 
 “有独立 CLI”不等于“节点真正独立”。每个稳定阶段必须声明并持久化以下契约：
 
+当前已用 `StageCapability` 描述 13 节点的输入/输出类型、配置区和副作用，并为 compose/Edition/Render 建立输入快照与 Artifact DAG；下表是完整节点契约的目标，collect～edit 尚未全部持久化这些字段。
+
 | 字段 | 含义 |
 | --- | --- |
 | `stage_id` | 稳定阶段 ID，例如 `context`、`compose`、`render` |
@@ -156,13 +151,13 @@ flowchart LR
 
 ### 5.2 目标命令语义
 
-以下命令是规划接口，不是当前可用命令：
+以下示例中 `compose`、`render` 已可用；统一的 `stage run` 仍是规划接口：
 
 ```powershell
 club-news stage run context --club inter --date 2026-08-11 --input-run-id <run>
-club-news compose --club inter --date 2026-08-11 --profile matchday-preview
-club-news render --edition-id <edition> --template wechat-black-blue --format html
-club-news render --edition-id <edition> --template daily-clean --format markdown
+club-news compose --club inter --date 2026-08-11 --profile daily-default
+club-news render <edition> --template inter-navy --format html
+club-news render <edition> --template daily-clean --format md
 ```
 
 兼容策略：保留当前独立命令；`report` 在迁移期作为 `compose + default render` 的快捷入口。旧 `daily_reports` 在 EditionSpec v1 稳定并完成兼容迁移前继续可读，不做破坏性替换。
@@ -198,6 +193,8 @@ edition_profile
 
 ### 6.2 Profile 选择优先级
 
+以下是目标优先级；当前实现仅支持 CLI 显式指定，其次使用 `editorial.yaml` 的全局 `default_profile`。任务/Context/Club 多级路由和 `selection_reason` 尚未实现。
+
 ```text
 CLI 显式指定
 > 调度任务指定
@@ -206,22 +203,22 @@ CLI 显式指定
 > 全局默认 profile
 ```
 
-每次选择必须保存 `selection_reason`。人工覆盖必须保存操作者、原因和失效时间。
+目标实现中每次自动选择都必须保存 `selection_reason`，人工覆盖必须保存操作者、原因和失效时间；当前不得把该目标描述成已落库能力。
 
-### 6.3 建议配置文件（规划）
+### 6.3 配置文件：当前实现与规划
 
-| 文件 | 职责 |
-| --- | --- |
-| `config/editorial.yaml` | 模块注册、球队范围、人工政策 |
-| `config/contexts.yaml` | 情境信号、窗口和叠加规则 |
-| `config/ranking.yaml` | 强规则、层级、分项权重 |
-| `config/edition_profiles.yaml` | Profile 组合与默认项 |
-| `config/templates.yaml` | 模板注册、Renderer 与版本 |
-| `config/channels.yaml` | 渠道能力、长度、审核与发布限制 |
-| `config/reliability.yaml` | 先验、评价窗口、最小样本量 |
-| `config/prompts.yaml` | Prompt ID、版本、输入/输出 Schema |
+| 文件 | 状态 | 职责 |
+| --- | --- | --- |
+| `config/editorial.yaml` | 已实现 | Profile、模块、容量、模板注册与默认项 |
+| `config/contexts.yaml` | 已实现 | 情境信号、窗口和叠加规则 |
+| `config/ranking.yaml` | 已实现 | 强规则、层级、分项权重 |
+| `config/reliability.yaml` | 已实现 | 先验、评价窗口、最小样本量 |
+| `config/prompts.yaml` | 已实现 | Prompt ID、版本、输入/输出 Schema |
+| `config/channels.yaml` | Phase 17 规划 | 渠道能力、长度、审核与发布限制 |
 
-示例仅表示目标 Schema：
+早期设计中的独立 `edition_profiles.yaml/templates.yaml` 已合并进 `editorial.yaml`，不得再按规划示例假定其存在。
+
+以下示例仅用于说明 Profile 组合概念，不是当前 `editorial.yaml` 的可直接复制 Schema：
 
 ```yaml
 schema_version: 1
@@ -571,9 +568,9 @@ EvidenceItem
 - 不采集私人账号、删除后绕过访问的内容或超出合理新闻用途的个人信息。
 - 图片和视频需要单独的授权/引用状态，能读到不代表能再发布。
 
-## 14. 建议数据表
+## 14. 数据表基线与 Phase 17 规划
 
-所有表均为规划建议，实际实施必须通过新的 Alembic 迁移和 ADR；不得一次性创建全部表。
+14.1～14.5 中除 `publication_records` 外的表已通过迁移 0012～0017 实现；字段表保留设计意图摘要，精确 Schema 以 `src/club_news/storage/models.py` 与 Alembic 为准。`publication_records` 和媒体 Artifact 仍是 Phase 17 规划，实施时必须新增迁移和 ADR。
 
 ### 14.1 阶段与 Artifact（Phase 11）
 
@@ -684,7 +681,7 @@ EvidenceItem
 
 ## 15. 输出目录与版本
 
-规划目录：
+当前 Edition/Render 基本采用以下目录；`audio/video` 子目录仍是 Phase 17 规划：
 
 ```text
 outputs/<date>/<club>/
@@ -785,20 +782,20 @@ EditionSpec
 - 人工 ReviewAction 记录只保存必要身份标识，不记录无关个人数据。
 - 媒体素材必须保存许可、署名、有效期和使用渠道；缺失时只能使用自有模板资产。
 
-## 20. 分阶段实施与退出条件
+## 20. 分阶段状态与退出条件
 
 详细顺序以 `ROADMAP.md` 为准，功能依赖如下：
 
 | 阶段 | 核心增量 | 主要表/契约 | 退出条件摘要 |
 | --- | --- | --- | --- |
 | Phase 10 | 影子运行与标注 | 现有质量表 + 扩展人工模板 | 连续质量门槛达标 |
-| Phase 11 | 阶段 Artifact 与 EditionSpec | stage_artifacts、edition_runs | 可固定输入重放；旧日报兼容 |
-| Phase 12 | Profile、Prompt、模板与多渲染 | edition_modules/items、render_artifacts | 同一 Edition 两模板稳定输出 |
-| Phase 13 | Context、模块和动态排序 | classification/context/rank | 人工标注集上排序提升且可解释 |
-| Phase 14 | TransferCase/Claim/Outcome | transfer_* | 异常终局不误罚来源；概率可回放 |
-| Phase 15 | Discovery 与动态可靠度 | source_candidates、reliability_* | 无自动启用；样本量与区间可见 |
-| Phase 16 | Match/国家队/社交证据 | fixtures、lineups、appearances 等 | 模块事实完全可追溯 |
-| Phase 17 | 公众号、音频、视频与发布 | publication_records、媒体 Artifact | 草稿优先、审核闸门和失败审计有效 |
+| Phase 11（已实现） | 阶段 Artifact 与 EditionSpec | stage_artifacts、edition_runs | 已支持固定输入重放；旧日报兼容 |
+| Phase 12（已实现） | Profile、Prompt、模板与多渲染 | edition_modules/items、render_artifacts | 已支持同一 Edition 多模板稳定输出 |
+| Phase 13（已实现，待校准） | Context、模块和动态排序 | classification/context/rank | 功能完成；排序标注集仍需批准 |
+| Phase 14（已实现，待校准） | TransferCase/Claim/Outcome | transfer_* | 异常终局口径与概率回放已实现 |
+| Phase 15（已实现，待积累样本） | Discovery 与动态可靠度 | source_candidates、reliability_* | 无自动启用；样本量与区间可见 |
+| Phase 16（已实现基线） | Match/国家队结构化数据 | fixtures、lineups、appearances 等 | 确定性录入可追溯；第三方 Provider 待批准 |
+| Phase 17（规划） | 公众号、音频、视频与发布 | publication_records、媒体 Artifact | 草稿优先、审核闸门和失败审计有效 |
 
 ## 21. 验收场景
 
@@ -815,10 +812,9 @@ EditionSpec
 
 ## 22. 待确认决策
 
-实施相应 Phase 前必须确认：
+Phase 11～16 的基础实现已经完成；下列仍需在相应扩展或 Phase 17 前确认：
 
-- 首批 EditionProfile 名称、默认模块容量和编辑风格。
-- 球队范围权重，尤其女足与青训的独立展示策略。
+- 新增 EditionProfile、模块容量、球队范围权重与编辑风格的校准结果。
 - 比赛和球员数据 Provider、许可、成本和统计口径。
 - Reporter/Organization 信誉是否仅内部使用，以及人工申诉/修订流程。
 - 转会概率是否对外展示数值、区间还是等级。
@@ -836,7 +832,7 @@ EditionSpec
 
 ### 规划决策
 
-- 暂无 Proposed ADR；Phase 16/17 启动时按需新增。
+- 暂无 Proposed ADR；Phase 17 启动时按需新增。
 
 ### 待确认
 

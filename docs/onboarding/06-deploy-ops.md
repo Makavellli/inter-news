@@ -25,6 +25,18 @@ uv run club-news db status
 uv run pytest
 ```
 
+本地控制台需额外安装 Node.js 20.19+ 并构建前端：
+
+```powershell
+Set-Location web
+npm install
+npm run build
+Set-Location ..
+uv run club-news web
+```
+
+默认仅监听 `http://127.0.0.1:8765`；不得通过修改 host 检查直接改成远程后台。
+
 - `collect`：采集并写入 `news_items` / `retrieved_artifacts`。
 - `normalize`：重算 URL/正文规范化与 `body_hash`（按规则版本幂等）。
 - `dedupe`：生成精确去重候选（只标记，不合并）。
@@ -42,11 +54,12 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 - 稳定本机：系统任务计划/cron 调用同一 CLI。
 - 后续服务器：容器或 CI 调度，需单独 ADR。
 
-## 尚未实现的运维规划
+## 仍待补齐的运维规划
 
-- Source health、延迟、采集量、去重候选数、失败分类面板；
 - 配置/数据库备份与恢复演练；
 - 日志、原文缓存、日报和图片的保留期限；
 - LLM 用量/成本或 Codex 配额观测。
+
+Source health、延迟、采集量、去重候选和失败摘要已可从 CLI/本地控制台查看；required Source/DEGRADED 状态传播仍未收口。
 
 Phase 11～16 已实现 Artifact 保留/清理、Edition/Render 状态、模板版本、信源候选/健康度/可靠度、比赛/国脚数据（`compose/render/snapshots/rank/review/transfer/discovery/health/reliability/match` 等命令可用）；Phase 17 还将增加渠道发布、更正和撤回审计，规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。

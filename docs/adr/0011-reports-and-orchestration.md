@@ -17,4 +17,4 @@
 
 ## 后续演进
 
-ADR-0012 提议在 Phase 11 将内容编排与渲染拆为 `EditionSpec → RenderArtifact`，并增加版本化阶段 Artifact。ADR-0012 仍为 Proposed，不改变本 ADR 对当前 DailyReport v1 的描述。
+ADR-0012 已在 Phase 11 落地，将内容编排与渲染拆为 `EditionSpec → RenderArtifact`，并增加版本化阶段 Artifact。当前仍保留本 ADR 的 DailyReport v1 作为兼容模型；新内容版本与多模板能力以 ADR-0012/0016 为准。

@@ -14,6 +14,7 @@
 - [ ] `uv run ruff format --check src tests`
 - [ ] `uv run mypy`
 - [ ] `uv run pytest`
+- [ ] 涉及 `web/` 时：`npm run lint && npm test`（在 `web/` 目录）
 
 ## 数据、来源与合规
 

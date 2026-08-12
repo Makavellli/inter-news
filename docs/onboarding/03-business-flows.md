@@ -9,11 +9,11 @@
 5. 识别 publisher、origin、reporter 和转载关系。
 6. 聚合 Story，计算与昨日相比的 Delta。
 7. 抽取 Fact，绑定支持/反驳 Evidence，保留冲突。
-8. 分别计算 Confidence 和 Importance。
+8. 分别计算 Confidence 和 Importance，再执行 Classification、Editorial Context 与 Rank。
 9. 对选中 Story 执行受 Fact 约束的中文编辑。
-10. 生成 DailyReport JSON，渲染 Markdown/HTML/卡片，写 execution report，释放锁。
+10. 生成兼容 DailyReport 与默认 Edition/RenderArtifact，渲染 Markdown/HTML/卡片，写 execution report，释放锁。
 
-当前独立命令可重算阶段，但不能固定到某次不可变上游 Artifact；“命令独立”和“契约级独立”的差距属于 Phase 11。
+`compose` 已能用 `--input-snapshot/--as-of/--input-run` 固定上游输入；更早的 collect～edit 阶段仍只有部分 Artifact 覆盖，历史 StageRun 不得用当前数据库状态反推原输入。
 
 ## Phase 17 目标流程（规划；步骤 1～4 已由 Phase 11～16 实现）
 

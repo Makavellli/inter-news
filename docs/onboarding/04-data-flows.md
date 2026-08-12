@@ -60,9 +60,7 @@ Phase 17 规划链路：
 
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |
-| Artifact | 上游阶段结果 | 固定输入快照/DAG | Schema、hash、`as_of` |
-| Compose | 排序结果、Profile | EditionSpec | Fact/Source 引用完整 |
-| Render/Produce | EditionSpec | 文稿/音频/视频 Artifact | 模板/Provider/素材许可/QC |
+| Channel Produce | EditionSpec、渠道 Profile、授权素材 | 公众号/音频/视频 Artifact | Provider/素材许可/QC |
 | Review/Publish | Artifact | 审核与发布记录 | 人工闸门、幂等、失败审计 |
 
 ## 时间与重放

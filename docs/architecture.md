@@ -1,6 +1,6 @@
 # 系统架构
 
-> 本文以当前 `0.11.0` 已实现架构为主；Phase 11/12/13/14/15/16、A/B 权重实验模式与本地 Web 管理控制台均已实现。Phase 10 的观察验收仍待执行；Phase 17 的目标架构只在后文摘要展示，规划节点、表和命令不得视为当前能力。
+> 本文以当前 `0.11.0` 已实现架构为主；Phase 11/12/13/14/15/16、A/B 权重实验模式与本地 Web 管理控制台均已实现。Phase 10 的观察验收仍待执行；Phase 17 的扩展架构只在后文摘要展示，规划节点、表和命令不得视为当前能力。
 
 ## 1. 架构定位
 
@@ -9,21 +9,30 @@
 ```mermaid
 flowchart LR
   Trigger["外部触发器<br/>手工 / Scheduled task / cron"] --> CLI["CLI / Job Orchestrator"]
-  CLI --> Sources["Source Adapters"]
+  Browser["本地浏览器"] --> API["FastAPI /api/v1"]
+  API --> Queue["SQLite Operation Queue<br/>单 Worker"]
+  Queue --> APP["Application / Pipeline Services"]
+  CLI --> APP
+  APP --> Sources["Source Adapters"]
   Sources --> Normalize["Normalize + Exact Deduplicate"]
   Normalize --> Provenance["Origin / Provenance Resolver"]
   Provenance --> Story["Story Cluster + Lifecycle"]
   Story --> Facts["Fact Ledger + Verification"]
   Facts --> Score["Confidence + Importance"]
-  Score --> Edit["受约束中文编辑"]
-  Edit --> Report["Structured DailyReport"]
-  Report --> Render["Markdown / HTML / JSON / Cards"]
+  Score --> Classify["Classification + Context + Rank"]
+  Classify --> Edit["受约束中文编辑"]
+  Edit --> Compose["InputSnapshot + EditionSpec"]
+  Compose --> Render["Markdown / HTML / JSON / Cards"]
+  Edit --> Legacy["DailyReport 兼容链路"]
+  Legacy --> Render
   Sources --> DB[("SQLite")]
   Normalize --> DB
   Provenance --> DB
   Story --> DB
   Facts --> DB
-  Report --> DB
+  Compose --> DB
+  Legacy --> DB
+  Queue --> DB
   Render --> Outputs["Versioned outputs/"]
 ```
 
@@ -46,7 +55,7 @@ flowchart LR
 
 依赖规则：外层适配器可以依赖领域契约，领域层不得反向依赖 Typer、SQLAlchemy、httpx、Playwright 或任何 LLM SDK。
 
-## 3. 目标数据链路
+## 3. 当前数据链路
 
 ```text
 SourceConfig
@@ -56,9 +65,11 @@ SourceConfig
   → Story（现实事件及生命周期）
   → Fact + FactEvidence（声明与支持/反驳证据）
   → StoryDecision（可信度、重要度、发布层级与解释）
+  → StoryClassification + EditorialContext + RankDecision
   → Story 中文编辑字段（受 Fact 与原始材料约束）
-  → DailyReport（结构化编辑结果）
-  → Renderer Output（JSON/Markdown/HTML/PNG）
+  → InputSnapshot → EditionSpec（模块化编辑结果）
+  → RenderArtifact（Markdown/HTML 与 Manifest）
+  ↘ DailyReport → JSON/Markdown/HTML/PNG（兼容链路）
 ```
 
 关键改动：原文中的 `StorySource` 与 `FactSource` 不只是简单关联表，而是需要承载关系类型、证据角色、解析方法和人工修订来源的可审计记录。
@@ -67,7 +78,7 @@ SourceConfig
 
 ### YAML（Git 管理）
 
-- 当前 YAML 包含 app、club、source、reporter、scoring、normalization、clustering、quality、ai、prompts（`polish.zh.v1`）、editorial（Profile/内容模块/模板）、classification、contexts、ranking、transfers；分类/模块/排序/转会策略均为独立配置；
+- 当前 YAML 包含 app、clubs、sources、reporters、scoring、normalization、clustering、quality、ai、prompts（`polish.zh.v1`）、editorial（Profile/内容模块/模板）、classification、contexts、ranking、transfers、reliability、match，共 17 份；分类/模块/排序/转会/可靠度/比赛策略均为独立配置；
 - 每份配置含 `schema_version`；
 - 评审和发布通过 Git 完成。
 
@@ -130,14 +141,19 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 - Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
 - 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。
 
-另一个当前限制是 `--dry-run` 只回滚数据库事务，渲染文件不在同一事务中，不能视为完全无副作用。`report` 内部与后续 `cards` 阶段还存在重复卡片渲染，Phase 11 需通过阶段副作用契约澄清。
+另一个当前限制是 `--dry-run` 只回滚数据库事务，渲染文件不在同一事务中，不能视为完全无副作用。`report` 内部与后续 `cards` 阶段还存在重复卡片渲染，需要在 Phase 10 运行语义收口中处理。
 
 ## 9.1 当前存储表
 
 - 运行：`job_runs`、`stage_runs`、`source_runs`、`job_locks`。
 - 采集：`news_items`、`retrieved_artifacts`、`dedup_candidates`。
-- 语义：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
-- 质量：`quality_evaluations`。
+- 事实与兼容报告：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
+- Edition 与 Artifact：`stage_artifacts`、`stage_artifact_inputs`、`input_snapshots`、`edition_runs`、`edition_modules`、`edition_items`、`render_artifacts`。
+- 分类与编辑决策：`story_classifications`、`editorial_contexts`、`rank_decisions`、`review_actions`。
+- 转会：`transfer_cases`、`transfer_claims`、`transfer_claim_evidence`、`transfer_claim_outcomes`、`transfer_probability_snapshots`。
+- 信源治理：`source_candidates`、`source_candidate_evidence`、`source_health_snapshots`、`reliability_snapshots`。
+- 比赛与国家队：`fixtures`、`lineups`、`player_appearances`、`squad_memberships`、`national_team_callups`。
+- 质量与实验：`quality_evaluations`、`experiment_runs`。
 - 管理控制台：`operation_requests`、`operation_events`、`audit_events`。
 
 Schema 只通过 Alembic 迁移演进（0001～0019），不使用 `create_all()` 代替正式迁移。
@@ -189,7 +205,7 @@ flowchart LR
   RUN["job_runs/stage_runs/source_runs<br/>job_locks/quality_evaluations"] -. 审计与进度 .-> OUT
 ```
 
-## 13. Phase 11～17 目标架构（规划）
+## 13. 模块化内容架构与 Phase 17 扩展边界
 
 ```mermaid
 flowchart LR
@@ -208,9 +224,9 @@ flowchart LR
   ART -. 输入快照与回放 .-> CP
 ```
 
-目标架构遵守以下边界：
+图中到 Markdown/HTML 的 Edition 主链与 Phase 11～16 领域能力已实现；WeChat、音频、视频和发布仍是 Phase 17 规划。整体遵守以下边界：
 
-- Stage Artifact 固定输入快照和 Schema，解决“命令独立但数据输入不固定”的问题。
+- InputSnapshot + Stage Artifact 已固定 `compose` 输入并形成 Edition/Render DAG；collect～edit 的全节点不可变输入覆盖仍待扩展。
 - EditionSpec 决定模块、顺序、内容和来源；Renderer 不再访问 Story/Fact 补写内容。
 - EditionProfile 组合模块策略、排序策略、Prompt、布局模板和渠道规则。
 - Confidence、Content Priority 与 Transfer Probability 分离。

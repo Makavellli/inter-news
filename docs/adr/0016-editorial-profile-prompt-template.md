@@ -22,6 +22,6 @@ Phase 11 引入 EditionSpec 后，内容编排、写作风格与视觉呈现仍�
 - 代价：配置数量增加，需交叉引用校验；模板 ID 变更需要显式迁移；旧 `report` 在迁移期同时写两套产物。
 - 风险：模板主题若引入非视觉字段可能污染内容契约，故主题仅允许品牌标题、副标题与配色。
 
-## 实施边界
+## 实施结果与后续边界
 
-Phase 13 之前仅批准 Profile/Prompt/模板注册与多渲染；模块动态排序、Context 与 RankDecision 仍属规划，见 ADR-0013。详细设计见 `docs/design/modular-editorial-platform.md` 第 6/7 节。
+本 ADR 批准的 Profile/Prompt/模板注册与多渲染已在 Phase 12 落地；模块动态排序、Context 与 RankDecision 随后已按 ADR-0013 在 Phase 13 落地。Phase 17 的渠道生产与发布不由本 ADR 批准。详细设计见 `docs/design/modular-editorial-platform.md` 第 6/7 节。
