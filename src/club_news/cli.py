@@ -631,6 +631,9 @@ def report_cmd(
     report_date: Annotated[
         str | None, typer.Option("--date", help="日报日期 YYYY-MM-DD, 默认今天。")
     ] = None,
+    since_hours: Annotated[
+        int | None, typer.Option("--since-hours", min=1, max=168, help="日报新闻时间窗小时数。")
+    ] = None,
     outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
     config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
 ) -> None:
@@ -642,6 +645,8 @@ def report_cmd(
         date_value = (
             report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
         )
+        hours = since_hours if since_hours is not None else bundle.app.job.lookback_hours
+        since = datetime.now(UTC) - timedelta(hours=hours)
         outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
         database_url = database_url_from_config(bundle.app)
         upgrade_to_head(database_url)
@@ -663,6 +668,7 @@ def report_cmd(
                 club_id=club_id,
                 report_date=date_value,
                 outputs_root=outputs_root,
+                since=since,
             )
             # 迁移期兼容: report 同时产出新 Edition 与默认模板渲染, 旧 daily_reports 保留可读
             edition = compose_edition(

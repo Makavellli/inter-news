@@ -12,7 +12,7 @@
 | Facts | Story 材料 | Fact/Evidence/Conflict | JSON Schema、无来源为零 |
 | Decision | Fact、Story | 发布层级与解释 | Confidence/Importance 分离 |
 | Edit | 选中 Story、Fact、原始材料 | 中文标题与正文 | 不得超出材料与 Fact |
-| Report | 中文编辑 Story、Decision | DailyReport | Schema 校验、链接完整性 |
+| Report | 中文编辑 Story、Decision | DailyReport | Schema 校验、链接完整性、按采集时间窗过滤并按发布时间倒序 |
 | Render | DailyReport | JSON/MD/HTML/Card | HTML 转义、manifest/hash |
 
 Phase 11/12 已实现链路：

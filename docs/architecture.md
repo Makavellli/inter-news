@@ -187,6 +187,8 @@ flowchart LR
   W -.->|"后期"| V["视频版日报（规划中）"]
 ```
 
+`run`/`report` 只把采集时间落在 `--since-hours` 窗口内（默认 `app.job.lookback_hours`）的 Story 纳入日报，各栏目（头条/新闻/简讯）内部按新闻原始发布时间倒序；内容工作台 Story 列表同样按原文时间倒序，并支持 `scope=all|publishable|translated|hold` 过滤（默认只显示可发布）。
+
 ## 12. 数据流程图
 
 ```mermaid

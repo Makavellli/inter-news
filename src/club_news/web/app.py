@@ -142,8 +142,11 @@ def create_app(
         current: Annotated[ConsoleService, Depends(_service)],
         page: Annotated[int, Query(ge=1)] = 1,
         page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+        scope: Annotated[str, Query(pattern="^(all|publishable|translated|hold)$")] = (
+            "publishable"
+        ),
     ) -> dict[str, Any]:
-        return current.list_stories(club_id, page, page_size)
+        return current.list_stories(club_id, page, page_size, scope=scope)
 
     @app.get("/api/v1/stories/{story_id}")
     def story_detail(

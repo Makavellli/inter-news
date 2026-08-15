@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,7 @@ def build_daily_report(
     club_id: str,
     report_date: str,
     outputs_root: Path,
+    since: datetime | None = None,
 ) -> tuple[DailyReportRecord, dict[str, Path]]:
     """构建日报: 正文、附加信息与中文编辑结果一并写入。"""
     decisions = list(
@@ -80,6 +82,18 @@ def build_daily_report(
             .order_by(StoryDecisionRecord.importance.desc())
         )
     )
+    if since is not None:
+        eligible_story_ids = set(
+            session.scalars(
+                select(StoryMemberRecord.story_id)
+                .join(NewsItemRecord, NewsItemRecord.id == StoryMemberRecord.news_item_id)
+                .where(
+                    NewsItemRecord.club_id == club_id,
+                    NewsItemRecord.collected_at >= since,
+                )
+            )
+        )
+        decisions = [row for row in decisions if row.story_id in eligible_story_ids]
     sections: dict[str, list[ReportItem]] = {"headline": [], "news": [], "brief": []}
     for decision in decisions:
         story = session.get(StoryRecord, decision.story_id)
@@ -124,6 +138,12 @@ def build_daily_report(
         sections[key].append(item)
         story.last_reported_at = utcnow()
         story.delta_summary = f"{delta}: {title}"
+
+    for section_items in sections.values():
+        section_items.sort(
+            key=lambda item: (item.published_at is None, item.published_at or ""),
+            reverse=True,
+        )
 
     report = DailyReportData(club_id=club_id, report_date=report_date, sections=sections)
     payload = report.model_dump(mode="json")

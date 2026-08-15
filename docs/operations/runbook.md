@@ -8,7 +8,7 @@
 
 可选控制台入口：确认 Node.js 20.19+，先在 `web/` 执行 `npm install && npm run build`，再在仓库根目录执行 `uv run club-news web`。浏览器默认打开 `http://127.0.0.1:8765`。控制台用于查看和触发现有能力，不替代本手册中的 SourceRun 人工核查和 Phase 10 质量门槛。
 
-1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd)`（13 节点：collect→…→score→classify→context→rank→edit→report→cards）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线。
+1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd) [--since-hours N]`（13 节点：collect→…→score→classify→context→rank→edit→report→cards；`--since-hours` 决定采集与日报时间窗，默认 `app.job.lookback_hours`）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线；日报只纳入窗口内采集的 Story，栏目内按原文发布时间倒序。
 2. 检查执行报告：`outputs/<date>/<club>/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，当前完整 `run` 尚未把 all-failed/required Source 失败完整传播为 Job 失败/降级，不能只看 stage=ok。
 3. 人工审核 `daily-news.md`，填写 `docs/templates/daily-evaluation.md` 或生成 Gold Set JSON。
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`
@@ -19,7 +19,7 @@
 9. 历史重放：`compose --as-of <ISO时间>` 只读取该时点前的决策；`--input-run <run>` 复用指定运行的最后快照，防止未来新闻污染历史 Edition。
 10. 情境排序：`uv run club-news rank --club inter --date <date>` 会依次执行分类→Context→排序；`club-news context --override transfer_window --weight 0.9 --operator <你> --reason <原因>` 可人工覆盖；`club-news review --story <id> --action pin|demote|hide|change-module --operator <你>` 记录人工编辑并参与重排。
 11. 转会情报：`uv run club-news transfer --club inter --date <date> --list` 抽取转会 Claim 并生成概率快照；`club-news transfer-outcome --claim <id> --outcome aborted_external --operator <你> --reason <原因>` 记录核验结果（体检失败等外因中止不会处罚来源）。
-12. 信源与健康：`uv run club-news discovery scan --club inter` 扫描候选、`discovery approve --candidate <id> --operator <你> --dossier <结论>` 审批（必须 Dossier，批准后仍需 Git 改 sources.yaml 才启用）；`uv run club-news health --club inter` 查看抓取健康度。
+12. 信源与健康：`uv run club-news discovery scan --club inter` 扫描候选、`discovery approve --candidate <id> --operator <你> --dossier <结论>` 审批（必须 Dossier，批准后仍需 Git 改 sources.yaml 才启用）；`uv run club-news health --club inter` 或控制台「生成健康快照」按指定窗口生成抓取健康度，控制台信源卡片「测试」可单次真实抓取不落库；健康检测目前为手动触发，`daily_run_at` 尚未接入定时器。
 13. 可靠度：`uv run club-news reliability --club inter` 生成/查看 Reporter/Organization 可靠度（样本/区间/漂移）；需先积累转会 Claim Outcome。
 14. 比赛数据：`uv run club-news match add-fixture --competition "Serie A" --home Inter --away Bologna --kickoff <ISO>` 录入赛程；`match add-callup --player ... --team ... --from <date>` 录入征召；`match list` 查看；`context` 会自动读取赛程/征召生成 pre_match/matchday/post_match/international_break。
 15. 自我进化（A/B 权重）：`uv run club-news experiment run --club inter --date <date> --override "ranking.weights.base_importance=0.30,..."` 自动产出 base/variant 两份 Edition 和 `outputs/<date>/<club>/experiments/<id>/comparison.md` 对比报告（`experiment report` 可重新生成）；人工对比后 `experiment decide --experiment <id> --winner base|variant --operator <你> [--write-back]`，写回时原 ranking.yaml 自动备份为 `.bak-<id>`，需 review 后提交。

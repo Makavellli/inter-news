@@ -12,7 +12,7 @@ from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from club_news import __version__
@@ -304,26 +304,77 @@ class ConsoleService:
         )
         return list(value)
 
-    def list_stories(self, club_id: str, page: int, page_size: int) -> dict[str, Any]:
+    def list_stories(
+        self,
+        club_id: str,
+        page: int,
+        page_size: int,
+        scope: str = "publishable",
+    ) -> dict[str, Any]:
         with self.session_factory() as session:
-            total = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(StoryRecord)
-                    .where(StoryRecord.club_id == club_id)
+            base = select(StoryRecord).where(StoryRecord.club_id == club_id)
+            if scope == "publishable":
+                base = base.where(
+                    exists().where(
+                        StoryDecisionRecord.story_id == StoryRecord.id,
+                        StoryDecisionRecord.publish_level.in_(("main", "news", "brief")),
+                    )
                 )
-                or 0
+            elif scope == "hold":
+                base = base.where(
+                    exists().where(
+                        StoryDecisionRecord.story_id == StoryRecord.id,
+                        StoryDecisionRecord.publish_level == "hold",
+                    )
+                )
+            elif scope == "translated":
+                base = base.where(StoryRecord.edit_status == "translated")
+            total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
+            member_times = (
+                select(
+                    StoryMemberRecord.story_id.label("story_id"),
+                    func.max(NewsItemRecord.published_at).label("published_at"),
+                    func.max(NewsItemRecord.collected_at).label("collected_at"),
+                )
+                .join(NewsItemRecord, NewsItemRecord.id == StoryMemberRecord.news_item_id)
+                .where(NewsItemRecord.club_id == club_id)
+                .group_by(StoryMemberRecord.story_id)
+                .subquery()
             )
+            stmt = (
+                select(StoryRecord, member_times.c.published_at, member_times.c.collected_at)
+                .outerjoin(member_times, member_times.c.story_id == StoryRecord.id)
+                .where(StoryRecord.club_id == club_id)
+            )
+            if scope == "publishable":
+                stmt = stmt.where(
+                    exists().where(
+                        StoryDecisionRecord.story_id == StoryRecord.id,
+                        StoryDecisionRecord.publish_level.in_(("main", "news", "brief")),
+                    )
+                )
+            elif scope == "hold":
+                stmt = stmt.where(
+                    exists().where(
+                        StoryDecisionRecord.story_id == StoryRecord.id,
+                        StoryDecisionRecord.publish_level == "hold",
+                    )
+                )
+            elif scope == "translated":
+                stmt = stmt.where(StoryRecord.edit_status == "translated")
             rows = list(
-                session.scalars(
-                    select(StoryRecord)
-                    .where(StoryRecord.club_id == club_id)
-                    .order_by(StoryRecord.last_seen_at.desc(), StoryRecord.created_at.desc())
+                session.execute(
+                    stmt.order_by(
+                        case((member_times.c.published_at.is_(None), 1), else_=0),
+                        member_times.c.published_at.desc(),
+                        member_times.c.collected_at.desc(),
+                        StoryRecord.created_at.desc(),
+                    )
                     .offset((page - 1) * page_size)
                     .limit(page_size)
-                )
+                ).all()
             )
-            story_ids = [row.id for row in rows]
+            story_ids = [row[0].id for row in rows]
             decisions = self._map_latest(
                 session,
                 StoryDecisionRecord,
@@ -339,12 +390,20 @@ class ConsoleService:
                 story_ids,
             )
             result = []
-            for row in rows:
-                item = serialize(row)
-                item["decision"] = serialize(decisions.get(row.id))
-                item["classification"] = serialize(classes.get(row.id))
+            for story, published_at, collected_at in rows:
+                item = serialize(story)
+                item["published_at"] = serialize(published_at)
+                item["collected_at"] = serialize(collected_at)
+                item["decision"] = serialize(decisions.get(story.id))
+                item["classification"] = serialize(classes.get(story.id))
                 result.append(item)
-        return {"items": result, "total": total, "page": page, "page_size": page_size}
+        return {
+            "items": result,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "scope": scope,
+        }
 
     def story_detail(self, story_id: str) -> dict[str, Any] | None:
         with self.session_factory() as session:

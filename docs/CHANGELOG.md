@@ -1,5 +1,14 @@
 # 变更日志
 
+## Unreleased
+
+- 日报时间窗：`run`/`report` 只纳入采集时间落在 `--since-hours`（默认 `app.job.lookback_hours`）窗口内的 Story，各栏目内按新闻原始发布时间倒序排列。
+- 内容工作台 Story 列表新增原始发布时间与采集时间，按原文发布时间倒序（无发布时间时按采集时间倒序兜底）。
+- 信源视图在来源卡片展示最新一次健康检测时间（`source_health_snapshots.created_at`），无快照时显示“暂无快照”。
+- 内容工作台列表布局优化：加宽列表列、标题两行截断、元信息自动换行、取消选中态横向溢出；Story 行展示翻译状态。
+- Story 列表默认只显示可发布 Story，新增过滤条件（全部/可发布/已翻译/未发布，`GET /api/v1/stories?scope=`）；发布层级与翻译状态用颜色徽标区分。
+- 信源页新增「测试」（`source.test` 单次真实抓取不落库）与「生成健康快照」（`health.compute`）按钮；操作提交后自动刷新当前页数据。
+
 ## 0.11.0（2026-08-13）
 
 - 集成本地 Web 管理控制台：React 19 + TypeScript + Vite SPA，由 `club-news web` 与 FastAPI 同源托管，默认只监听回环地址。

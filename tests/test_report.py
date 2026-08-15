@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -38,6 +38,20 @@ def _item(source_id: str, external_id: str, title: str, content: str) -> NewsIte
         published_at=NOW,
         collected_at=NOW,
     )
+
+
+def _item_at(
+    source_id: str,
+    external_id: str,
+    title: str,
+    content: str,
+    published_at: datetime,
+    collected_at: datetime,
+) -> NewsItem:
+    item = _item(source_id, external_id, title, content)
+    item.published_at = published_at
+    item.collected_at = collected_at
+    return item
 
 
 def _seed(tmp_db_url: str, items: list[NewsItem]) -> sessionmaker[Session]:
@@ -124,3 +138,55 @@ def test_report_build_and_render(tmp_config_dir: Path, tmp_db_url: str, tmp_path
     with session_factory() as session:
         record_count_again = session.scalar(select(func.count()).select_from(DailyReportRecord))
         assert record_count_again == 1
+
+
+def test_report_filters_to_collection_window_and_sorts_by_publish_time(
+    tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path
+) -> None:
+    now = datetime.now(UTC)
+    recent_official = _item_at(
+        "inter_official_news",
+        "recent",
+        "Official Inter signing",
+        "Official: Inter completed the signing.",
+        now - timedelta(hours=2),
+        now - timedelta(hours=1),
+    )
+    recent_rumor = _item_at(
+        "fcinternews",
+        "rumor",
+        "Romano reports Inter transfer",
+        "According to Fabrizio Romano, the transfer fee is agreed.",
+        now - timedelta(hours=1),
+        now - timedelta(hours=1),
+    )
+    old = _item_at(
+        "inter_official_news",
+        "old",
+        "Last season review",
+        "A retrospective from the previous season.",
+        now - timedelta(days=3),
+        now - timedelta(days=3),
+    )
+    session_factory = _seed(tmp_db_url, [recent_official, recent_rumor, old])
+    bundle = load_config(tmp_config_dir)
+
+    with session_factory() as session:
+        cluster_stories(session, club_id="inter", rules=bundle.clustering)
+        analyze_provenance(session, club_id="inter", reporters=bundle.reporters)
+        score_stories(session, club_id="inter", rules=bundle.scoring)
+        record, _paths = build_daily_report(
+            session,
+            club_id="inter",
+            report_date=REPORT_DATE,
+            outputs_root=tmp_path / "outputs",
+            since=now - timedelta(hours=24),
+        )
+        session.commit()
+
+    all_items = [item for section in record.data["sections"].values() for item in section]
+    titles = [item["title"] for item in all_items]
+    assert not any("Last season" in title for title in titles)
+    for section_items in record.data["sections"].values():
+        published = [item["published_at"] for item in section_items if item["published_at"]]
+        assert published == sorted(published, reverse=True)

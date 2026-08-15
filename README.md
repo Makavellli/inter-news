@@ -26,6 +26,7 @@
 - 编排：`run` 全流水线（含 classify/context/rank）、`job_locks`、`--resume-from`、执行报告；中文编辑失败单篇归因不中断；
 - 评测：`evaluate` / `quality`、Gold Set 模板与运行手册。
 - 中文润色：`config/ai.yaml` 多后端（Mock / Codex / DeepSeek/Kimi），系统 Prompt 注册于 `config/prompts.yaml`。
+- 日报与控制台增强：`run`/`report` 支持 `--since-hours` 时间窗，日报只含窗口内采集的新闻并按原文发布时间倒序；控制台 Story 列表默认只显示可发布（支持全部/可发布/已翻译/未发布过滤）并按原文时间倒序；信源卡片支持单源试采集（不落库）与健康快照生成。
 - Phase 11：`compose`/`render` 与 EditionSpec；`input_snapshots` 固定输入快照，支持 `--as-of/--input-run` 历史重放；Artifact DAG 与保留清理；同日多 Profile 并列。
 - Phase 12：`config/editorial.yaml` 注册 Profile（`daily-default`、`transfer-radar`）与模板（`daily-clean`、`inter-navy`）；`compose`/`render` 严格分离；渲染清单 `manifest.json`；官方来源判定改用 Source `authority` 角色。
 - Phase 13：Story 分类（`classification.yaml`）、可叠加 Editorial Context（`contexts.yaml`）与可解释排序（`ranking.yaml`）；`classify/context/rank/review` 命令；`compose` 按内容模块编排，空模块不输出，头条守卫禁止低可信传闻进入事实型头条；人工置顶/降权/隐藏/改模块可审计。
@@ -87,8 +88,8 @@ uv run pytest
 | `club-news reliability --club inter` | 可靠度快照（样本/区间/漂移） |
 | `club-news match add-fixture/add-lineup/add-callup/add-squad/list` | 赛程/名单/征召结构化数据 |
 | `club-news experiment run/list/decide/report [--write-back]` | A/B 权重实验、对比报告与胜者写回（自我进化） |
-| `club-news report --date YYYY-MM-DD` | 兼容入口：旧日报 + 默认 Edition 渲染 |
-| `club-news run --club inter --date YYYY-MM-DD` | 完整流水线（含锁与执行报告） |
+| `club-news report --date YYYY-MM-DD [--since-hours N]` | 兼容入口：旧日报 + 默认 Edition 渲染（时间窗过滤） |
+| `club-news run --club inter --date YYYY-MM-DD [--since-hours N]` | 完整流水线（含锁与执行报告，采集/日报时间窗） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |
 | `club-news quality` | 查看最新质量指标与目标达成情况 |
 | `club-news locks` | 查看活动锁 |

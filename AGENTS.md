@@ -4,7 +4,7 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.11.0`：Phase 1～16、A/B 权重实验模式与本地 Web 管理控制台已实现；Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行，Phase 17 仍为规划。中文翻译/润色支持 Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`。
 
-## 当前进度（2026-08-13）
+## 当前进度（2026-08-15）
 
 - 采集：Inter Official（`inter_official_news`）与 FCInterNews（`fcinternews`）已启用并真实落库。
 - 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards（13 节点），受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`；中文编辑失败单篇不中断并有归因。
@@ -13,6 +13,7 @@
 - 进度：`progress` 实时写入 `outputs/<date>/<club>/progress.json`。
 - 管理控制台：`club-news web` 同源托管 FastAPI 与 React/Vite SPA，仅允许回环监听；44 个原有 CLI 叶子能力、13 个节点契约和业务查询已映射。
 - 操作与审计：迁移 `0019` 新增 `operation_requests/operation_events/audit_events`；SQLite 单 Worker 支持幂等、重启恢复、SSE 和本地 RBAC。
+- 日报与内容工作台：`run`/`report` 支持 `--since-hours` 时间窗（默认 `app.job.lookback_hours`），日报只含窗口内采集的 Story 且栏目内按原文发布时间倒序；`GET /api/v1/stories?scope=` 支持 `all|publishable|translated|hold`（默认 publishable）并按原文时间倒序；信源页提供单源试采集与健康快照生成，健康检测仍为手动触发。
 - Phase 11（已完成）：迁移 `0013` 新增 `input_snapshots`；`compose` 支持 `--input-snapshot/--as-of/--input-run` 固定输入重放；Artifact DAG（快照→Edition→Render）与保留清理策略；同日多 Profile 并列；`report` 兼容入口保留旧日报并产出默认 Edition。
 - Phase 12（已完成）：`config/editorial.yaml` 注册 EditionProfile（`daily-default`、`transfer-radar`）与渲染模板（`daily-clean`、`inter-navy`）；Prompt 注册表；`compose`/`render` 严格分离，同一 Edition 多模板确定性渲染并写 `manifest.json`；官方来源判定改用 Source `authority` 角色。
 - Phase 13（已完成）：迁移 `0014` 新增 `story_classifications/editorial_contexts/rank_decisions/review_actions`；`classify/context/rank/review` 命令；`compose` 按内容模块编排，空模块不输出，头条守卫禁止低可信传闻进入事实型头条；人工动作可审计并参与重排。

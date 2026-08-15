@@ -61,6 +61,14 @@ def test_console_read_api_and_static_spa(tmp_config_dir: Path) -> None:
         assert dashboard.status_code == 200
         assert dashboard.json()["counts"]["stories"] == 0
 
+        for scope in ["all", "publishable", "translated", "hold"]:
+            stories = client.get("/api/v1/stories", params={"club_id": "inter", "scope": scope})
+            assert stories.status_code == 200, stories.text
+            assert stories.json()["scope"] == scope
+            assert stories.json()["items"] == []
+        invalid = client.get("/api/v1/stories", params={"club_id": "inter", "scope": "bogus"})
+        assert invalid.status_code == 422
+
         runtime = client.get(
             "/api/v1/runtime", params={"club_id": "inter", "business_date": "2026-08-13"}
         )

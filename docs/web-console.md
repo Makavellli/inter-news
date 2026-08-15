@@ -25,9 +25,9 @@ uv run club-news web
 | --- | --- |
 | 总览 | 今日 Run、13 节点、Context、计数、信源健康和质量摘要 |
 | 运行与节点 | Job/Stage/SourceRun、节点输入/输出/配置/副作用契约、耗时与统计 |
-| 内容工作台 | Story、Fact/Evidence、NewsItem 原始 URL、Decision、Classification、Rank、Review |
+| 内容工作台 | Story 默认只显示可发布，支持全部/可发布/已翻译/未发布过滤；含原始发布时间/采集时间（按原文时间倒序）、发布层级与翻译状态配色、Fact/Evidence、NewsItem 原始 URL、Decision、Classification、Rank、Review |
 | Edition 与产物 | Edition 模块、条目、RenderArtifact 下载/预览和重新渲染 |
-| 信源与发现 | Source、Health、Reliability、Candidate 与 Discovery 操作 |
+| 信源与发现 | Source 卡片含最新一次健康检测时间与「测试」按钮（单次真实抓取不落库）、「生成健康快照」按钮；Health、Reliability、Candidate 与 Discovery 操作 |
 | 转会 / 比赛 | Transfer Case/Claim/Probability、Fixture、Callup 与结构化录入 |
 | 质量与实验 | Evaluation、质量目标、A/B 实验和裁决入口 |
 | 配置中心 | Pydantic 有效配置和 Schema 的脱敏只读视图 |
@@ -41,7 +41,7 @@ uv run club-news web
 | `GET /api/v1/meta` | 俱乐部、44 个能力、13 节点、配置 hash、DB revision、feature flags |
 | `GET /api/v1/dashboard` | 指定 club/date 总览 |
 | `GET /api/v1/runs[/{id}]` | Job/Stage/SourceRun 列表与详情 |
-| `GET /api/v1/stories[/{id}]` | Story 列表及事实、证据、来源、决策、排序详情 |
+| `GET /api/v1/stories[/{id}]` | Story 列表（`scope=all|publishable|translated|hold`，默认 publishable，按原文时间倒序）及事实、证据、来源、决策、排序详情 |
 | `GET /api/v1/editions[/{id}]` | Edition、模块、条目和渲染产物 |
 | `GET /api/v1/artifacts/{id}` | 在输出根目录白名单内下载 RenderArtifact |
 | `GET /api/v1/config` | 脱敏有效配置、Schema、hash 和来源文件 |

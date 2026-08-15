@@ -310,6 +310,7 @@ def _dispatch(
             club_id=club_id,
             report_date=report_date,
             outputs_root=outputs_root,
+            since=since,
         )
         session.flush()
         render_cards(record.data, outputs_root / report_date / club_id / "cards")
