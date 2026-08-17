@@ -26,7 +26,7 @@ dependencies = [
   "feedparser>=6.0.11",
   "selectolax>=0.1.40",
   "rapidfuzz>=3.13",
-  "openai>=1.80",
+  "openai>=3.0.0",
   "alembic>=1.16",
   "typer>=0.16",
 ]
