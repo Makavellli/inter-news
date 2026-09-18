@@ -23,7 +23,7 @@
 Phase 10 的工程工具已就绪，但真正的验收证据尚未完成：
 
 - 连续 7～14 天执行真实影子运行并录入 Gold Set。
-- 每天人工核查 SourceRun；required Source/all-failed 尚未完整传播到 Job 状态。
+- 每天人工核查 SourceRun；all-failed/partial 已传播到 Job 状态（FAILED 终止 / PARTIAL_SUCCESS + 自动推送降级），required Source 单独识别待实现。
 - 校准 Phase 13 排序初始权重、Phase 14 转会概率和 Phase 15 可靠度样本。
 - 处理 `dry-run` 文件副作用及 `report/cards` 重复渲染的兼容债务。
 - 基于真实观察数据决定是否达到 MVP 1.0，不能因为 UI 完成而提前宣告验收。

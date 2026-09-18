@@ -1,4 +1,4 @@
-exclude: ^国际米兰每日新闻自动生产系统 MVP 技术设计\.md$
+exclude: ^docs/design/inter-news-mvp-technical-design\.md$
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit

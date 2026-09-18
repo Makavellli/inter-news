@@ -29,7 +29,7 @@
 ## 主要异常路径
 
 - 独立 `collect`：单 Source 失败继续，部分失败记 `PARTIAL_SUCCESS`，全部失败记 `FAILED`。
-- 完整 `run`：当前会记录各 SourceRun 失败，但 all-failed/required Source 状态尚未完整传播；Phase 10 人工审核必须额外检查 SourceRun。
+- 完整 `run`：all-failed 时流水线终止并记 Job `FAILED`，partial 失败记 `PARTIAL_SUCCESS` 且公众号自动推送降级跳过；required Source 状态尚未单独识别，Phase 10 人工审核仍需抽查 SourceRun。
 - 必需权威 Source 失败后生成 `DEGRADED` 草稿是目标策略，当前缺少 required Source 配置，不得写成已实现发布闸门。
 - AI 失败：保留确定性中间结果，从语义阶段重跑。
 - 冲突事实：进入冲突组，正文只能表述“不同来源存在差异”。

@@ -20,14 +20,14 @@
 - Phase 14（已完成）：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15（已完成）：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新并展示样本/区间。
 - Phase 16（已完成）：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`match add-fixture|add-lineup|add-callup|add-squad|list`；Context 由赛程/征召自动驱动；国脚模块只含有效成员。
-- 微信公众号草稿箱对接（新增）：`config/wechat.yaml` 只引用密钥环境变量；`club-news wechat preview|push|list|get|delete` 用 `wechat/` 下的梅阿查信使模板确定性渲染 Edition，并通过官方草稿箱 API 上传图文/封面、新增/查询/删除草稿；`run` 流水线在 `cards` 后新增 `wechat` 末节点（`auto_push: true` 时自动推送）；Web 控制台映射 `wechat.preview/push/list/publish/delete` 并新增“公众号草稿”页面。 内容侧：`run`/`compose` 支持 `--since-hours` 采集时间窗过滤（Edition 与公众号草稿只含窗口内 Story）；比赛日比赛结果优先作头条、比赛中心/发布会模块领先并按叙事阶段排序；头条条目不重复出现在正文模块。
+- 微信公众号草稿箱对接（新增）：`config/wechat.yaml` 只引用密钥环境变量；`club-news wechat preview|push|list|get|delete` 用 `wechat/` 下的梅阿查信使模板确定性渲染 Edition，并通过官方草稿箱 API 上传图文/封面、新增/查询/删除草稿；`run` 流水线在 `cards` 后新增 `wechat` 末节点（`auto_push: true` 且已配置密钥时自动推送；本次运行有信源采集失败时自动推送降级跳过，all-failed 时流水线在 collect 后终止）；Web 控制台映射 `wechat.preview/push/list/publish/delete` 并新增“公众号草稿”页面。 内容侧：`run`/`compose` 支持 `--since-hours` 采集时间窗过滤（Edition 与公众号草稿只含窗口内 Story）；比赛日比赛结果优先作头条、比赛中心/发布会模块领先并按叙事阶段排序；头条条目不重复出现在正文模块。
 - 公众号正式群发（新增，ADR-0020）：`club-news wechat publish <edition-id>` 人工把已推送草稿提交 `freepublish/submit` 并轮询 `freepublish/get` 到终态；`publish_mode` 闸门默认 `draft`（拒绝群发），人工改 `manual` 才放行，永不自动群发；`publication_records.status` 扩展 `publishing/published/publish_failed`（复用迁移 0020，无新迁移）。
 - 编辑策略校准（新增）：`club-news calibrate collect|propose`——确定性采集人工纠偏信号与待观察的名宿/媒体言论，并用 LLM 生成经确定性校验的调整提案（永不自动改配置；review 后手工改 YAML，或转 `experiment run --override` 做 A/B 再裁决写回）；ADR-0019。
 - 后续规划：Phase 17 的多渠道生产仍为设计阶段，未实现。
 
 ## Phase 10 当前已知缺口
 
-- 完整 `run` 内联采集会记录 SourceRun 失败，但 all-failed/partial/required Source 尚未完整传播到 Job/发布降级；影子运行必须人工检查来源结果。
+- 采集失败传播已实现（2026-09-18）：`run` 内联采集 all-failed 时流水线在 collect 后终止、Job 记 `FAILED`；partial 失败 Job 记 `PARTIAL_SUCCESS`，且 `wechat` 自动推送因数据不完整而降级跳过（人工 `wechat push` 不受限）。仍待实现：`required Source` 单独识别（`sources.yaml` 尚无 required 标志，权威源失败应记 `DEGRADED`）；影子运行仍建议人工抽查 SourceRun。
 - `--dry-run` 只回滚数据库事务，Renderer 仍可能写文件；不得当成完全无副作用预览。
 - `report` 内部和后续 `cards` 阶段会重复渲染卡片；cards 尚无独立 CLI。
 - Phase 13 已实现但排序权重仍为待校准初值：需要影子运行标注集批准后才作为正式编辑策略；`daily_reports` 仍保留为 v1 兼容模型。

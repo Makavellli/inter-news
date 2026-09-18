@@ -349,7 +349,7 @@ Phase 11～16 已在当前代码基线实现；人工评测除现有五项门槛
 
 Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 
-- 完整 `run` 内联采集的 all-failed/partial/required Source 状态需正确传播到 Job 和发布降级策略；
+- 完整 `run` 内联采集的 all-failed/partial 状态已传播到 Job 与发布降级（2026-09-18）；required Source 单独识别仍待实现；
 - 定义 required/optional Source，或在尚未实现时明确禁止依赖该发布门槛；
 - `--dry-run` 的文件副作用需隔离，或文档化为“数据库回滚但可能产生预览文件”；
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。

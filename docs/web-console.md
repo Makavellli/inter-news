@@ -88,6 +88,6 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/v1/operations -Hea
 - 页面 404 或只看到 API：确认 `web/dist/index.html` 存在；重新执行 `npm run build`。
 - API 启动失败：运行 `uv run club-news config validate` 和 `uv run club-news db status`。
 - 操作长时间 queued：检查控制台 Operation 详情和服务进程；重启会自动恢复运行中操作。
-- Run 显示成功但新闻不完整：必须检查 SourceRun。required Source/all-failed 传播仍是已知缺口。
+- Run 显示成功但新闻不完整：必须检查 SourceRun。all-failed/partial 已传播到 Job 状态并触发公众号自动推送降级；required Source 单独识别仍是已知缺口。
 - Artifact 404：确认数据库记录状态为 done，且文件真实位于配置的 `outputs` 根目录内。
 - 配置值不可编辑：这是 0.11.0 的设计边界；在 YAML 中修改、校验并通过 Git 评审。

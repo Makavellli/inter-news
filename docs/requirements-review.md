@@ -24,7 +24,7 @@ V0 与 Phase 1 均未包含真实新闻采集业务代码；采集逻辑自 Phas
 ### 已确认
 
 - 用户提供的 ChatGPT 会话《GOODIDEA - 俱乐部新闻自动化抓取》，包含产品构想、国际米兰候选信源与 8 阶段建议。
-- 仓库原始文档：`国际米兰每日新闻自动生产系统 MVP 技术设计.md`。
+- 仓库原始文档：`docs/design/inter-news-mvp-technical-design.md`（原根目录《国际米兰每日新闻自动生产系统 MVP 技术设计.md》）。
 - 当前仓库初始化前仅有上述 Markdown 文件，且不是 Git 仓库。
 - OpenAI 官方文档确认 `codex exec` 是稳定的非交互运行方式，支持 JSONL 事件、输出 Schema 和写入最终消息：<https://learn.chatgpt.com/docs/developer-commands?surface=cli>。
 - OpenAI 官方文档确认桌面端 Scheduled tasks 可运行本地项目，但需要电脑开机、桌面 App 运行且项目仍在磁盘上；CLI 本身不提供 Scheduled 管理界面：<https://learn.chatgpt.com/docs/automations?surface=app>。

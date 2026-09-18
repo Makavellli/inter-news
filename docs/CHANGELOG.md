@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 采集失败传播与发布降级（关闭 Phase 10 主要缺口）：`run` 内联采集 all-failed 时流水线在 `collect` 后终止、Job 记 `FAILED`；partial 失败 Job 记 `PARTIAL_SUCCESS`，`wechat` 末节点检测到本次运行有信源失败时自动跳过推送并在执行报告标注降级原因（人工 `wechat push` 不受限）；`auto_push` 开启但未配置密钥时改为静默跳过（对齐 ADR-0018 文档行为，此前会抛错记 Job FAILED）。`StageOutcome`/执行报告新增 `degraded/degraded_reason`。仍待实现：required Source 单独识别与 `DEGRADED` 状态。
+- 根目录历史文档《国际米兰每日新闻自动生产系统 MVP 技术设计.md》移入 `docs/design/inter-news-mvp-technical-design.md`，并更新引用与 pre-commit 排除规则。
 - 修复发布失败审计丢失：`wechat push`/`wechat publish` 在 CLI 与 Web 操作队列中失败时，`publication_records` 的 `failed/publish_failed` 记录此前会随事务回滚丢失；现在失败路径先提交审计再抛出错误（新增服务层回归测试）。
 - 新增微信公众号正式群发（人工触发，ADR-0020）：`WechatClient` 接入 `freepublish/submit|get`；新增 `club-news wechat publish <edition-id>` 与 Web 能力 `wechat.publish`（能力映射 48→49），要求 Edition 已推草稿、已发布不可重复群发；`config/wechat.yaml` 新增 `publish_mode`（默认 `draft` 拒绝群发，人工改为 `manual` 才放行）与轮询参数；`publication_records.status` 扩展 `publishing/published/publish_failed`，文章 URL 写 `external_url`、`publish_id` 入 `payload`，无新迁移；流水线 `wechat` 节点仍只推草稿、永不自动群发。
 - 新增微信公众号草稿箱对接：`config/wechat.yaml`（密钥只引用环境变量 `WECHAT_APP_ID`/`WECHAT_APP_SECRET`）、`club-news wechat preview|push|list|get|delete` 与 Web 控制台 `wechat.preview/push/list/delete`；`wechat/` 梅阿查信使模板确定性渲染 Edition，官方 API 上传图文/封面并新增/查询/删除草稿（只进草稿箱、不自动发布）；迁移 `0020` 新增 `publication_records` 幂等记录发布审计。

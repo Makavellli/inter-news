@@ -27,7 +27,7 @@
 | [design/ui-management-console-remediation-plan.md](design/ui-management-console-remediation-plan.md) | UI 管理控制台整改方案（已实现基线 + 规划增强） |
 | [EVOLUTION_PLAN.md](EVOLUTION_PLAN.md) | 产品演进方向：从固定日报到模块化多渠道平台 |
 | [system-parameters.md](system-parameters.md) | 系统参数、规则配置与自我进化机制说明 |
-| [国际米兰每日新闻自动生产系统 MVP 技术设计.md](../国际米兰每日新闻自动生产系统%20MVP%20技术设计.md) | 历史概念设计基线（已修订，不作为当前权威规格） |
+| [design/inter-news-mvp-technical-design.md](design/inter-news-mvp-technical-design.md) | 历史概念设计基线（已修订，不作为当前权威规格） |
 
 ## 2. 架构决策（ADR）
 

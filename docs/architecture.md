@@ -136,7 +136,7 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 当前状态层级为 `JobRun → StageRun → SourceRun`，保存开始/结束、状态、计数和错误信息。下列策略中，单源隔离和独立 `collect` 的 all-failed/partial 汇总已实现；required Source 降级仍是目标策略，尚未完整进入 `run`：
 
 - 可选源失败：继续，Job 可为 `PARTIAL_SUCCESS`；
-- 必需权威源失败：目标为日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；当前缺少 required Source 配置及 `run` 状态传播，Phase 10 退出前需关闭该缺口；
+- 必需权威源失败：目标为日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；`run` 的 all-failed（Job `FAILED` 终止）与 partial（Job `PARTIAL_SUCCESS` + 公众号自动推送降级跳过）传播已实现，required Source 配置仍缺失；
 - AI 失败：保留确定性中间产物，可重跑语义阶段；
 - Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
 - 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。

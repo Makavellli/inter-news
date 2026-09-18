@@ -32,7 +32,7 @@
 ### 自动推送（需要 AppID/AppSecret）
 
 - 前置条件：把 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 写入本地 `.env`（不提交）；在微信公众平台「设置与开发 → 基本配置」重置/生成 AppSecret，并把出口公网 IP 加入白名单。API 草稿接口只对已认证的订阅号/服务号开放，个人主体或未认证账号会被回收权限，此时改用下方人工搬运。
-- `run` 流水线在 `cards` 之后执行 `wechat` 末节点：`auto_push: true` 时自动把最新 Edition 推送为公众号草稿并写 `publication_records`；`auto_push: false` 时静默跳过。
+- `run` 流水线在 `cards` 之后执行 `wechat` 末节点：`auto_push: true` 时自动把最新 Edition 推送为公众号草稿并写 `publication_records`；`auto_push: false` 或未配置密钥时静默跳过。发布降级：本次运行只要有信源采集失败（SourceRun FAILED），自动推送会跳过并在执行报告标注原因（Job 记 `PARTIAL_SUCCESS`）；全部信源失败时流水线在 `collect` 后终止、Job 记 `FAILED`。人工 `wechat push` 不受该降级限制，推送前请自行核查 SourceRun。
 - 手动命令：
   - `uv run club-news wechat preview <edition-id>`：只渲染本地 HTML，不请求微信；
   - `uv run club-news wechat push <edition-id> [--issue-no N] [--cover-image-url URL]`：上传封面与正文图片并新增草稿，返回 `media_id`；

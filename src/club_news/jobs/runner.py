@@ -42,6 +42,7 @@ from club_news.storage.models import (
     DailyReportRecord,
     EditionRunRecord,
     JobStatus,
+    SourceRun,
     SourceStatus,
     StageStatus,
 )
@@ -52,6 +53,7 @@ from club_news.storage.repository import (
     SourceRunRepository,
     StageRunRepository,
 )
+from club_news.wechat.client import WechatClient
 from club_news.wechat.publisher import push_edition_draft
 
 STAGES = [
@@ -78,6 +80,22 @@ class StageOutcome:
     ok: bool
     seconds: float
     error: str | None
+    # 阶段完成但结果降级(如部分信源采集失败): 流水线继续, Job 记 PARTIAL_SUCCESS。
+    degraded: bool = False
+    degraded_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class CollectHealth:
+    """一次运行内采集健康度: all-failed 终止流水线, partial 只降级。"""
+
+    total: int
+    ok_count: int
+    failed: dict[str, str]
+
+    @property
+    def all_failed(self) -> bool:
+        return self.total > 0 and self.ok_count == 0
 
 
 @dataclass(frozen=True)
@@ -151,6 +169,8 @@ def run_pipeline(
                 if not outcome.ok:
                     job_status = JobStatus.FAILED
                     break
+                if outcome.degraded and job_status == JobStatus.SUCCESS:
+                    job_status = JobStatus.PARTIAL_SUCCESS
             if dry_run:
                 session.rollback()
             else:
@@ -202,7 +222,7 @@ def _run_stage(
     stages.start(stage_run)
     started = time.monotonic()
     try:
-        _dispatch(
+        dispatch_result = _dispatch(
             session,
             run_id=run_id,
             stage=stage,
@@ -224,12 +244,46 @@ def _run_stage(
             stats={"seconds": round(time.monotonic() - started, 3)},
         )
         return StageOutcome(stage, False, time.monotonic() - started, str(exc))
+    collect_health = dispatch_result if stage == "collect" else None
+    if isinstance(collect_health, CollectHealth) and collect_health.all_failed:
+        # 全部信源采集失败按阶段失败处理: 终止流水线, Job 记 FAILED, 不产出发布物。
+        error = f"全部 {collect_health.total} 个信源采集失败, 终止流水线: " + "; ".join(
+            f"{sid}: {err}" for sid, err in collect_health.failed.items()
+        )
+        stages.finish(
+            stage_run,
+            status=StageStatus.FAILED,
+            error_message=error,
+            stats={"seconds": round(time.monotonic() - started, 3)},
+        )
+        return StageOutcome(stage, False, time.monotonic() - started, error)
     stages.finish(
         stage_run,
         status=StageStatus.SUCCESS,
         stats={"seconds": round(time.monotonic() - started, 3)},
     )
-    return StageOutcome(stage, True, time.monotonic() - started, None)
+    degraded_reason = _degraded_reason(stage, dispatch_result)
+    return StageOutcome(
+        stage,
+        True,
+        time.monotonic() - started,
+        None,
+        degraded=degraded_reason is not None,
+        degraded_reason=degraded_reason,
+    )
+
+
+def _degraded_reason(stage: str, dispatch_result: object) -> str | None:
+    """从阶段返回值提取降级说明: collect 返回健康度, wechat 返回跳过原因。"""
+    if stage == "collect" and isinstance(dispatch_result, CollectHealth):
+        if dispatch_result.failed:
+            failed_desc = ", ".join(dispatch_result.failed)
+            failed_count = len(dispatch_result.failed)
+            return f"{failed_count}/{dispatch_result.total} 个信源采集失败({failed_desc})"
+        return None
+    if stage == "wechat" and isinstance(dispatch_result, str):
+        return dispatch_result
+    return None
 
 
 def _dispatch(
@@ -246,9 +300,10 @@ def _dispatch(
     http: HttpClient,
     tracker: ProgressTracker,
     config_dir: Path | None,
-) -> None:
+) -> object:
+    """执行单个阶段; collect 返回 CollectHealth, wechat 可能返回跳过原因, 其余返回 None。"""
     if stage == "collect":
-        asyncio.run(
+        return asyncio.run(
             _collect_inline(
                 session,
                 run_id=run_id,
@@ -343,7 +398,28 @@ def _dispatch(
             render_cards(existing.data, outputs_root / report_date / club_id / "cards")
     elif stage == "wechat":
         if not bundle.wechat.auto_push:
-            return
+            return None
+        client = WechatClient(bundle.wechat)
+        try:
+            if not client.configured:
+                # 未配置密钥时静默跳过, 不制造失败(ADR-0018)
+                return None
+        finally:
+            client.close()
+        failed_sources = list(
+            session.scalars(
+                select(SourceRun).where(
+                    SourceRun.job_run_id == run_id,
+                    SourceRun.status == SourceStatus.FAILED.value,
+                )
+            )
+        )
+        if failed_sources:
+            # 发布降级: 本次运行有信源采集失败时数据不完整, 自动推送跳过, 人工确认后再推。
+            failed_ids = ", ".join(sorted(run.source_id for run in failed_sources))
+            return (
+                f"跳过公众号自动推送: 本次运行有 {len(failed_sources)} 个信源采集失败({failed_ids})"
+            )
         edition = session.scalar(
             select(EditionRunRecord)
             .where(
@@ -362,6 +438,8 @@ def _dispatch(
             config_root=wechat_config_root,
             outputs_root=outputs_root,
         )
+        return None
+    return None
 
 
 def _compose_default_edition(
@@ -419,8 +497,10 @@ async def _collect_inline(
     registry: SourceRegistry,
     http: HttpClient,
     tracker: ProgressTracker,
-) -> None:
+) -> CollectHealth:
     sources = [source for source in bundle.sources if source.enabled and source.club_id == club_id]
+    failed: dict[str, str] = {}
+    ok_count = 0
     for source in sources:
         tracker.begin_source(source.id)
         source_runs = SourceRunRepository(session)
@@ -442,6 +522,7 @@ async def _collect_inline(
                 fetched_count=len(result.items),
             )
             tracker.finish_source(source.id, ok=True, items=len(result.items))
+            ok_count += 1
         except SourceError as exc:
             source_runs.finish(
                 source_run,
@@ -449,6 +530,7 @@ async def _collect_inline(
                 error_message=str(exc),
             )
             tracker.finish_source(source.id, ok=False, error=str(exc))
+            failed[source.id] = str(exc)
         except Exception as exc:
             source_runs.finish(
                 source_run,
@@ -456,6 +538,8 @@ async def _collect_inline(
                 error_message=str(exc),
             )
             tracker.finish_source(source.id, ok=False, error=str(exc))
+            failed[source.id] = str(exc)
+    return CollectHealth(total=len(sources), ok_count=ok_count, failed=failed)
 
 
 def _write_execution_report(
@@ -481,6 +565,8 @@ def _write_execution_report(
                 "ok": outcome.ok,
                 "seconds": round(outcome.seconds, 3),
                 "error": outcome.error,
+                "degraded": outcome.degraded,
+                "degraded_reason": outcome.degraded_reason,
             }
             for outcome in outcomes
         ],
