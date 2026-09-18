@@ -11,6 +11,7 @@ type Section =
   | "matches"
   | "quality"
   | "config"
+  | "wechat"
   | "operations";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -22,6 +23,7 @@ const sections: Array<{ id: Section; label: string; glyph: string }> = [
   { id: "runs", label: "运行与节点", glyph: "◇" },
   { id: "content", label: "内容工作台", glyph: "▤" },
   { id: "editions", label: "Edition 与产物", glyph: "▣" },
+  { id: "wechat", label: "公众号草稿", glyph: "✉" },
   { id: "sources", label: "信源与发现", glyph: "◉" },
   { id: "transfers", label: "转会情报", glyph: "↗" },
   { id: "matches", label: "比赛与国家队", glyph: "⚽" },
@@ -105,7 +107,7 @@ function Overview({ dashboard, meta, onRun, onNavigate }: { dashboard: Json | nu
       <Metric label="今日排序" value={counts.ranked ?? 0} tone="cyan" note="RankDecision" />
       <Metric label="今日版本" value={counts.editions ?? 0} tone="green" note="EditionSpec" />
     </div>
-    <Panel title="13 节点生产链" aside={<span className="hint">点击“运行与节点”查看完整输入输出</span>}>
+    <Panel title="14 节点生产链" aside={<span className="hint">点击“运行与节点”查看完整输入输出</span>}>
       <div className="pipeline">{(meta?.stages ?? []).map((stage: Json, index: number) => { const actual = stageById.get(stage.id); return <div className={`stage ${statusClass(actual?.status)}`} key={stage.id}><span>{String(index + 1).padStart(2, "0")}</span><strong>{stage.label}</strong><small>{actual?.status ?? "pending"}</small></div> })}</div>
     </Panel>
     <div className="two-col">
@@ -159,6 +161,27 @@ function Operations({ operations, meta, runtime, onAction }: { operations: Json[
   return <><div className="metrics-grid quality-metrics"><Metric label="活动锁" value={runtime?.locks?.length ?? 0} tone="gold" /><Metric label="输入快照" value={runtime?.snapshots?.length ?? 0} tone="blue" /><Metric label="进度状态" value={runtime?.progress?.status ?? "idle"} tone="green" /><Metric label="数据库迁移" value={meta?.database_revision ?? "—"} tone="navy" /></div><Panel title="能力清单" aside={<span className="hint">{meta?.operations?.length ?? 0} 个既有 CLI 能力已映射</span>}><div className="capability-groups">{Object.entries(grouped).map(([group, items]) => <section key={group}><h4>{group}</h4><div>{items.map(item => <button key={item.id} onClick={() => onAction(item.id)}><span>{item.label}</span><small>{item.risk} · {item.permission}</small></button>)}</div></section>)}<section><h4>只读能力</h4><div>{queries.map((item: Json) => <button type="button" key={item.id} disabled><span>{item.label}</span><small>{item.cli_command} · 已由对应视图覆盖</small></button>)}</div></section></div></Panel><Panel title="最近操作"><div className="operation-table"><header><span>操作</span><span>范围</span><span>操作者</span><span>请求时间</span><span>状态</span></header>{operations.map(row => <div key={row.id}><strong>{row.operation_id}</strong><span>{row.club_id ?? "—"} / {row.business_date ?? "—"}</span><span>{row.actor}</span><span>{new Date(row.requested_at).toLocaleString("zh-CN")}</span><Status value={row.status} /></div>)}</div></Panel></>
 }
 
+function WechatDrafts({ publications, editions, onAction }: { publications: Json[]; editions: Json[]; onAction: (operation: string, params?: Json) => void }) {
+  return <div className="workbench">
+    <Panel title="公众号草稿推送记录" className="list-panel" aside={<span className="hint">{publications.length} 条</span>}>
+      <div className="rows">
+        {publications.map(row => <div className="row selectable" key={row.id}>
+          <div><strong>{row.business_date} · {shortId(row.edition_id)}</strong><small>{row.external_id ? `草稿 ${row.external_id}` : "尚未推送"} · 尝试 {row.attempt_count}</small>{row.last_error && <small className="bad">{row.last_error}</small>}</div>
+          <div className="action-bar"><Status value={row.status} /><button onClick={() => onAction("wechat.preview", { edition_id: row.edition_id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: row.edition_id })}>推送</button>{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.publish", { edition_id: row.edition_id })}>正式群发</button>}{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.delete", { media_id: row.external_id })}>删除草稿</button>}</div>
+        </div>)}
+      </div>
+      {!publications.length && <Empty>还没有公众号草稿推送记录, 可从下方 Edition 发起</Empty>}
+    </Panel>
+    <Panel title="从 Edition 推送">
+      <div className="rows compact">{editions.map(edition => <div className="row selectable" key={edition.id}>
+        <div><strong>{edition.profile_id}</strong><small>{edition.business_date} · {shortId(edition.id)}</small></div>
+        <div className="action-bar"><button onClick={() => onAction("wechat.preview", { edition_id: edition.id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: edition.id })}>推送</button></div>
+      </div>)}</div>
+      {!editions.length && <Empty>暂无 Edition, 先运行 compose/report</Empty>}
+    </Panel>
+  </div>;
+}
+
 function OperationDialog({ capability, clubId, businessDate, onClose, onSubmit }: { capability: Json | null; clubId: string; businessDate: string; onClose: () => void; onSubmit: (payload: Json) => void }) {
   const [values, setValues] = useState<Json>({});
   if (!capability) return null;
@@ -195,7 +218,7 @@ export default function Home() {
   return <main className="app-shell">
     <aside className="sidebar"><div className="brand"><div>IN</div><span><strong>INTER NEWS</strong><small>Editorial Intelligence</small></span></div><nav>{sections.map(item => <button className={section === item.id ? "active" : ""} key={item.id} onClick={() => setSection(item.id)}><i>{item.glyph}</i><span>{item.label}</span></button>)}</nav><div className="sidebar-foot"><Status value={error ? "offline" : "connected"} /><small>v{meta?.version ?? "…"} · DB {meta?.database_revision ?? "…"}</small></div></aside>
     <section className="main-area"><header className="topbar"><div><p className="eyebrow">{sections.find(item => item.id === section)?.label}</p><h1>{section === "overview" ? "编辑生产驾驶舱" : sections.find(item => item.id === section)?.label}</h1></div><div className="filters"><label>俱乐部<select value={clubId} onChange={event => setClubId(event.target.value)}>{(meta?.clubs ?? [{ id: "inter", name: { zh: "国际米兰" } }]).map((club: Json) => <option value={club.id} key={club.id}>{club.name.zh}</option>)}</select></label><label>业务日期<input type="date" value={businessDate} onChange={event => setBusinessDate(event.target.value)} /></label><button className="icon-button" onClick={() => void loadCore()} aria-label="刷新">↻</button></div></header>{meta?.known_limits?.length && <div className="limit-banner"><strong>运行边界</strong><span>{meta.known_limits[0]}</span><button onClick={() => setSection("config")}>查看全部</button></div>}
-      <div className="content-area">{loading ? <div className="loading">正在连接本地新闻平台…</div> : error ? <div className="error-state"><strong>控制台无法连接本地 API</strong><p>{error}</p><button onClick={() => void loadCore()}>重试</button></div> : section === "overview" ? <Overview dashboard={dashboard} meta={meta} onRun={() => openOperation("pipeline.run")} onNavigate={setSection} /> : section === "runs" ? <Runs runs={data.runs ?? []} selected={data.runDetail ?? null} onSelect={selectRun} meta={meta} /> : section === "content" ? <Content stories={data.stories ?? []} selected={data.storyDetail ?? null} onSelect={selectStory} onAction={openOperation} scope={storyScope} onScopeChange={setStoryScope} /> : section === "editions" ? <Editions editions={data.editions ?? []} selected={data.editionDetail ?? null} onSelect={selectEdition} onAction={openOperation} /> : section === "sources" ? <Sources data={data.sources ?? null} onAction={openOperation} /> : section === "transfers" ? <Transfers data={data.transfers ?? null} /> : section === "matches" ? <Matches data={data.matches ?? null} onAction={openOperation} /> : section === "quality" ? <Quality data={data.quality ?? null} onAction={openOperation} /> : section === "config" ? <ConfigView data={data.config ?? null} /> : <Operations operations={data.operations ?? []} meta={meta} runtime={data.runtime ?? null} onAction={openOperation} />}</div>
+      <div className="content-area">{loading ? <div className="loading">正在连接本地新闻平台…</div> : error ? <div className="error-state"><strong>控制台无法连接本地 API</strong><p>{error}</p><button onClick={() => void loadCore()}>重试</button></div> : section === "overview" ? <Overview dashboard={dashboard} meta={meta} onRun={() => openOperation("pipeline.run")} onNavigate={setSection} /> : section === "runs" ? <Runs runs={data.runs ?? []} selected={data.runDetail ?? null} onSelect={selectRun} meta={meta} /> : section === "content" ? <Content stories={data.stories ?? []} selected={data.storyDetail ?? null} onSelect={selectStory} onAction={openOperation} scope={storyScope} onScopeChange={setStoryScope} /> : section === "editions" ? <Editions editions={data.editions ?? []} selected={data.editionDetail ?? null} onSelect={selectEdition} onAction={openOperation} /> : section === "wechat" ? <WechatDrafts publications={data.publications ?? []} editions={data.editions ?? []} onAction={openOperation} /> : section === "sources" ? <Sources data={data.sources ?? null} onAction={openOperation} /> : section === "transfers" ? <Transfers data={data.transfers ?? null} /> : section === "matches" ? <Matches data={data.matches ?? null} onAction={openOperation} /> : section === "quality" ? <Quality data={data.quality ?? null} onAction={openOperation} /> : section === "config" ? <ConfigView data={data.config ?? null} /> : <Operations operations={data.operations ?? []} meta={meta} runtime={data.runtime ?? null} onAction={openOperation} />}</div>
     </section>{dialog && <OperationDialog capability={dialog} clubId={clubId} businessDate={businessDate} onClose={() => setDialog(null)} onSubmit={submitOperation} />}{toast && <div className="toast">✓ {toast}</div>}
   </main>;
 }

@@ -12,8 +12,8 @@
 
 | 范围 | 状态 | 说明 |
 | --- | --- | --- |
-| 44 个既有 CLI 叶子能力映射 | 已实现 | 命令能力由白名单注册表提供；只读命令由对应资源页覆盖，写命令进入操作队列 |
-| 13 节点可视化契约 | 已实现 | 显示输入类型、输出类型、配置区、运行状态、耗时和副作用；历史未记录数据不反推 |
+| 49 个操作能力映射（44 个原有 + wechat 5 个；`wechat get`/`calibrate` 仅 CLI，`wechat publish` 需 `publish_mode: manual`） | 已实现 | 命令能力由白名单注册表提供；只读命令由对应资源页覆盖，写命令进入操作队列 |
+| 14 节点可视化契约 | 已实现 | 显示输入类型、输出类型、配置区、运行状态、耗时和副作用；历史未记录数据不反推 |
 | FastAPI 查询层 | 已实现 | 总览、Run/Story/Edition/Artifact、Source、Transfer、Match、Quality、Config、Runtime、Operation |
 | React 管理控制台 | 已实现 | Vite 静态 SPA，由 `club-news web` 同源托管 |
 | 持久化任务与审计 | 已实现 | 迁移 0019：OperationRequest/Event/Audit；单 Worker、幂等、重启恢复、SSE |
@@ -40,10 +40,10 @@
 
 ### 2.1 已确认能力
 
-- 当前 Typer CLI 暴露 44 个叶子命令，覆盖流水线、配置、数据库、信源、Edition、审核、转会、比赛、可靠度和 A/B 实验。
+- 当前 Typer CLI 暴露 51 个叶子命令（44 原有 + wechat 5 + calibrate 2），覆盖流水线、配置、数据库、信源、Edition、审核、转会、比赛、可靠度、A/B 实验、公众号草稿和编辑策略校准。
 - `run` 固定编排 13 个节点：`collect → normalize → dedupe → provenance → stories → facts → score → classify → context → rank → edit → report → cards`。
-- 当前 SQLite 已迁移至 `0019`，共 44 张表，除原有业务表外新增 `operation_requests/operation_events/audit_events`。
-- 静态参数由 17 份 YAML 管理，Pydantic 已提供字段类型、范围和跨文件引用校验，可作为 UI 表单 Schema 的主要来源。
+- 当前 SQLite 已迁移至 `0020`，共 45 张表，除原有业务表外新增 `operation_requests/operation_events/audit_events/publication_records`。
+- 静态参数由 18 份 YAML 管理，Pydantic 已提供字段类型、范围和跨文件引用校验，可作为 UI 表单 Schema 的主要来源。
 - `input_snapshots`、`stage_artifacts`、`stage_artifact_inputs`、EditionSpec 和 RenderArtifact 已具备部分输入快照与产物追踪基础。
 - `progress.json`、`execution-report.json`、Edition `manifest.json` 和数据库运行表已经提供一部分可观测数据。
 
@@ -65,7 +65,7 @@
 | P1 | YAML 目前基本只读，只有实验权重写回带备份 | “配置中心”缺少草稿、差异、校验、发布和回滚 | 增加配置草稿/修订服务，YAML 仍是事实源 |
 | 已关闭（0.11.0） | 原字段名关键词脱敏会误判 `min_shared_tokens/max_tokens` | 当前脱敏逻辑已修正并有测试 | 后续继续向显式敏感元数据收敛 |
 | 部分关闭 | Query Repository 原来只覆盖少量运行写入 | `ConsoleService` 已提供分页 Run/Story 与各业务聚合查询；统一过滤/Problem Details 仍待补齐 | 扩充稳定 DTO 与列表契约 |
-| P1 | 历史 StageArtifact 只覆盖部分稳定产物 | 13 节点无法全部展示固定输入/输出 | 分阶段扩展 Artifact 类型和引用关系 |
+| P1 | 历史 StageArtifact 只覆盖部分稳定产物 | 14 节点无法全部展示固定输入/输出 | 分阶段扩展 Artifact 类型和引用关系 |
 
 ### 2.3 原方案边界与当前剩余非范围
 
@@ -131,7 +131,7 @@ flowchart TD
 
 - 最新 Job 状态、当前节点、运行耗时、锁、配置 hash。
 - 各 SourceRun 成功/失败、抓取数、新鲜度和健康度。
-- 13 节点状态条，失败、降级、警告和可重试入口。
+- 14 节点状态条，失败、降级、警告和可重试入口。
 - 今日 NewsItem、Story、Fact、可发布 Decision、Rank、Edition 和 Render 数量。
 - 质量门槛、近期评测趋势、人工审核待办。
 - 当前 Context 权重、活跃比赛/征召、转会 Case 摘要。
@@ -231,7 +231,7 @@ flowchart LR
 
 节点 UI 必须显示“当前实际能力”和“目标契约”的差异。例如历史 `facts` StageRun 没有固定 input snapshot 时，界面应显示“输入未在该版本持久化”，不能根据当前数据库反推并冒充原输入。
 
-## 6. 44 个现有操作的 UI 覆盖
+## 6. 现有操作的 UI 覆盖
 
 | 命令组 | 现有叶子命令 | UI 入口 | 操作等级 |
 | --- | --- | --- | --- |
@@ -249,9 +249,9 @@ flowchart LR
 | Match | `match add-fixture`、`add-lineup`、`add-callup`、`add-squad`、`list` | 比赛与国家队 | 结构化录入 / 只读 |
 | Experiment | `experiment run`、`list`、`decide`、`report` | 质量与实验 | 后台生成、裁决、配置写回 |
 
-0.11.0 的每个叶子操作已在能力清单中声明参数 Schema、权限、只读/写入类型、网络、后台执行和危险等级；写操作统一使用幂等键入队。Stage 的输入/输出类型由独立 13 节点注册表声明。UI 只渲染白名单能力，不接受任意命令字符串。
+0.11.0 的每个叶子操作已在能力清单中声明参数 Schema、权限、只读/写入类型、网络、后台执行和危险等级；写操作统一使用幂等键入队。Stage 的输入/输出类型由独立 14 节点注册表声明。UI 只渲染白名单能力，不接受任意命令字符串。
 
-除 44 个 CLI 叶子命令外，仓库还存在未独立暴露的内部能力，例如 `cards` 节点、`add_appearance`、Artifact 保留清理和锁心跳/释放。整改时应逐项判断其产品语义：需要用户操作的能力进入白名单；纯内部维护函数继续隐藏。不能因为函数存在就自动在 UI 中生成按钮。
+除 51 个 CLI 叶子命令外，仓库还存在未独立暴露的内部能力，例如 `cards` 节点、`add_appearance`、Artifact 保留清理和锁心跳/释放。整改时应逐项判断其产品语义：需要用户操作的能力进入白名单；纯内部维护函数继续隐藏。不能因为函数存在就自动在 UI 中生成按钮。
 
 ## 7. 已实现技术架构与后续边界
 
@@ -447,7 +447,7 @@ flowchart LR
 状态：部分完成。
 
 - ADR-0017 已 Accepted，冻结本地 Web/API、后台队列、配置只读和身份边界。
-- 已建立 44 操作能力清单与 13 节点 `StageCapability`，CLI 行为保持兼容。
+- 已建立 48 操作能力清单与 14 节点 `StageCapability`，CLI 行为保持兼容。
 - Web 写操作已统一进入 Operation/actor/参数审计；CLI 原生动作仍保留各自既有审计模型。
 - `club_id` 路径、脱敏和安全 Artifact Resolver 已关闭；required Source/DEGRADED、dry-run 文件副作用与 report/cards 重复渲染仍未关闭。
 
@@ -458,7 +458,7 @@ flowchart LR
 状态：基线已完成。
 
 - Read-only API、OpenAPI、Run/Story 分页 Query。
-- 总览、运行列表/详情、13 节点状态链、SourceRun 与统计摘要。
+- 总览、运行列表/详情、14 节点状态链、SourceRun 与统计摘要。
 - Content 主链路查询与 Edition/Artifact 安全预览。
 - 配置 Effective 只读页、质量趋势和系统状态；Source 原文件视图仍待增强。
 - 历史缺失字段用“未记录”展示。
@@ -557,8 +557,8 @@ flowchart LR
 
 ### 14.3 总体验收标准
 
-- 44 个叶子命令全部有 UI/API 能力映射，未开放的操作有明确原因。
-- 13 个 `run` 节点均能展示契约、输入、输出、参数/版本、日志/错误。
+- 52 个叶子命令中有 49 个有 UI/API 能力映射（`wechat get`/`calibrate` 仅保留 CLI），未开放的操作有明确原因。
+- 14 个 `run` 节点均能展示契约、输入、输出、参数/版本、日志/错误。
 - 可从任一 Edition item 追溯到 Story、Fact/Evidence、NewsItem 和原始 URL。
 - 完整运行的 Source 失败不会被 UI 隐藏在“成功”状态下。
 - 相同输入快照、配置和规则经 CLI/API 得到一致业务结果。
@@ -595,9 +595,9 @@ flowchart LR
 - 当前能力与阶段边界：`README.md`、`ROADMAP.md`、`docs/architecture.md`、`docs/requirements-review.md`、`docs/EVOLUTION_PLAN.md`。
 - 节点参数与运行方式：`src/club_news/cli.py`、`src/club_news/jobs/runner.py`、`docs/operations/runbook.md`。
 - 配置字段与跨引用：`src/club_news/config/models.py`、`src/club_news/config/loader.py`、`config/*.yaml`。
-- 运行、业务与 Artifact 表：`src/club_news/storage/models.py`、迁移 `0001～0019`。
+- 运行、业务与 Artifact 表：`src/club_news/storage/models.py`、迁移 `0001～0020`。
 - 进度与产物：`src/club_news/jobs/progress.py`、`src/club_news/pipeline/compose.py`、`src/club_news/pipeline/stage_artifact.py`、`outputs/` 样本。
-- Web/API/前端实现：`src/club_news/web/`、`web/`、`pyproject.toml` 与迁移 `0019`。
+- Web/API/前端实现：`src/club_news/web/`、`web/`、`pyproject.toml` 与迁移 `0019`（操作队列）和 `0020`（公众号发布记录）。
 
 ### 推断/建议
 

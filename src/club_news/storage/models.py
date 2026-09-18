@@ -1164,3 +1164,29 @@ class RenderArtifactRecord(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="done")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class PublicationRecord(Base):
+    """Phase 17 slice: 一次多渠道发布/草稿推送的审计记录。"""
+
+    __tablename__ = "publication_records"
+    __table_args__ = (
+        UniqueConstraint("edition_id", "channel_id", name="uq_publication_records_edition_channel"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    club_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    business_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    edition_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    channel_id: Mapped[str] = mapped_column(String(32), nullable=False, default="wechat")
+    render_artifact_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    external_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow
+    )

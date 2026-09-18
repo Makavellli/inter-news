@@ -2,20 +2,60 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from club_news import __version__
-from club_news.storage.models import AuditEventRecord, OperationRequestRecord
+from club_news.storage.models import (
+    AuditEventRecord,
+    EditionRunRecord,
+    OperationRequestRecord,
+    PublicationRecord,
+)
 from club_news.web.app import create_app
 from club_news.web.capabilities import OPERATIONS, STAGES
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_console_publications_api(tmp_config_dir: Path) -> None:
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    with app.state.service.session_factory() as session:
+        session.add(
+            PublicationRecord(
+                club_id="inter",
+                business_date="2026-08-22",
+                edition_id="edition-1",
+                channel_id="wechat",
+                status="draft",
+                external_id="draft-1",
+                attempt_count=1,
+                payload={"title": "测试"},
+            )
+        )
+        session.commit()
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/publications", params={"club_id": "inter"})
+        assert response.status_code == 200
+        rows = response.json()
+        assert len(rows) == 1
+        assert rows[0]["channel_id"] == "wechat"
+        assert rows[0]["external_id"] == "draft-1"
+
+        filtered = client.get(
+            "/api/v1/publications", params={"club_id": "inter", "business_date": "2026-08-22"}
+        )
+        assert len(filtered.json()) == 1
+
 
 def test_capability_catalog_covers_existing_cli_surface() -> None:
-    assert len(OPERATIONS) == 44
-    assert len(STAGES) == 13
+    assert len(OPERATIONS) == 49
+    assert len(STAGES) == 14
     assert len({item.id for item in OPERATIONS}) == len(OPERATIONS)
     assert [stage.id for stage in STAGES] == [
         "collect",
@@ -31,6 +71,7 @@ def test_capability_catalog_covers_existing_cli_surface() -> None:
         "edit",
         "report",
         "cards",
+        "wechat",
     ]
 
 
@@ -45,9 +86,9 @@ def test_console_read_api_and_static_spa(tmp_config_dir: Path) -> None:
 
         meta = client.get("/api/v1/meta")
         assert meta.status_code == 200, meta.text
-        assert meta.json()["database_revision"] == "0019"
-        assert len(meta.json()["operations"]) == 44
-        assert len(meta.json()["stages"]) == 13
+        assert meta.json()["database_revision"] == "0020"
+        assert len(meta.json()["operations"]) == 49
+        assert len(meta.json()["stages"]) == 14
 
         config = client.get("/api/v1/config")
         assert config.status_code == 200
@@ -148,3 +189,59 @@ def test_operation_api_enforces_permissions_and_required_parameters(
         )
         assert missing.status_code == 400
         assert "edition_id" in missing.json()["detail"]
+
+
+def test_wechat_push_failure_persists_publication_audit(
+    tmp_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """wechat.push 执行失败时, publication_records 的失败审计必须落库而不是随回滚丢失。"""
+    monkeypatch.delenv("WECHAT_APP_ID", raising=False)
+    monkeypatch.delenv("WECHAT_APP_SECRET", raising=False)
+    template_dir = tmp_config_dir.parent / "wechat"
+    template_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(
+        REPO_ROOT / "wechat" / "meazza_post_wechat_template_refine_v2.html",
+        template_dir / "meazza_post_wechat_template_refine_v2.html",
+    )
+    app = create_app(config_dir=tmp_config_dir, start_worker=False, frontend_dir="missing")
+
+    with app.state.service.session_factory() as session:
+        session.add(
+            EditionRunRecord(
+                club_id="inter",
+                business_date="2026-08-13",
+                profile_id="daily-default",
+                profile_version="1",
+                input_snapshot_id="snapshot-1",
+                status="draft",
+                schema_version="1",
+                config_hash="cfg",
+            )
+        )
+        session.commit()
+        edition_id = str(
+            session.scalar(select(EditionRunRecord.id).where(EditionRunRecord.club_id == "inter"))
+        )
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/operations",
+            headers={
+                "Idempotency-Key": "wechat-push-failure-20260813",
+                "X-Club-News-Actor": "tester",
+                "X-Club-News-Role": "editor",
+            },
+            json={"operation_id": "wechat.push", "parameters": {"edition_id": edition_id}},
+        )
+        assert response.status_code == 202, response.text
+        app.state.service.execute_operation(response.json()["id"])
+        detail = client.get(f"/api/v1/operations/{response.json()['id']}")
+        assert detail.json()["operation"]["status"] == "failed"
+        assert "未配置微信公众号密钥" in detail.json()["operation"]["error_message"]
+
+    with app.state.service.session_factory() as session:
+        record = session.scalar(select(PublicationRecord))
+    assert record is not None
+    assert record.status == "failed"
+    assert record.last_error is not None

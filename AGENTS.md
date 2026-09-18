@@ -4,14 +4,14 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.11.0`：Phase 1～16、A/B 权重实验模式与本地 Web 管理控制台已实现；Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行，Phase 17 仍为规划。中文翻译/润色支持 Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`。
 
-## 当前进度（2026-08-15）
+## 当前进度（2026-09-06）
 
 - 采集：Inter Official（`inter_official_news`）与 FCInterNews（`fcinternews`）已启用并真实落库。
-- 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards（13 节点），受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`；中文编辑失败单篇不中断并有归因。
+- 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards→wechat（14 节点），受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`；中文编辑失败单篇不中断并有归因。
 - 中文润色：`config/ai.yaml` 选择后端（mock/codex/openai_compat）；系统 Prompt 注册在 `config/prompts.yaml`（`polish.zh.v1`），代码仅保留回退默认值。
 - 评测：`evaluate` / `quality` 已实现，目标见 `config/quality.yaml`；达标后进入 MVP 1.0。
 - 进度：`progress` 实时写入 `outputs/<date>/<club>/progress.json`。
-- 管理控制台：`club-news web` 同源托管 FastAPI 与 React/Vite SPA，仅允许回环监听；44 个原有 CLI 叶子能力、13 个节点契约和业务查询已映射。
+- 管理控制台：`club-news web` 同源托管 FastAPI 与 React/Vite SPA，仅允许回环监听；映射 49 个操作能力（44 个原有 + wechat 5 个，`wechat get`/`calibrate` 仅保留 CLI）与 14 个节点契约和业务查询。
 - 操作与审计：迁移 `0019` 新增 `operation_requests/operation_events/audit_events`；SQLite 单 Worker 支持幂等、重启恢复、SSE 和本地 RBAC。
 - 日报与内容工作台：`run`/`report` 支持 `--since-hours` 时间窗（默认 `app.job.lookback_hours`），日报只含窗口内采集的 Story 且栏目内按原文发布时间倒序；`GET /api/v1/stories?scope=` 支持 `all|publishable|translated|hold`（默认 publishable）并按原文时间倒序；信源页提供单源试采集与健康快照生成，健康检测仍为手动触发。
 - Phase 11（已完成）：迁移 `0013` 新增 `input_snapshots`；`compose` 支持 `--input-snapshot/--as-of/--input-run` 固定输入重放；Artifact DAG（快照→Edition→Render）与保留清理策略；同日多 Profile 并列；`report` 兼容入口保留旧日报并产出默认 Edition。
@@ -20,6 +20,9 @@
 - Phase 14（已完成）：迁移 `0015` 新增 `transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15（已完成）：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新并展示样本/区间。
 - Phase 16（已完成）：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`match add-fixture|add-lineup|add-callup|add-squad|list`；Context 由赛程/征召自动驱动；国脚模块只含有效成员。
+- 微信公众号草稿箱对接（新增）：`config/wechat.yaml` 只引用密钥环境变量；`club-news wechat preview|push|list|get|delete` 用 `wechat/` 下的梅阿查信使模板确定性渲染 Edition，并通过官方草稿箱 API 上传图文/封面、新增/查询/删除草稿；`run` 流水线在 `cards` 后新增 `wechat` 末节点（`auto_push: true` 时自动推送）；Web 控制台映射 `wechat.preview/push/list/publish/delete` 并新增“公众号草稿”页面。 内容侧：`run`/`compose` 支持 `--since-hours` 采集时间窗过滤（Edition 与公众号草稿只含窗口内 Story）；比赛日比赛结果优先作头条、比赛中心/发布会模块领先并按叙事阶段排序；头条条目不重复出现在正文模块。
+- 公众号正式群发（新增，ADR-0020）：`club-news wechat publish <edition-id>` 人工把已推送草稿提交 `freepublish/submit` 并轮询 `freepublish/get` 到终态；`publish_mode` 闸门默认 `draft`（拒绝群发），人工改 `manual` 才放行，永不自动群发；`publication_records.status` 扩展 `publishing/published/publish_failed`（复用迁移 0020，无新迁移）。
+- 编辑策略校准（新增）：`club-news calibrate collect|propose`——确定性采集人工纠偏信号与待观察的名宿/媒体言论，并用 LLM 生成经确定性校验的调整提案（永不自动改配置；review 后手工改 YAML，或转 `experiment run --override` 做 A/B 再裁决写回）；ADR-0019。
 - 后续规划：Phase 17 的多渠道生产仍为设计阶段，未实现。
 
 ## Phase 10 当前已知缺口
@@ -50,7 +53,7 @@
 - 业务核心依赖抽象接口，外部 HTTP、LLM、时间和文件系统必须可替换、可测试。
 - 测试默认不得访问真实互联网；集成测试使用 fixture、mock 或明确标记的隔离环境。
 - 变更领域状态、契约或数据结构时，同步更新 `docs/`、ADR 与 `docs/CHANGELOG.md`。
-- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0019）。
+- 数据库 Schema 只通过 Alembic 迁移演进（当前 0001～0020）。
 
 ## 环境变量
 
@@ -63,13 +66,15 @@
 | `CLUB_NEWS_DATABASE_URL` | SQLite 连接串覆盖 |
 | `DEEPSEEK_API_KEY` | DeepSeek API 密钥（`provider: openai_compat` 时） |
 | `MOONSHOT_API_KEY` | Kimi/Moonshot API 密钥（`provider: openai_compat` 时） |
+| `WECHAT_APP_ID` | 微信公众号 AppID（草稿箱对接时） |
+| `WECHAT_APP_SECRET` | 微信公众号 AppSecret（草稿箱对接时） |
 
 ## 关键配置与存储
 
-- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match.yaml`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`）。
-- 表：原有业务表加 `operation_requests/operation_events/audit_events`；完整清单见 `docs/architecture.md`。
+- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match/wechat.yaml`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`、`calibration.propose.v1`），`wechat.yaml` 含公众号草稿箱接入与 `wechat/` 模板路径。
+- 表：原有业务表加 `operation_requests/operation_events/audit_events` 与发布记录 `publication_records`（迁移 0020）；完整清单见 `docs/architecture.md`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
-- Phase 11/12/13/14/15/16 实现：迁移 `0012/0013/0014/0015/0016/0017/0018`；`compose`/`render`/`snapshots`/`classify`/`context`/`rank`/`review`/`transfer`/`transfer-outcome`/`discovery`/`health`/`reliability`/`match`/`experiment` 命令可用，`report` 为兼容入口（旧日报 + 默认 Edition）。
+- Phase 11/12/13/14/15/16 实现：迁移 `0012/0013/0014/0015/0016/0017/0018`；`compose`/`render`/`snapshots`/`classify`/`context`/`rank`/`review`/`transfer`/`transfer-outcome`/`discovery`/`health`/`reliability`/`match`/`experiment`/`wechat`/`calibrate` 命令可用，`report` 为兼容入口（旧日报 + 默认 Edition）。
 - 执行报告、日报、Edition 与渲染产物写入 `outputs/<date>/<club>/`，不入 Git。
 
 ## 提交前验证

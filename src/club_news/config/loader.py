@@ -29,6 +29,7 @@ from club_news.config.models import (
     ScoringConfig,
     SourceConfig,
     TransferRules,
+    WechatConfig,
 )
 
 CONFIG_FILES: dict[str, str] = {
@@ -49,6 +50,7 @@ CONFIG_FILES: dict[str, str] = {
     "transfers": "transfers.yaml",
     "reliability": "reliability.yaml",
     "match": "match.yaml",
+    "wechat": "wechat.yaml",
 }
 
 
@@ -136,6 +138,7 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             transfers=TransferRules(**_strip_meta(loaded["transfers"])),
             reliability=ReliabilityRules(**_strip_meta(loaded["reliability"])),
             match=MatchConfig(**_strip_meta(loaded["match"])),
+            wechat=WechatConfig(**_strip_meta(loaded["wechat"])),
             prompts={
                 prompt_id: PromptConfig(**prompt)
                 for prompt_id, prompt in loaded["prompts"].get("prompts", {}).items()

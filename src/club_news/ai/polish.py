@@ -9,8 +9,10 @@ import subprocess
 import tempfile
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from club_news.config.models import CodexAIConfig, OpenAICompatAIConfig, PromptConfig
 from club_news.storage.models import FactRecord, NewsItemRecord, StoryRecord
@@ -18,6 +20,8 @@ from club_news.storage.models import FactRecord, NewsItemRecord, StoryRecord
 _SYSTEM_PROMPT = (
     "你是国际米兰中文新闻编辑。你只能基于提供的正文与事实进行翻译、润色与压缩, "
     "不得凭空补充任何事实。输出必须是 JSON, 字段: title_zh, body_zh, notes。"
+    "规则: 1) 若原文提到比赛/事件时间, 正文同时标注当地时间与北京时间; "
+    "2) 球员/教练中文名一律使用中文媒体通行译名(如劳塔罗、巴雷拉、巴斯托尼), 不得自行音译。"
 )
 
 
@@ -196,7 +200,8 @@ def build_polish_prompt(
     )
     for item in ordered:
         body = (item.content or item.summary or "")[:3000]
-        materials.append(f"[{item.source_id}] {item.title}\n{body}")
+        header = f"[{item.source_id}{_time_annotation(item.published_at)}] {item.title}"
+        materials.append(f"{header}\n{body}")
     joined = "\n\n".join(materials)[:30000]
     fact_lines = [f"- {fact.statement}" for fact in facts]
     return (
@@ -206,6 +211,17 @@ def build_polish_prompt(
         + ("\n".join(fact_lines) if fact_lines else "(无)")
         + '\n\n请返回 JSON: {"title_zh": 中文标题, "body_zh": 中文正文, "notes": [编辑说明]}'
     )
+
+
+def _time_annotation(published_at: datetime | None) -> str:
+    """把原文发布时间标注为罗马时间与北京时间, 供翻译时换算。"""
+    if published_at is None:
+        return ""
+    if published_at.tzinfo is None:
+        published_at = published_at.replace(tzinfo=UTC)
+    rome = published_at.astimezone(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M")
+    beijing = published_at.astimezone(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M")
+    return f" · 发布于 罗马时间 {rome} / 北京时间 {beijing}"
 
 
 def _latest_body(items: list[NewsItemRecord]) -> str | None:

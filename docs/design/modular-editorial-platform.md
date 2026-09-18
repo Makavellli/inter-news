@@ -1,6 +1,6 @@
 # 模块化、情境化足球新闻生产平台详细设计
 
-- 文档状态：Phase 11/12/13/14/15/16 已实现，Phase 17 规划中
+- 文档状态：Phase 11/12/13/14/15/16 已实现；Phase 17 公众号草稿箱切片已实现，其余多渠道能力规划中
 - 版本：`1.0`
 - 日期：2026-08-11
 - 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15/16 已实现）
@@ -47,6 +47,7 @@ Phase 17 不因本设计自动获得以下授权：
 - Phase 14 已实现：`transfer_cases/transfer_claims/transfer_claim_evidence/transfer_claim_outcomes/transfer_probability_snapshots`（迁移 0015）；`transfers.yaml`；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放。
 - Phase 15 已实现：`source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`（迁移 0016）；`reliability.yaml`；`discovery/health/reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新展示样本/区间。
 - Phase 16 已实现：`fixtures/lineups/player_appearances/squad_memberships/national_team_callups`（迁移 0017）；`match.yaml`；`match` 命令；Context 由赛程/征召自动驱动，国脚模块只含有效成员。
+- Phase 17 草稿箱切片已实现：`config/wechat.yaml`、迁移 `0020` `publication_records`；`club-news wechat preview|push|list|get|delete` 把 Edition 按梅阿查模板确定性渲染后仅推送微信公众号草稿箱（不自动发布）。
 - 自我进化已实现：A/B 权重实验（迁移 0018 `experiment_runs`），`experiment run/list/decide/report [--write-back]` 把人工校准变成受控实验并自动产出对比报告。
 
 ### 3.2 已确认的缺口与已解决项
@@ -57,7 +58,7 @@ Phase 11/12 已解决：
 - 同日多版本：`edition_runs` 以 `(club_id, business_date, profile_id, profile_version, input_snapshot_id)` 唯一，`daily-default` 与 `transfer-radar` 可并存。
 - 模板与 Prompt 注册：`editorial.yaml` 注册 Profile 与模板主题，`prompts.yaml` 注册 `polish.zh.v1`；模板只表达不携带事实。
 - 官方来源判定改为 Source `authority` 角色；中文编辑系统 Prompt 迁入注册表；`report` 保留为旧日报+默认 Edition 的兼容入口。
-- `run` 全流水线已接入 `classify → context → rank`（13 节点），Story 重建后自动补算 Phase 13 产物；中文编辑带重试与单篇归因。
+- `run` 全流水线已接入 `classify → context → rank`（14 节点，含 wechat 末节点），Story 重建后自动补算 Phase 13 产物；中文编辑带重试与单篇归因。
 
 当前仍存在的缺口：
 
@@ -111,7 +112,7 @@ flowchart LR
 
 “有独立 CLI”不等于“节点真正独立”。每个稳定阶段必须声明并持久化以下契约：
 
-当前已用 `StageCapability` 描述 13 节点的输入/输出类型、配置区和副作用，并为 compose/Edition/Render 建立输入快照与 Artifact DAG；下表是完整节点契约的目标，collect～edit 尚未全部持久化这些字段。
+当前已用 `StageCapability` 描述 14 节点的输入/输出类型、配置区和副作用，并为 compose/Edition/Render 建立输入快照与 Artifact DAG；下表是完整节点契约的目标，collect～edit 尚未全部持久化这些字段。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -826,7 +827,7 @@ Phase 11～16 的基础实现已经完成；下列仍需在相应扩展或 Phase
 
 ### 已确认
 
-- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0019`、`README.md`、`docs/architecture.md`。
+- 当前阶段、表结构、CLI、EditionSpec 与固定日报实现：代码、迁移 `0001～0020`、`README.md`、`docs/architecture.md`。
 - Confidence/Importance 分离、Fact/Evidence、Provenance 和来源合规边界：ADR-0005～0011。
 - Phase 11/12/13/14/15/16 已实现：Stage Artifact、EditionSpec、输入快照重放、Profile/Prompt/模板注册表与多渲染、Story 分类 + Editorial Context + 可解释排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现 + 健康度/可靠度、比赛/国脚结构化数据（ADR-0012～0016 Accepted）；当前仍处于 Phase 10 影子运行观察待执行状态：`ROADMAP.md`、`docs/operations/runbook.md`。
 

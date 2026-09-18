@@ -61,6 +61,8 @@ Phase 17 规划链路：
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |
 | Channel Produce | EditionSpec、渠道 Profile、授权素材 | 公众号/音频/视频 Artifact | Provider/素材许可/QC |
+
+> 公众号草稿箱切片已实现（迁移 `0020` `publication_records`：模板渲染 Edition → 草稿箱，只进草稿箱不自动发布）；音频/视频 Artifact 与正式发布仍属 Phase 17 规划。
 | Review/Publish | Artifact | 审核与发布记录 | 人工闸门、幂等、失败审计 |
 
 ## 时间与重放

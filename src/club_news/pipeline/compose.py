@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,7 @@ def compose_edition(
     context_snapshot_id: str | None = None,
     config_hash: str = "",
     as_of: datetime | None = None,
+    since: datetime | None = None,
     input_run_id: str | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
@@ -59,6 +61,7 @@ def compose_edition(
         business_date=business_date,
         input_snapshot_id=input_snapshot_id,
         as_of=as_of,
+        since=since,
         input_run_id=input_run_id,
         source_run_id=source_run_id,
         authority_source_ids=authority_source_ids,
@@ -191,6 +194,14 @@ def compose_edition(
     return edition_run
 
 
+def load_edition_spec(session: Session, edition_id: str) -> dict[str, Any]:
+    """按 Edition ID 读取稳定的 EditionSpec 字典, 供渲染/发布渠道复用。"""
+    run = session.get(EditionRunRecord, edition_id)
+    if run is None:
+        raise ValueError(f"edition not found: {edition_id}")
+    return _load_spec(session, run)
+
+
 def render_edition_artifact(
     session: Session,
     *,
@@ -268,7 +279,11 @@ def _build_modules_from_rank(
     editorial: EditorialConfig,
     profile_cfg: EditionProfileConfig | None = None,
 ) -> list[EditionModuleSpec]:
-    """按 RankDecision 与 Profile 模块容量生成内容模块; 头条取全局最高层第一条。"""
+    """按 RankDecision 与 Profile 模块容量生成内容模块。
+
+    头条取全局最高层第一条; 比赛日(post_match/matchday)优先把比赛中心内容推为头条,
+    并把比赛中心/发布会模块排在转会等模块之前; 头条条目从其来源模块移除, 避免重复。
+    """
     entries = {
         item["story_id"]: item
         for item in payload.get("items", [])
@@ -293,6 +308,9 @@ def _build_modules_from_rank(
             )
         )
     }
+    is_match_day = (
+        max(context_weights.get("post_match", 0.0), context_weights.get("matchday", 0.0)) >= 0.5
+    )
     grouped: dict[str, list[tuple[RankDecisionRecord, EditionItemSpec]]] = {}
     for row in rows:
         if row.tier == "HOLD":
@@ -327,6 +345,8 @@ def _build_modules_from_rank(
 
     module_specs: list[EditionModuleSpec] = []
     headline: tuple[str, tuple[RankDecisionRecord, EditionItemSpec]] | None = None
+    best_match: tuple[RankDecisionRecord, EditionItemSpec] | None = None
+    best_result: tuple[RankDecisionRecord, EditionItemSpec] | None = None
     for module_id, pairs in grouped.items():
         if not pairs:
             continue
@@ -336,6 +356,22 @@ def _build_modules_from_rank(
             continue
         if headline is None or _rank_better(candidate[0], headline[1][0]):
             headline = (module_id, candidate)
+        if module_id == "match_center":
+            if best_match is None or _rank_better(candidate[0], best_match[0]):
+                best_match = candidate
+            # 头条优先比赛结果(阶段0): 遍历模块内全部条目, 取优先度最高的结果条目
+            for result_candidate in pairs:
+                result_entry = entries.get(result_candidate[1].story_id, {})
+                if _match_phase(_entry_text(result_entry), "match_center") != 0:
+                    continue
+                if best_result is None or _rank_better(result_candidate[0], best_result[0]):
+                    best_result = result_candidate
+                break
+    # 比赛日: 比赛结果/事件优先作头条(领先于转会传闻); 其次比赛中心内容
+    if is_match_day and best_result is not None:
+        headline = ("match_center", best_result)
+    elif is_match_day and best_match is not None:
+        headline = ("match_center", best_match)
     if headline is not None:
         module_id, (row, item) = headline
         item.position = 0
@@ -350,14 +386,31 @@ def _build_modules_from_rank(
                 items=[item],
             )
         )
+        # 头条条目从其来源模块移除, 避免同一篇在正文模块重复出现
+        source_pairs = grouped.get(module_id)
+        if source_pairs:
+            grouped[module_id] = [
+                pair for pair in source_pairs if pair[1].story_id != item.story_id
+            ]
 
     ordered = sorted(
         (mid for mid, pairs in grouped.items() if pairs),
-        key=lambda mid: _module_order_key(mid, module_hints, context_weights),
+        key=lambda mid: _module_order_key(mid, module_hints, context_weights, is_match_day),
     )
     for position, module_id in enumerate(ordered, start=1):
         module = module_hints.get(module_id)
-        items = [item for _, item in grouped[module_id]]
+        pairs = grouped[module_id]
+        if module_id in ("match_center", "press_conference"):
+            # 比赛类模块: 按比赛叙事阶段 + 原文发布时间排序(用中英双语标题识别阶段)
+            pairs = sorted(
+                pairs,
+                key=lambda pair: (
+                    _match_phase(_entry_text(entries.get(pair[1].story_id, {})), module_id),
+                    entries.get(pair[1].story_id, {}).get("published_at") or "",
+                    pair[1].story_id,
+                ),
+            )
+        items = [item for _, item in pairs]
         for index, item in enumerate(items):
             item.position = index + 1
         module_specs.append(
@@ -407,6 +460,7 @@ def _module_order_key(
     module_id: str,
     module_hints: dict[str, Any],
     context_weights: dict[str, float],
+    is_match_day: bool = False,
 ) -> tuple[float, int, str]:
     module = module_hints.get(module_id)
     boost = (
@@ -414,8 +468,76 @@ def _module_order_key(
         if module
         else 0.0
     )
+    # 比赛日: 比赛中心/发布会/采访模块强制领先于转会等其他模块
+    if is_match_day and module_id in ("match_center", "press_conference"):
+        boost = max(boost, 1.0)
     min_tier = module.min_tier if module else "P3"
     return (-boost, _TIER_INDEX.get(min_tier, 4), module_id)
+
+
+# 比赛类模块内部按叙事阶段排序: 结果 > 事件/进球 > 球员反应 > 发布会 > 分析 > 名宿/媒体言论
+# 结果判定用强信号词或比分, 避免 win/score/winning start 把球员反应误判为结果
+_MATCH_RESULT_WORDS = (
+    "beat",
+    "defeat",
+    "sconfitta",
+    "victory",
+    "vittoria",
+    "pari",
+    "draw",
+)
+_MATCH_REACTION_WORDS = (
+    "backheel",
+    "assists",
+    "delighted",
+    "start we wanted",
+    "perfect evening",
+    "proud",
+    "happy",
+)
+_COACH_PRESS_WORDS = ("press conference", "conferenza stampa", "media day", "preview")
+_COMMENT_WORDS = (
+    "non ha dubbi",
+    "promuove",
+    "consiglia",
+    "minaccia",
+    "threat",
+    "praise",
+    "elogio",
+    "come un padre",
+    "rivela",
+    "ha ragione",
+)
+
+
+def _entry_text(entry: dict[str, Any]) -> str:
+    """组合原文标题与中文标题, 供比赛阶段识别(中英双语关键词都可用)。"""
+    return f"{entry.get('title') or ''} {entry.get('title_zh') or ''}"
+
+
+def _match_phase(title: str, module_id: str) -> int:
+    """给比赛相关条目一个叙事阶段序号, 供模块内排序。"""
+    lowered = title.lower()
+    if module_id == "match_center":
+        if _is_match_result(lowered):
+            return 0
+        if any(word in lowered for word in _MATCH_REACTION_WORDS):
+            return 2
+        return 1
+    if module_id == "press_conference":
+        if any(word in lowered for word in _COACH_PRESS_WORDS):
+            return 3
+        if any(word in lowered for word in _COMMENT_WORDS):
+            return 5
+        return 4
+    return 99
+
+
+def _is_match_result(lowered: str) -> bool:
+    """是否比赛结果类条目: 命中强结果词或比分(如 4-1 / 3:0)。"""
+    if any(word in lowered for word in _MATCH_RESULT_WORDS):
+        return True
+    return re.search(r"\d+\s*[-:]\s*\d+", lowered) is not None
 
 
 def _build_modules(payload: dict[str, Any]) -> list[EditionModuleSpec]:

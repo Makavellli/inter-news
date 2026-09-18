@@ -2,7 +2,9 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
-> 当前状态：`0.11.0 / Phase 1～16 + 本地 Web 管理控制台已实现`。原有 44 个 CLI 叶子能力和 13 节点流水线均已映射到控制台，Phase 10 的 7～14 天影子运行（人工评测与观察）仍待执行，达标后才能进入 MVP 1.0；Phase 17 仍为规划。
+> 当前状态：`0.11.0 / Phase 1～16 + 本地 Web 管理控制台已实现`。原有 44 个 CLI 叶子能力和 14 节点流水线均已映射到控制台，并新增微信公众号草稿箱接入（`club-news wechat preview|push|list|get|delete`，只进草稿箱、不自动发布）与编辑策略校准（`club-news calibrate collect|propose`，LLM 提案、不自动改权重）；Phase 10 的 7～14 天影子运行（人工评测与观察）仍待执行，达标后才能进入 MVP 1.0；Phase 17 其余多渠道能力仍为规划。
+
+> 文档入口：全部相关文档见 [docs/INDEX.md](docs/INDEX.md)。
 
 ## 核心原则
 
@@ -33,6 +35,7 @@
 - Phase 14：Transfer Case/Claim 账本（`transfers.yaml`、迁移 0015）；`transfer/transfer-outcome` 命令；转载按 origin 合并；`aborted_external` 不误罚来源；概率快照追加写可回放，官宣终态不再输出区间。
 - Phase 15：信源发现与可靠度（迁移 0016、`reliability.yaml`）；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新展示样本量/区间。
 - Phase 16：比赛/国脚结构化数据（迁移 0017、`match.yaml`）；`match add-fixture|add-lineup|add-callup|add-squad|list`；Context 由赛程与征召自动驱动。
+- Phase 17 切片（公众号草稿箱）：`config/wechat.yaml`、迁移 `0020` `publication_records`；`club-news wechat preview|push|list|get|delete` 把 Edition 按梅阿查模板确定性渲染后推送草稿，并记录发布审计。
 
 ## 当前已知限制
 
@@ -88,6 +91,11 @@ uv run pytest
 | `club-news reliability --club inter` | 可靠度快照（样本/区间/漂移） |
 | `club-news match add-fixture/add-lineup/add-callup/add-squad/list` | 赛程/名单/征召结构化数据 |
 | `club-news experiment run/list/decide/report [--write-back]` | A/B 权重实验、对比报告与胜者写回（自我进化） |
+| `club-news wechat preview <edition-id>` | 渲染 Edition 为公众号草稿 HTML（不请求微信） |
+| `club-news wechat push <edition-id>` | 推送公众号草稿箱（只进草稿箱、不自动发布） |
+| `club-news wechat list/get/delete` | 查看/删除公众号草稿 |
+| `club-news calibrate collect [--club inter]` | 采集人工纠偏信号与待观察名宿/媒体言论（确定性） |
+| `club-news calibrate propose [--signals <json>]` | LLM 生成调整提案（确定性校验，不自动改配置） |
 | `club-news report --date YYYY-MM-DD [--since-hours N]` | 兼容入口：旧日报 + 默认 Edition 渲染（时间窗过滤） |
 | `club-news run --club inter --date YYYY-MM-DD [--since-hours N]` | 完整流水线（含锁与执行报告，采集/日报时间窗） |
 | `club-news evaluate --gold <json> --date ...` | 录入人工评测 |
@@ -103,20 +111,22 @@ uv run pytest
 | `CLUB_NEWS_DATA_DIR` | `app.yaml paths.data` | 数据目录 |
 | `CLUB_NEWS_OUTPUT_DIR` | `app.yaml paths.outputs` | 输出目录 |
 | `CLUB_NEWS_DATABASE_URL` | `sqlite:///data/club_news.db` | SQLite 连接串（覆盖路径） |
+| `WECHAT_APP_ID` | 无 | 微信公众号 AppID（`provider` 之外独立读取） |
+| `WECHAT_APP_SECRET` | 无 | 微信公众号 AppSecret |
 
 密钥只从环境变量读取，不写入 YAML；`config show` 会自动脱敏。
 
 ## 仓库地图
 
 ```text
-config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match
+config/             配置；app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match/wechat
 src/club_news/      config/storage/sources/extraction/ai/pipeline/render/jobs/web/CLI
 web/                React + TypeScript + Vite 管理控制台源码（dist 不入 Git）
 tests/              离线测试套件；默认不访问真实网络
 data/               本地 SQLite 与运行数据，不入 Git
 outputs/            生成产物与执行报告，不入 Git
 docs/               审核、架构、ADR、onboarding、运行手册与评测模板
-migrations/         Alembic 迁移（0001～0019）
+migrations/         Alembic 迁移（0001～0020）
 ```
 
 ## 文档

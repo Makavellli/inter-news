@@ -14,7 +14,7 @@ test("build contains the product console and no starter preview", async () => {
   ]);
 
   assert.match(page, /编辑生产驾驶舱/);
-  assert.match(page, /13 节点生产链/);
+  assert.match(page, /14 节点生产链/);
   assert.match(page, /内容工作台/);
   assert.match(page, /Edition 与产物/);
   assert.match(page, /配置中心/);

@@ -19,5 +19,8 @@
 | [0015](0015-source-discovery-approval.md) | Accepted | 自动发现只提名候选，人工批准后才能启用（Phase 15） |
 | [0016](0016-editorial-profile-prompt-template.md) | Accepted | EditionProfile、Prompt 与渲染模板注册表（Phase 12） |
 | [0017](0017-local-web-management-console.md) | Accepted | 本地 Web 管理控制台、持久化操作队列与审计（0.11.0） |
+| [0018](0018-wechat-draft-integration.md) | Accepted | 微信公众号草稿箱对接：草稿不自动发布、密钥走环境变量、幂等发布记录（Phase 17 受控切片） |
+| [0019](0019-llm-assisted-calibration.md) | Accepted | LLM 辅助编辑策略校准：提案-校验-人工批准，不自动改权重（0.11.0+） |
+| [0020](0020-wechat-freepublish.md) | Accepted | 公众号正式群发：人工触发 + `publish_mode` 闸门，复用 `publication_records` 审计，无自动群发 |
 
-`Accepted` 表示当前实现应遵守的决策；`Proposed` 仅表示后续阶段的设计候选，必须在对应 Phase 开始前确认，不能据此声称功能已实现。当前 ADR-0001～0017 均为 Accepted。
+`Accepted` 表示当前实现应遵守的决策；`Proposed` 仅表示后续阶段的设计候选，必须在对应 Phase 开始前确认，不能据此声称功能已实现。当前 ADR-0001～0020 均为 Accepted。

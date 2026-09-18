@@ -16,7 +16,7 @@ from club_news.storage.migrations import upgrade_to_head
 from club_news.storage.models import StoryMemberRecord, StoryRecord, utcnow
 from club_news.storage.repository import NewsItemRepository
 
-BASE = datetime(2026, 8, 10, 8, 0, tzinfo=UTC)
+BASE = datetime.now(UTC).replace(hour=8, minute=0, second=0, microsecond=0)
 
 
 def _item(

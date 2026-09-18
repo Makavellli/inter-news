@@ -308,7 +308,6 @@ def test_compose_uses_rank_modules_and_headline_guard(
         )
         module_types = {module.module_type for module in modules}
         assert "headline" in module_types
-        assert "transfer_radar" in module_types
         headline = next(module for module in modules if module.module_type == "headline")
         assert headline.title == "今日头条"
 
@@ -331,6 +330,13 @@ def test_compose_uses_rank_modules_and_headline_guard(
     ]
     assert len(headline_items) == 1
     assert headline_items[0]["title"] == "Official transfer"
+    # 头条条目不得在正文模块重复出现(去重)
+    assert not any(
+        item["story_id"] == headline_items[0]["story_id"]
+        for module in payload["modules"]
+        if module["module_id"] != "headline"
+        for item in module["items"]
+    )
 
 
 import json  # noqa: E402  (局部导入保持可读)
@@ -398,6 +404,6 @@ def test_profile_module_capacity_shapes_edition(
             )
         )
         module_types = {module.module_type for module in modules}
-        # transfer-radar 只保留 transfer_radar/official_alert(+headline), 不含 match_center
-        assert "transfer_radar" in module_types
+        # transfer-radar 不含 match_center; 唯一转会条目升为头条后不再重复计入正文模块
+        assert "headline" in module_types
         assert "match_center" not in module_types

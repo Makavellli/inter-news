@@ -140,7 +140,7 @@ def test_resume_from_cards(tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path
     )
 
     assert resumed.status == JobStatus.SUCCESS
-    assert [outcome.name for outcome in resumed.stages] == ["cards"]
+    assert [outcome.name for outcome in resumed.stages] == ["cards", "wechat"]
 
 
 def test_lock_acquire_release_and_expiry(tmp_config_dir: Path, tmp_db_url: str) -> None:

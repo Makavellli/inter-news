@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, is_dataclass
@@ -75,6 +76,7 @@ from club_news.storage.models import (
     OperationEventRecord,
     OperationRequestRecord,
     ProvenanceEdgeRecord,
+    PublicationRecord,
     QualityEvaluationRecord,
     RankDecisionRecord,
     ReliabilitySnapshotRecord,
@@ -95,6 +97,8 @@ from club_news.storage.models import (
     utcnow,
 )
 from club_news.web.capabilities import OPERATION_MAP, STAGE_MAP
+from club_news.wechat.client import WechatClient
+from club_news.wechat.publisher import publish_edition_draft, push_edition_draft
 
 T = TypeVar("T")
 
@@ -497,6 +501,21 @@ class ConsoleService:
         value = serialize(rows)
         return list(value)
 
+    def list_publications(self, club_id: str, business_date: str | None) -> list[dict[str, Any]]:
+        """按俱乐部列出公众号草稿推送记录, 最新在前。"""
+        with self.session_factory() as session:
+            filters = [PublicationRecord.club_id == club_id]
+            if business_date:
+                filters.append(PublicationRecord.business_date == business_date)
+            rows = list(
+                session.scalars(
+                    select(PublicationRecord)
+                    .where(*filters)
+                    .order_by(PublicationRecord.created_at.desc())
+                )
+            )
+        return list(serialize(rows))
+
     def edition_detail(self, edition_id: str) -> dict[str, Any] | None:
         with self.session_factory() as session:
             edition = session.get(EditionRunRecord, edition_id)
@@ -876,6 +895,7 @@ class ConsoleService:
                 outputs_root=self.outputs_root,
                 resume_from=params.get("resume_from"),
                 dry_run=bool(params.get("dry_run", False)),
+                config_dir=self.config_dir,
             )
             return serialize(run_result)
         if op_id == "pipeline.collect":
@@ -912,9 +932,16 @@ class ConsoleService:
             upgrade_to_head(self.database_url)
             return {"revision": current_revision(self.database_url)}
         with self.session_factory() as session:
-            result = self._execute_in_session(
-                session, op_id, club_id, date_value, params, actor, bundle
-            )
+            try:
+                result = self._execute_in_session(
+                    session, op_id, club_id, date_value, params, actor, bundle
+                )
+            except Exception:
+                if op_id in ("wechat.push", "wechat.publish"):
+                    # publication_records 的失败审计必须在回滚前落库; 提交失败不掩盖原异常
+                    with contextlib.suppress(Exception):
+                        session.commit()
+                raise
             session.commit()
             return result
 
@@ -1212,6 +1239,46 @@ class ConsoleService:
                     )
                 )
             }
+        if op_id == "wechat.preview":
+            return serialize(
+                push_edition_draft(
+                    session,
+                    edition_id=str(params["edition_id"]),
+                    config=bundle.wechat,
+                    config_root=self.config_dir,
+                    outputs_root=self.outputs_root,
+                    issue_no=params.get("issue_no"),
+                    preview=True,
+                )
+            )
+        if op_id == "wechat.push":
+            return serialize(
+                push_edition_draft(
+                    session,
+                    edition_id=str(params["edition_id"]),
+                    config=bundle.wechat,
+                    config_root=self.config_dir,
+                    outputs_root=self.outputs_root,
+                    issue_no=params.get("issue_no"),
+                    cover_image_url=params.get("cover_image_url"),
+                    preview=False,
+                )
+            )
+        if op_id == "wechat.publish":
+            return serialize(
+                publish_edition_draft(
+                    session,
+                    edition_id=str(params["edition_id"]),
+                    config=bundle.wechat,
+                )
+            )
+        if op_id == "wechat.delete":
+            client = WechatClient(bundle.wechat)
+            try:
+                delete_result = client.delete_draft(str(params["media_id"]))
+            finally:
+                client.close()
+            return {"deleted": True, "media_id": str(params["media_id"]), "response": delete_result}
         raise ValueError(f"operation handler not implemented: {op_id}")
 
     def _rank(

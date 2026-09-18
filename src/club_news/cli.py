@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import webbrowser
@@ -19,6 +20,11 @@ from club_news import __version__
 from club_news.ai.factory import build_polish_provider
 from club_news.ai.polish import resolve_polish_system_prompt
 from club_news.ai.providers import MockProvider
+from club_news.calibration import (
+    build_calibration_proposer,
+    collect_calibration_signals,
+    resolve_calibration_system_prompt,
+)
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.config.models import ConfigBundle, QualityTargets
 from club_news.config.overrides import parse_override_spec
@@ -93,6 +99,8 @@ from club_news.storage.models import (
     TransferProbabilitySnapshotRecord,
 )
 from club_news.storage.repository import JobRunRepository, StageRunRepository
+from club_news.wechat.client import WechatApiError, WechatClient
+from club_news.wechat.publisher import publish_edition_draft, push_edition_draft
 
 app = typer.Typer(
     name="club-news",
@@ -113,6 +121,120 @@ match_app = typer.Typer(help="比赛/阵容/国脚结构化数据(Phase 16)。")
 app.add_typer(match_app, name="match")
 experiment_app = typer.Typer(help="A/B 权重实验与写回(自我进化)。")
 app.add_typer(experiment_app, name="experiment")
+
+
+calibrate_app = typer.Typer(help="编辑策略校准: 采集纠偏信号 + LLM 调整提案(不自动应用)。")
+app.add_typer(calibrate_app, name="calibrate")
+
+
+def _calibrate_outputs_root(bundle: ConfigBundle, outputs_dir: str | None) -> Path:
+    return Path(outputs_dir or bundle.app.paths.outputs)
+
+
+def _calibrate_date_value(bundle: ConfigBundle, report_date: str | None) -> str:
+    return report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
+
+
+@calibrate_app.command("collect")
+def calibrate_collect_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 缺省今天。")
+    ] = None,
+    lookback_days: Annotated[
+        int, typer.Option("--lookback-days", min=1, max=90, help="待观察言论回看天数。")
+    ] = 14,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """采集人工纠偏信号与待观察的名宿/媒体言论(确定性, 不调用 LLM)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = _calibrate_date_value(bundle, report_date)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            signals = collect_calibration_signals(
+                session,
+                club_id=club_id,
+                business_date=report_date,
+                lookback_days=lookback_days,
+            )
+        out_dir = (
+            _calibrate_outputs_root(bundle, outputs_dir) / date_value / club_id / "calibration"
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / "signals.json"
+        path.write_text(json.dumps(signals, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 校准信号已写入: {path}", fg=typer.colors.GREEN)
+    typer.echo(
+        f"  人工纠偏 {len(signals['review_disagreements'])} 条; "
+        f"待观察言论 {len(signals['held_commentary'])} 条"
+    )
+
+
+@calibrate_app.command("propose")
+def calibrate_propose_cmd(
+    club: Annotated[
+        str | None, typer.Option("--club", help="俱乐部 ID, 默认取配置 default_club。")
+    ] = None,
+    report_date: Annotated[
+        str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 缺省今天。")
+    ] = None,
+    signals: Annotated[
+        str | None, typer.Option("--signals", help="信号 JSON 路径; 缺省现场采集。")
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """用 LLM 生成调整提案(确定性校验, 不自动改配置; review 后手工改 YAML 或转 experiment)。"""
+    try:
+        bundle = load_config(_resolve_config_dir(config_dir))
+        club_id = _require_club(club, bundle)
+        date_value = _calibrate_date_value(bundle, report_date)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            if signals:
+                payload = json.loads(Path(signals).read_text(encoding="utf-8"))
+            else:
+                payload = collect_calibration_signals(
+                    session,
+                    club_id=club_id,
+                    business_date=report_date,
+                    lookback_days=14,
+                )
+        system_prompt = resolve_calibration_system_prompt(bundle.prompts)
+        proposer = build_calibration_proposer(bundle.ai, system_prompt=system_prompt)
+        result = proposer.propose(payload, bundle)
+        out_dir = (
+            _calibrate_outputs_root(bundle, outputs_dir) / date_value / club_id / "calibration"
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / "proposal.json"
+        path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"calibrate propose 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 提案已写入(未应用): {path}", fg=typer.colors.GREEN)
+    for warning in result.get("warnings") or []:
+        typer.echo(f"  [校验] {warning}")
+    proposal = result.get("proposal") or {}
+    if proposal.get("classification") or proposal.get("ranking_weights"):
+        typer.echo(
+            "  提示: review 后手工改 YAML, 或用 experiment run --override 做 A/B 再裁决写回。"
+        )
 
 
 @app.command("web")
@@ -675,6 +797,7 @@ def report_cmd(
                 session,
                 club_id=club_id,
                 business_date=date_value,
+                since=since,
                 outputs_root=outputs_root,
                 profile_id=bundle.editorial.default_profile,
                 source_run_id=job.id,
@@ -767,6 +890,7 @@ def run_cmd(
             outputs_root=outputs_root,
             resume_from=resume_from,
             dry_run=dry_run,
+            config_dir=_resolve_config_dir(config_dir),
         )
     except ConfigLoadError as exc:
         typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
@@ -1020,6 +1144,9 @@ def compose_cmd(
     report_date: Annotated[
         str | None, typer.Option("--date", help="业务日期 YYYY-MM-DD, 默认今天。")
     ] = None,
+    since_hours: Annotated[
+        int | None, typer.Option("--since-hours", min=1, max=168, help="采集时间窗小时数。")
+    ] = None,
     profile: Annotated[
         str | None, typer.Option("--profile", help="EditionProfile ID, 默认取配置默认。")
     ] = None,
@@ -1047,6 +1174,8 @@ def compose_cmd(
         date_value = (
             report_date or datetime.now(ZoneInfo(bundle.app.job.timezone)).date().isoformat()
         )
+        hours = since_hours if since_hours is not None else bundle.app.job.lookback_hours
+        since = datetime.now(UTC) - timedelta(hours=hours)
         outputs_root = Path(outputs_dir or bundle.app.paths.outputs)
         database_url = database_url_from_config(bundle.app)
         upgrade_to_head(database_url)
@@ -1067,6 +1196,7 @@ def compose_cmd(
                 session,
                 club_id=club_id,
                 business_date=date_value,
+                since=since,
                 outputs_root=outputs_root,
                 profile_id=profile_id,
                 profile_version=profile_version,
@@ -2099,6 +2229,206 @@ def experiment_report_cmd(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     typer.secho(f"[OK] 对比报告: {path}", fg=typer.colors.GREEN)
+
+
+wechat_app = typer.Typer(help="微信公众号草稿箱对接。")
+app.add_typer(wechat_app, name="wechat")
+
+
+def _wechat_outputs_root(bundle: ConfigBundle, outputs_dir: str | None) -> Path:
+    return Path(outputs_dir or bundle.app.paths.outputs)
+
+
+def _wechat_config_root(config_dir: str | None) -> Path:
+    return _resolve_config_dir(config_dir)
+
+
+@wechat_app.command("preview")
+def wechat_preview_cmd(
+    edition_id: Annotated[str, typer.Argument(help="Edition ID。")],
+    issue_no: Annotated[
+        str | None,
+        typer.Option("--issue-no", help="刊号, 默认读取 wechat.yaml。"),
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """渲染 Edition 为公众号 HTML, 只写本地文件, 不请求微信。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            result = push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=bundle.wechat,
+                config_root=_wechat_config_root(config_dir),
+                outputs_root=_wechat_outputs_root(bundle, outputs_dir),
+                issue_no=issue_no,
+                preview=True,
+            )
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"wechat preview 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 公众号 HTML 预览已生成: {result['preview_path']}", fg=typer.colors.GREEN)
+    typer.echo(f"  微信安全版(复制粘贴用): {result.get('preview_safe_path', '(无)')}")
+    typer.echo(f"  标题: {result['title']}")
+    typer.echo(f"  内容 hash: {result['content_hash']}")
+
+
+@wechat_app.command("push")
+def wechat_push_cmd(
+    edition_id: Annotated[str, typer.Argument(help="Edition ID。")],
+    issue_no: Annotated[
+        str | None,
+        typer.Option("--issue-no", help="刊号, 默认读取 wechat.yaml。"),
+    ] = None,
+    cover_image_url: Annotated[
+        str | None, typer.Option("--cover-image-url", help="封面图片 URL, 默认取首篇配图。")
+    ] = None,
+    outputs_dir: Annotated[str | None, typer.Option("--outputs-dir", help="输出目录。")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """渲染 Edition 并推送到微信公众号草稿箱。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            try:
+                result = push_edition_draft(
+                    session,
+                    edition_id=edition_id,
+                    config=bundle.wechat,
+                    config_root=_wechat_config_root(config_dir),
+                    outputs_root=_wechat_outputs_root(bundle, outputs_dir),
+                    issue_no=issue_no,
+                    cover_image_url=cover_image_url,
+                    preview=False,
+                )
+            except Exception:
+                # 失败审计(publication_records.status=failed)必须在回滚前落库
+                with contextlib.suppress(Exception):
+                    session.commit()
+                raise
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"wechat push 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 已推送草稿 media_id={result['draft_media_id']}", fg=typer.colors.GREEN)
+    typer.echo(f"  标题: {result['title']}")
+    typer.echo(f"  本地预览: {result['preview_path']}")
+
+
+@wechat_app.command("publish")
+def wechat_publish_cmd(
+    edition_id: Annotated[str, typer.Argument(help="Edition ID, 必须已推送草稿。")],
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """把已推送的公众号草稿提交正式群发(不可撤回, 需 publish_mode: manual)。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            try:
+                result = publish_edition_draft(
+                    session,
+                    edition_id=edition_id,
+                    config=bundle.wechat,
+                )
+            except Exception:
+                # 失败审计(publication_records.status=publish_failed)必须在回滚前落库
+                with contextlib.suppress(Exception):
+                    session.commit()
+                raise
+            session.commit()
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except Exception as exc:
+        typer.secho(f"wechat publish 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    status = str(result["status"])
+    color = typer.colors.GREEN if status == "published" else typer.colors.YELLOW
+    typer.secho(f"[{status.upper()}] publish_id={result['publish_id']}", fg=color)
+    if result.get("article_url"):
+        typer.echo(f"  文章链接: {result['article_url']}")
+    if result.get("warning"):
+        typer.secho(f"  警告: {result['warning']}", fg=typer.colors.YELLOW)
+
+
+@wechat_app.command("list")
+def wechat_list_cmd(
+    offset: Annotated[int, typer.Option("--offset", min=0, help="分页偏移。")] = 0,
+    count: Annotated[int, typer.Option("--count", min=1, max=20, help="每页数量。")] = 20,
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """列出微信公众号草稿箱。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        client = WechatClient(bundle.wechat)
+        with client:
+            data = client.list_drafts(offset=offset, count=count)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except WechatApiError as exc:
+        typer.secho(f"微信 API 错误: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"total_count={data.get('total_count')} item_count={len(data.get('item') or [])}")
+    for item in data.get("item") or []:
+        typer.echo(f"  {item.get('media_id')} {item.get('update_time')}")
+
+
+@wechat_app.command("get")
+def wechat_get_cmd(
+    media_id: Annotated[str, typer.Argument(help="草稿 media_id。")],
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """查看草稿箱中指定草稿。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        client = WechatClient(bundle.wechat)
+        with client:
+            data = client.get_draft(media_id)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except WechatApiError as exc:
+        typer.secho(f"微信 API 错误: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+@wechat_app.command("delete")
+def wechat_delete_cmd(
+    media_id: Annotated[str, typer.Argument(help="草稿 media_id。")],
+    config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+) -> None:
+    """删除草稿箱中指定草稿。"""
+    try:
+        bundle = load_config(_wechat_config_root(config_dir))
+        client = WechatClient(bundle.wechat)
+        with client:
+            client.delete_draft(media_id)
+    except ConfigLoadError as exc:
+        typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except WechatApiError as exc:
+        typer.secho(f"微信 API 错误: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.secho(f"[OK] 已删除草稿 {media_id}", fg=typer.colors.GREEN)
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

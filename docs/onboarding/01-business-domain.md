@@ -28,7 +28,7 @@ Phase 11～16 已实现的扩展对象：
 | TransferCase | 一笔潜在转会的长期事件 | 可中止、回退、官宣或辟谣 |
 | TransferClaim | 某来源在某时点的具体主张 | 是可靠度评价的最小单位 |
 
-Phase 17 仍规划 `PublicationRecord` 与音视频媒体 Artifact；当前数据库和控制台均不提供真实发布能力。
+公众号草稿箱切片已实现：`publication_records`（迁移 0020）幂等记录草稿推送，控制台提供「公众号草稿」页；正式发布/群发与音视频媒体 Artifact 仍属 Phase 17 规划。
 
 ## 术语
 

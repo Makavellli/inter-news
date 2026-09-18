@@ -38,7 +38,13 @@ def classify_stories(
         title_text = _title_text(story, items)
         content_text = _story_text(story, items)
         official = any(item.source_id in authority for item in items)
-        category, category_topics = _classify(title_text, content_text, official, rules.categories)
+        category, category_topics = _classify(
+            title_text,
+            content_text,
+            official,
+            rules.categories,
+            renewal_keywords=rules.renewal_keywords,
+        )
         team_scope, scope_topics = _team_scope(title_text, rules)
         topics = sorted({*category_topics, *scope_topics})
         session.add(
@@ -102,6 +108,7 @@ _CONTENT_CATEGORIES = {
     "business",
     "fact_check",
     "press",
+    "history",
 }
 
 
@@ -110,8 +117,26 @@ def _classify(
     content_text: str,
     official: bool,
     categories: Sequence[CategoryRule],
+    *,
+    renewal_keywords: Sequence[str] = (),
 ) -> tuple[str, list[str]]:
-    """标题关键词优先; 正文只用于强信号类别; official 作为权威源兜底。"""
+    """标题关键词优先; 正文只用于强信号类别; official 作为权威源兜底。
+
+    优先级:
+    1. 官方来源 + 标题命中续约词 -> official(官宣速递), 避免续约被误判为转会;
+    2. 标题关键词(跳过 official, 由兜底处理);
+    3. 正文只对强信号类别匹配 content_keywords(缺省沿用 keywords);
+    4. 官方来源兜底 -> official; 其余 -> general。
+    """
+    if official:
+        renewal_hits = [
+            keyword for keyword in renewal_keywords if _keyword_hit(title_text, keyword)
+        ]
+        if renewal_hits:
+            return "official", renewal_hits
+    # 标题 "发言者: “引语”" 模式 -> 发布会/采访(覆盖赛后采访、发布会与名宿/媒体言论)
+    if re.search(r":\s*[“”\x22']|\uff1a\s*[“”\x22']", title_text):
+        return "press", ["quoted_statement"]
     for category in categories:
         if category.id == "official":
             continue
@@ -121,7 +146,8 @@ def _classify(
     for category in categories:
         if category.id not in _CONTENT_CATEGORIES:
             continue
-        hits = [keyword for keyword in category.keywords if _keyword_hit(content_text, keyword)]
+        content_words = category.content_keywords or category.keywords
+        hits = [keyword for keyword in content_words if _keyword_hit(content_text, keyword)]
         if hits:
             return category.id, hits
     if official:

@@ -11,24 +11,30 @@ categories:
   - id: transfer
     label: 转会
     keywords: [transfer, signing, deal, fee, mercato, bid, medical, contract, agent, accordo, intesa, offerta, trattativa, rinnovo, contatti, ingaggio, firma, prestito, vuole, punta]
+    # 正文级只认强信号词: contract/deal/fee/agent/signed 等弱词在正文普遍出现, 易把历史/比赛/官宣误判为转会。
+    content_keywords: [mercato, transfer, bid, medical, prestito, trattativa, offerta, rinnovo, ingaggio, contatti, firma]
   - id: match
     label: 比赛
-    keywords: [matchday, lineup, starting xi, kickoff, win, defeat, draw, goal, result, score, friendly, partita, amichevole, formazione, risultato, vittoria, sconfitta]
+    keywords: [matchday, lineup, line-up, lineups, starting xi, kickoff, win, winning start, defeat, draw, goal, result, score, friendly, debut, esordio, moments, backheel, assists, partita, amichevole, formazione, risultato, vittoria, sconfitta]
   - id: press
     label: 发布会/采访
-    keywords: [press conference, interview, quotes, media day, conferenza stampa]
+    keywords: [press conference, interview, quotes, media day, conferenza stampa, non ha dubbi, promuove, consiglia, elogio, rivela, ha ragione, come un padre, parla, intervista]
   - id: availability
     label: 伤病/停赛/可用性
     keywords: [injur, infortunio, out, sidelined, suspension, return, fitness, training ground, torna]
+    # 正文级剔除 out/return/training ground/fitness 等高频弱词, 防止赛后采访等被误判为伤病。
+    content_keywords: [injur, infortunio, sidelined, suspension]
   - id: national
     label: 国家队
     keywords: [national team, call-up, international duty, world cup, euros]
   - id: training
     label: 训练/备战
-    keywords: [training session, warm-up, preparation]
+    keywords: [training session, training, training ground, warm-up, preparation, prepare, graft, allenamento, 备战]
   - id: academy
     label: 青年队/青训
     keywords: [primavera, academy, youth, u19, u17, u18]
+    # 正文级只认具体梯队词, 避免正文里泛泛的 youth/academy 把夏季巡回等误判为青训。
+    content_keywords: [primavera, u19, u17, u18, u20, u23]
   - id: player_life
     label: 球员生活/公益
     keywords: [charity, foundation, family, birthday, community]
@@ -37,16 +43,19 @@ categories:
     keywords: [sponsor, financial, revenue, stadium, commercial, shirt]
   - id: history
     label: 历史/里程碑
-    keywords: [anniversary, milestone, legend, history, record]
+    keywords: [anniversary, milestone, legend, history, record, fathers, sons, daughter, generazioni, dinastia, padri, figli, 父子, 父女]
   - id: fact_check
     label: 辟谣/澄清
     keywords: [denies, denied, clarifies, rebuttal, false report]
   - id: next_up
     label: 下一场前瞻
-    keywords: [preview, next match, fixture, upcoming]
+    keywords: [preview, next match, fixture, upcoming, opposition, opposition analysis, analisi avversario, 对手分析]
   - id: general
     label: 综合
     keywords: []
+
+# 官方来源且标题命中续约词时, 直接归入官宣速递。
+renewal_keywords: [extension, extend, renew, renewal, rinnovo, rinnova, prolunga, prolungamento, rinnovi]
 
 team_scopes:
   - id: first_team

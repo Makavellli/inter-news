@@ -12,6 +12,7 @@
 8. 分别计算 Confidence 和 Importance，再执行 Classification、Editorial Context 与 Rank。
 9. 对选中 Story 执行受 Fact 约束的中文编辑。
 10. 生成兼容 DailyReport 与默认 Edition/RenderArtifact，渲染 Markdown/HTML/卡片，写 execution report，释放锁。
+11. （`config/wechat.yaml` 的 `auto_push: true` 且已配置密钥时）`wechat` 末节点把默认 Edition 推送为公众号草稿，写 `publication_records`；未配置密钥时静默跳过。
 
 `compose` 已能用 `--input-snapshot/--as-of/--input-run` 固定上游输入；更早的 collect～edit 阶段仍只有部分 Artifact 覆盖，历史 StageRun 不得用当前数据库状态反推原输入。
 
@@ -22,7 +23,7 @@
 3. 将 Story 分配到 ContentModule，执行发布资格、层级和动态排序。
 4. 根据 EditionProfile 生成 EditionSpec。
 5. 同一 EditionSpec 可渲染多套文字模板，或进入音频/视频生产。
-6. 人工审核后导出或进入渠道草稿箱；发布失败不回滚事实链。
+6. 人工审核后导出或进入渠道草稿箱；发布失败不回滚事实链。（公众号草稿箱切片已实现：`club-news wechat preview|push`，只进草稿箱不自动发布；音视频生产与正式发布仍规划）
 7. 转会 Claim Outcome 和人工纠正反馈到后续可靠度快照。
 
 ## 主要异常路径

@@ -37,10 +37,15 @@ def build_snapshot_payload(
     club_id: str,
     business_date: str,
     as_of: datetime | None = None,
+    since: datetime | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
 ) -> dict[str, object]:
-    """从当前数据库冻结一组可发布 Story 及其内容(受 as_of 上限约束)。"""
+    """从当前数据库冻结一组可发布 Story 及其内容(受 as_of / since 约束)。
+
+    since 为采集时间窗下限(对应 run --since-hours): 只纳入至少一条成员
+    NewsItem 的 collected_at >= since 的 Story, 与日报时间窗保持一致。
+    """
     authority = authority_source_ids or set()
     query = (
         select(StoryDecisionRecord)
@@ -70,6 +75,12 @@ def build_snapshot_payload(
             if member_ids
             else []
         )
+        if since is not None:
+            in_window = any(
+                item.collected_at is not None and item.collected_at >= since for item in news_items
+            )
+            if not in_window:
+                continue
         fact_ids = list(
             session.scalars(select(FactRecord.id).where(FactRecord.story_id == story.id))
         )
@@ -82,6 +93,7 @@ def build_snapshot_payload(
                 "qualifier": decision.qualifier,
                 "rules_version": decision.rules_version,
                 "decided_at": decision.decided_at.isoformat(),
+                "published_at": _latest_time(news_items),
                 "title": story.title,
                 "title_zh": story.title_zh,
                 "body_zh": story.body_zh,
@@ -102,6 +114,11 @@ def build_snapshot_payload(
         "source_run_id": source_run_id,
         "items": items,
     }
+
+
+def _latest_time(items: list[NewsItemRecord]) -> str | None:
+    times = [item.published_at for item in items if item.published_at is not None]
+    return max(times).isoformat() if times else None
 
 
 def _latest_body(items: list[NewsItemRecord]) -> str | None:
@@ -137,6 +154,7 @@ def resolve_input_snapshot(
     business_date: str,
     input_snapshot_id: str = "latest",
     as_of: datetime | None = None,
+    since: datetime | None = None,
     input_run_id: str | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
@@ -167,6 +185,7 @@ def resolve_input_snapshot(
         club_id=club_id,
         business_date=business_date,
         as_of=as_of,
+        since=since,
         source_run_id=source_run_id,
         authority_source_ids=authority_source_ids,
     )

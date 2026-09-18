@@ -165,6 +165,14 @@ def create_app(
     ) -> list[dict[str, Any]]:
         return current.list_editions(club_id, business_date)
 
+    @app.get("/api/v1/publications")
+    def publications(
+        club_id: str,
+        current: Annotated[ConsoleService, Depends(_service)],
+        business_date: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return current.list_publications(club_id, business_date)
+
     @app.get("/api/v1/editions/{edition_id}")
     def edition_detail(
         edition_id: str, current: Annotated[ConsoleService, Depends(_service)]

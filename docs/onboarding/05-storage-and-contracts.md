@@ -4,7 +4,7 @@
 
 ### 已确认
 
-- 迁移版本：`0019`。
+- 迁移版本：`0020`。
 - 运行与采集表：`job_runs`、`stage_runs`、`source_runs`、`news_items`、`retrieved_artifacts`、`job_locks`。
 - 语义表：`provenance_edges`、`stories`、`story_members`、`facts`、`fact_evidence`、`story_decisions`、`daily_reports`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
@@ -17,6 +17,7 @@
 - Phase 16 表：`fixtures`、`lineups`、`player_appearances`、`squad_memberships`、`national_team_callups`。
 - 自我进化表：`experiment_runs`（A/B 权重实验与裁决）。
 - 管理控制台表：`operation_requests`、`operation_events`、`audit_events`（持久化操作、SSE 事件与审计）。
+- 发布记录表：`publication_records`（迁移 0020，按 (edition_id, channel_id) 幂等记录公众号草稿推送状态/external_id/重试/错误）。
 - 时间列统一 UTC；SQLite 通过 `UTCDateTime` 保持时区语义。
 
 ## 契约演进原则
@@ -27,13 +28,14 @@
 - 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/<club>/execution-report.json`。
 - 输入快照（`input_snapshots`）按内容 hash 幂等复用；`compose` 支持 `--as-of/--input-run` 历史重放。
 
-## Phase 17 规划表（当前不存在）
+## Phase 17 规划表（部分已落地）
 
-| 阶段 | 表组 | 用途 |
-| --- | --- | --- |
-| 17 | `publication_records` 及媒体 Artifact | 审核、草稿、发布、音视频版本 |
+| 阶段 | 表组 | 用途 | 状态 |
+| --- | --- | --- | --- |
+| 17 | `publication_records` | 公众号草稿审计（草稿箱切片） | 已实现（迁移 0020） |
+| 17 | 媒体 Artifact（音视频） | 音频/视频版本与发布 | 规划 |
 
-建议字段、唯一约束和实施顺序见 `docs/design/modular-editorial-platform.md`。实际迁移号在实现阶段分配，不因规划文档预留。
+建议字段、唯一约束和实施顺序见 `docs/design/modular-editorial-platform.md`。草稿箱切片迁移号为 `0020`；其余在实现阶段分配，不因规划文档预留。
 
 ## 待确认
 

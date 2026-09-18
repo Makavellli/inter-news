@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import gc
+import shutil
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -11,13 +14,22 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def pytest_sessionfinish() -> None:
+    """会话兜底清扫: 删除历史遗留的 .pytest-tmp-* 目录(句柄延迟释放时可能残留)。"""
+    gc.collect()
+    for stale in REPO_ROOT.glob(".pytest-tmp-*"):
+        shutil.rmtree(stale, ignore_errors=True)
+
+
 @pytest.fixture()
-def tmp_path() -> Path:
-    """沙箱内可写的临时目录: 放于仓库 .pytest-tmp-<pid> 下, 不入 Git。"""
+def tmp_path() -> Iterator[Path]:
+    """沙箱内可写的临时目录: 放于仓库 .pytest-tmp-<uuid> 下, 用后即删, 不入 Git。"""
     root = REPO_ROOT / f".pytest-tmp-{uuid.uuid4().hex[:12]}"
     root.mkdir(parents=True, exist_ok=True)
-
-    return root
+    yield root
+    # Windows 下未关闭的 SQLite/文件句柄会阻止删除, 先回收再尽力清理
+    gc.collect()
+    shutil.rmtree(root, ignore_errors=True)
 
 
 def write_yaml(path: Path, data: dict[str, object]) -> None:
@@ -450,6 +462,32 @@ def tmp_config_dir(tmp_path: Path) -> Path:
             "matchday_weight": 0.9,
             "post_match_weight": 0.8,
             "callup_context_weight": 0.6,
+        },
+    )
+    write_yaml(
+        root / "wechat.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "enabled": True,
+            "app_id_env": "WECHAT_APP_ID",
+            "app_secret_env": "WECHAT_APP_SECRET",
+            "api_base_url": "https://api.weixin.qq.com",
+            "template_path": "wechat/meazza_post_wechat_template_refine_v2.html",
+            "issue_title": "梅阿查来信",
+            "issue_intro": "国际米兰每日新闻精选",
+            "issue_no": "001",
+            "upload_inline_images": True,
+            "cover_image_url": None,
+            "request_timeout_seconds": 30.0,
+            "token_cache_seconds": 7100,
+            "defaults": {
+                "author": "梅阿查信使",
+                "digest": "蓝黑世界, 每日送达。",
+                "content_source_url": None,
+                "need_open_comment": True,
+                "only_fans_can_comment": False,
+            },
         },
     )
     write_yaml(

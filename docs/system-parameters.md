@@ -1,6 +1,6 @@
 # 系统参数与自我进化机制说明
 
-> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-08-13（版本 0.11.0，迁移 0019）。
+> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-09-06（版本 0.11.0，迁移 0020）。
 
 ## 1. 一句话总览
 
@@ -26,6 +26,7 @@
 | `config/transfers.yaml` | 转会 | Claim 关键词、阶段映射、概率模型(阶段基准/来源加成/冲突惩罚) | transfer |
 | `config/reliability.yaml` | 可靠度 | 先验 α/β、窗口、最小样本、Outcome 权重 | reliability |
 | `config/match.yaml` | 比赛 | 开球前后窗口、pre/matchday/post 权重 | context(match 信号) |
+| `config/wechat.yaml` | 公众号草稿 | 密钥环境变量、模板路径、issue 元信息、auto_push、publish_mode（正式群发闸门）、默认作者/摘要/评论 | wechat |
 | `config/quality.yaml` | 质量门槛 | 影子运行天数、五项目标 | evaluate/quality |
 
 **结论**：静态参数 100% 在 YAML（Git 管理、可 diff、可回滚），数据库不存静态规则，只存“当时用了哪份规则”的快照字段与结果。
@@ -65,6 +66,7 @@
 | reliability | Claim Outcome | ReliabilitySnapshot | reliability(先验/窗口/权重) |
 | discovery/health | 文章外链/source_runs | Candidate/HealthSnapshot | 代码规则+reliability 相关 |
 | match | 录入的赛程/征召 | Fixture/Lineup/Callup+Context 信号 | match(窗口/权重) |
+| wechat | EditionSpec+wechat 配置 | 公众号草稿 media_id + 预览 HTML | wechat(模板/封面/auto_push) |
 
 ## 5. 参数是固定还是动态？
 
@@ -77,7 +79,7 @@
 
 ## 6. 使用效果（截至 2026-08-11 的业务实测）
 
-- 全量 `run` 13 节点全部成功；采集两源稳定；edit 用 `deepseek-chat` 19/19 篇翻译成功(约 54s)。
+- 全量 `run` 14 节点全部成功；采集两源稳定；edit 用 `deepseek-chat` 19/19 篇翻译成功(约 54s)。
 - 当日 Context 自动命中：transfer_window 0.80、pre_match 0.70(赛程)、matchday 0.60、international_break 0.60(征召) 等。
 - 单日 Gold Set 评测 Recall/Precision 100%，但**只有 1 天样本**，五项配置化门槛及人工审核时长需 7～14 天影子运行验证；排序/概率/可靠度权重均为初值。
 
@@ -98,6 +100,10 @@
 已实现的扩展（2026-08-11）：
 
 - **自动对比报告**：`experiment run` 自动生成 `outputs/<date>/<club>/experiments/<id>/comparison.md`（含模块/条目/头条对比、仅 variant/仅 base/顺序变化差异与人工裁决表单）；`experiment report` 可随时重新生成。
+
+已实现的扩展（2026-08-23）：
+
+- **编辑策略校准（LLM 提案，不自动应用）**：`club-news calibrate collect` 采集人工纠偏信号/待观察言论，`calibrate propose` 让 LLM 生成经确定性校验的分类/权重调整提案；review 后手工改 YAML，或转 `experiment run --override` 做 A/B 再裁决写回（ADR-0019）。
 
 建议的后续演进方向（按可玩性/价值排序）：
 

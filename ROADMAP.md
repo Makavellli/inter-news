@@ -355,7 +355,7 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
 - 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；0.11.0 已将 run 进度、卡片和执行报告路径统一为 `outputs/<date>/<club>/`。
 
-Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现。
+Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 其余能力在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现；公众号草稿箱切片已按受控方式提前落地（迁移 0020：只进草稿箱、不自动发布，`club-news wechat preview|push|list|get|delete`）。
 
 ---
 
@@ -688,9 +688,9 @@ Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/
 ### 节点任务
 
 1. 公众号
-   - 可粘贴 HTML/正文、封面、摘要、标签和发布检查单；
-   - 再接草稿箱，不直接自动发布；
-   - 素材上传、外部 ID、失败重试和发布审计。
+   - 可粘贴 HTML/正文、封面、摘要、标签和发布检查单；（草稿箱切片已实现：模板渲染 Edition → `club-news wechat push` 进草稿箱）
+   - 再接草稿箱，不直接自动发布；（已实现：只进草稿箱）
+   - 素材上传、外部 ID、失败重试和发布审计。（素材上传/外部 media_id/幂等发布审计已随 `publication_records` 落地；人工触发的正式群发已实现，ADR-0020；定时群发与撤回仍规划）
 2. Audio
    - ScriptSpec、发音词典、TTS、时长和响度检查；
    - Provider/声音/参数/成本/审核记录。
@@ -698,7 +698,7 @@ Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/
    - Storyboard、授权素材、卡片动画、配音、字幕和 ffmpeg 合成；
    - 首先只做约 1 分钟样片并人工审核。
 4. Review/Publish
-   - `review_actions`、`publication_records`；
+   - `review_actions`、`publication_records`；（`publication_records` 已随草稿箱落地，迁移 0020）
    - required Source、事实、来源、素材许可和格式检查；
    - Publication 失败不回滚 Edition/Fact。
 5. 可观测与更正

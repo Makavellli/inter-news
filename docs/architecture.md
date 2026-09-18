@@ -155,12 +155,17 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 - 比赛与国家队：`fixtures`、`lineups`、`player_appearances`、`squad_memberships`、`national_team_callups`。
 - 质量与实验：`quality_evaluations`、`experiment_runs`。
 - 管理控制台：`operation_requests`、`operation_events`、`audit_events`。
+- 发布记录：`publication_records`（按 (edition_id, channel_id) 幂等，记录公众号草稿推送状态/external_id/重试与错误）。
 
-Schema 只通过 Alembic 迁移演进（0001～0019），不使用 `create_all()` 代替正式迁移。
+Schema 只通过 Alembic 迁移演进（0001～0020），不使用 `create_all()` 代替正式迁移。
 
 ## 9.2 本地管理控制台
 
 `club-news web` 通过 FastAPI 同源托管 `/api/v1` 和构建后的 Vite SPA。写操作不在 HTTP 请求中直接执行，而是写入 SQLite 操作队列，由单 Worker 调用现有业务函数；SSE 只读取持久化事件。控制台默认只允许回环监听，配置保持只读，Artifact 通过数据库 ID 与 `outputs` 根目录校验访问。该适配层不改变 YAML、CLI 或领域契约，详细决策见 ADR-0017。
+
+## 9.3 微信公众号草稿箱
+
+`config/wechat.yaml` 只引用密钥环境变量（`WECHAT_APP_ID`/`WECHAT_APP_SECRET`），模板路径指向 `wechat/` 下的梅阿查信使模板。`club-news wechat preview|push|list|get|delete` 把 Edition 确定性渲染为公众号图文草稿：封面走 `material/add_material` 临时素材，正文远程图走 `media/uploadimg` 转微信图床 URL（上传失败不中断整篇，保留原 URL 人工复核）；`draft/add` 返回 `media_id`，按 `(edition_id, channel_id)` 幂等写入 `publication_records`。`run` 流水线在 `cards` 后新增 `wechat` 末节点，`auto_push: true` 时自动推送、未配置密钥时静默跳过。当前边界是“只进草稿箱、不自动群发”；未认证/个人主体账号拿不到 AppSecret 时，走 runbook 的人工搬运 SOP。
 ## 10. 演进边界
 
 SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当满足以下任一条件才评估拆分：写并发明显、单次运行超过窗口、多个俱乐部隔离需求、对象存储需求、审计/权限要求或 SQLite 锁成为实测瓶颈。
@@ -183,7 +188,7 @@ flowchart LR
   E --> D["DailyReport JSON"]
   D --> RD["Markdown / HTML / 卡片"]
   RD --> H["人工审核"]
-  H -->|"MVP 1.0"| W["公众号草稿/发布（规划中）"]
+  H -->|"MVP 1.0"| W["公众号草稿（已实现）→ 群发（规划中）"]
   W -.->|"后期"| V["视频版日报（规划中）"]
 ```
 
@@ -226,7 +231,7 @@ flowchart LR
   ART -. 输入快照与回放 .-> CP
 ```
 
-图中到 Markdown/HTML 的 Edition 主链与 Phase 11～16 领域能力已实现；WeChat、音频、视频和发布仍是 Phase 17 规划。整体遵守以下边界：
+图中到 Markdown/HTML 的 Edition 主链与 Phase 11～16 领域能力已实现；微信公众号草稿箱已实现（迁移 0020），群发、音频、视频仍属 Phase 17 规划。整体遵守以下边界：
 
 - InputSnapshot + Stage Artifact 已固定 `compose` 输入并形成 Edition/Render DAG；collect～edit 的全节点不可变输入覆盖仍待扩展。
 - EditionSpec 决定模块、顺序、内容和来源；Renderer 不再访问 Story/Fact 补写内容。

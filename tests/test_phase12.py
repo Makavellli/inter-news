@@ -405,6 +405,32 @@ def test_editorial_config_cross_references_rejected(tmp_path: Path) -> None:
         },
     )
     write_yaml(
+        tmp_path / "wechat.yaml",
+        {
+            "schema_version": 1,
+            "status": "draft",
+            "enabled": True,
+            "app_id_env": "WECHAT_APP_ID",
+            "app_secret_env": "WECHAT_APP_SECRET",
+            "api_base_url": "https://api.weixin.qq.com",
+            "template_path": "wechat/meazza_post_wechat_template_refine_v2.html",
+            "issue_title": "梅阿查来信",
+            "issue_intro": "国际米兰每日新闻精选",
+            "issue_no": "001",
+            "upload_inline_images": True,
+            "cover_image_url": None,
+            "request_timeout_seconds": 30.0,
+            "token_cache_seconds": 7100,
+            "defaults": {
+                "author": "梅阿查信使",
+                "digest": "蓝黑世界, 每日送达。",
+                "content_source_url": None,
+                "need_open_comment": True,
+                "only_fans_can_comment": False,
+            },
+        },
+    )
+    write_yaml(
         tmp_path / "editorial.yaml",
         {
             "schema_version": 1,

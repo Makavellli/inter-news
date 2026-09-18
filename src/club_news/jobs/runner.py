@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -23,6 +24,7 @@ from club_news.jobs.progress import ProgressTracker
 from club_news.pipeline.classify import classify_stories
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import config_hash
+from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import build_editorial_contexts
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.editor import edit_stories
@@ -38,6 +40,7 @@ from club_news.sources.base import SourceError
 from club_news.sources.http import HttpClient
 from club_news.storage.models import (
     DailyReportRecord,
+    EditionRunRecord,
     JobStatus,
     SourceStatus,
     StageStatus,
@@ -49,6 +52,7 @@ from club_news.storage.repository import (
     SourceRunRepository,
     StageRunRepository,
 )
+from club_news.wechat.publisher import push_edition_draft
 
 STAGES = [
     "collect",
@@ -64,6 +68,7 @@ STAGES = [
     "edit",
     "report",
     "cards",
+    "wechat",
 ]
 
 
@@ -96,6 +101,7 @@ def run_pipeline(
     dry_run: bool = False,
     registry: SourceRegistry | None = None,
     http: HttpClient | None = None,
+    config_dir: Path | None = None,
 ) -> RunResult:
     lock_key = f"run:{club_id}:{report_date}"
     registry = registry or build_default_registry()
@@ -139,6 +145,7 @@ def run_pipeline(
                     registry=registry,
                     http=http,
                     tracker=tracker,
+                    config_dir=config_dir,
                 )
                 outcomes.append(outcome)
                 if not outcome.ok:
@@ -188,6 +195,7 @@ def _run_stage(
     registry: SourceRegistry,
     http: HttpClient,
     tracker: ProgressTracker,
+    config_dir: Path | None,
 ) -> StageOutcome:
     stages = StageRunRepository(session)
     stage_run = stages.create(job_run_id=run_id, stage=stage, ordering=STAGES.index(stage))
@@ -206,6 +214,7 @@ def _run_stage(
             registry=registry,
             tracker=tracker,
             http=http,
+            config_dir=config_dir,
         )
     except Exception as exc:
         stages.finish(
@@ -236,6 +245,7 @@ def _dispatch(
     registry: SourceRegistry,
     http: HttpClient,
     tracker: ProgressTracker,
+    config_dir: Path | None,
 ) -> None:
     if stage == "collect":
         asyncio.run(
@@ -313,6 +323,14 @@ def _dispatch(
             since=since,
         )
         session.flush()
+        _compose_default_edition(
+            session,
+            bundle=bundle,
+            club_id=club_id,
+            report_date=report_date,
+            since=since,
+            outputs_root=outputs_root,
+        )
         render_cards(record.data, outputs_root / report_date / club_id / "cards")
     elif stage == "cards":
         existing = session.scalar(
@@ -323,6 +341,67 @@ def _dispatch(
         )
         if existing is not None:
             render_cards(existing.data, outputs_root / report_date / club_id / "cards")
+    elif stage == "wechat":
+        if not bundle.wechat.auto_push:
+            return
+        edition = session.scalar(
+            select(EditionRunRecord)
+            .where(
+                EditionRunRecord.club_id == club_id,
+                EditionRunRecord.business_date == report_date,
+            )
+            .order_by(EditionRunRecord.created_at.desc())
+        )
+        if edition is None:
+            raise RuntimeError("未找到可推送的 Edition, 跳过公众号草稿推送")
+        wechat_config_root = config_dir or Path(os.getenv("CLUB_NEWS_CONFIG_DIR", "config"))
+        push_edition_draft(
+            session,
+            edition_id=edition.id,
+            config=bundle.wechat,
+            config_root=wechat_config_root,
+            outputs_root=outputs_root,
+        )
+
+
+def _compose_default_edition(
+    session: Session,
+    *,
+    bundle: ConfigBundle,
+    club_id: str,
+    report_date: str,
+    since: datetime | None,
+    outputs_root: Path,
+) -> None:
+    """run 的 report 阶段兼容产出默认 Edition, 供后续渠道(公众号)推送。"""
+    edition = compose_edition(
+        session,
+        club_id=club_id,
+        business_date=report_date,
+        since=since,
+        outputs_root=outputs_root,
+        profile_id=bundle.editorial.default_profile,
+        source_run_id=None,
+        authority_source_ids=_authority_sources(bundle),
+        editorial=bundle.editorial,
+    )
+    default_template = next(
+        (
+            profile.layout_template
+            for profile in bundle.editorial.profiles
+            if profile.id == bundle.editorial.default_profile
+        ),
+        "daily-clean",
+    )
+    render_edition_artifact(
+        session,
+        edition_id=edition.id,
+        outputs_root=outputs_root,
+        formats=("markdown", "html"),
+        template_id=default_template,
+        templates=bundle.editorial.templates,
+    )
+    session.flush()
 
 
 def _authority_sources(bundle: ConfigBundle) -> set[str]:

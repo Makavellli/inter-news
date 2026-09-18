@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- 修复发布失败审计丢失：`wechat push`/`wechat publish` 在 CLI 与 Web 操作队列中失败时，`publication_records` 的 `failed/publish_failed` 记录此前会随事务回滚丢失；现在失败路径先提交审计再抛出错误（新增服务层回归测试）。
+- 新增微信公众号正式群发（人工触发，ADR-0020）：`WechatClient` 接入 `freepublish/submit|get`；新增 `club-news wechat publish <edition-id>` 与 Web 能力 `wechat.publish`（能力映射 48→49），要求 Edition 已推草稿、已发布不可重复群发；`config/wechat.yaml` 新增 `publish_mode`（默认 `draft` 拒绝群发，人工改为 `manual` 才放行）与轮询参数；`publication_records.status` 扩展 `publishing/published/publish_failed`，文章 URL 写 `external_url`、`publish_id` 入 `payload`，无新迁移；流水线 `wechat` 节点仍只推草稿、永不自动群发。
+- 新增微信公众号草稿箱对接：`config/wechat.yaml`（密钥只引用环境变量 `WECHAT_APP_ID`/`WECHAT_APP_SECRET`）、`club-news wechat preview|push|list|get|delete` 与 Web 控制台 `wechat.preview/push/list/delete`；`wechat/` 梅阿查信使模板确定性渲染 Edition，官方 API 上传图文/封面并新增/查询/删除草稿（只进草稿箱、不自动发布）；迁移 `0020` 新增 `publication_records` 幂等记录发布审计。
+- `run` 流水线在 `cards` 后新增 `wechat` 末节点：`config/wechat.yaml` 的 `auto_push: true` 时，`report` 阶段兼容产出默认 Edition 并自动推送；管理控制台新增“公众号草稿”页面（`GET /api/v1/publications`，支持预览/推送/删除草稿）。
+- 公众号草稿内容优化：
+  - `compose`/`run` 支持 `--since-hours` 采集时间窗，Edition 与公众号草稿只纳入窗口内采集的 Story（与日报一致），不再混入窗口外旧闻。
+  - 比赛日（post_match/matchday 生效）：比赛结果优先作头条，比赛中心/发布会/采访模块排在转会等模块之前；比赛类模块内部按“结果→事件/进球→球员反应→发布会→名宿/媒体言论”叙事阶段+原文发布时间排序。
+  - 头条条目不再于来源模块重复出现（修复同一新闻在头条与正文模块重复的问题）。
+  - 分类修正：转会/伤病/青训正文级弱信号词收紧（contract/deal/fee/agent/out/return/youth 等仅限标题），官方续约归官宣速递，标题“发言者：引语”模式归发布会/采访，历史/里程碑词补充（父子/父女等）。
+  - 中文润色：提示词加入时间与时区规则（当地时间+北京时间换算）与球员通行译名词表，人名不再随意音译。
+- 新增 `docs/INDEX.md` 文档索引（按读者/用途分组），README 增加文档入口链接。
+- 新增编辑策略校准：`calibrate collect`（确定性采集人工纠偏信号与待完善的名宿/媒体言论）与 `calibrate propose`（LLM 生成调整提案，确定性校验，**不自动改配置**；review 后手工改 YAML 或转 `experiment --override` 做 A/B 再裁决写回）。 ADR-0019。
 - 日报时间窗：`run`/`report` 只纳入采集时间落在 `--since-hours`（默认 `app.job.lookback_hours`）窗口内的 Story，各栏目内按新闻原始发布时间倒序排列。
 - 内容工作台 Story 列表新增原始发布时间与采集时间，按原文发布时间倒序（无发布时间时按采集时间倒序兜底）。
 - 信源视图在来源卡片展示最新一次健康检测时间（`source_health_snapshots.created_at`），无快照时显示“暂无快照”。

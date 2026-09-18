@@ -392,6 +392,9 @@ class CategoryRule(BaseModel):
     id: str = Field(min_length=1, pattern=r"^[a-z0-9_-]+$")
     label: str = ""
     keywords: list[str] = Field(default_factory=list)
+    # 正文级专用关键词: 命中才在正文匹配; 缺省时正文沿用 keywords。
+    # 用于把 contract/deal/out/return 等弱信号词限制在标题级, 避免正文误归类。
+    content_keywords: list[str] | None = None
 
 
 class TeamScopeRule(BaseModel):
@@ -413,6 +416,8 @@ class ClassificationConfig(BaseModel):
     team_scopes: list[TeamScopeRule] = Field(default_factory=list)
     default_category: str = "general"
     default_team_scope: str = "first_team"
+    # 官方来源 + 标题命中续约词 -> 归入官宣, 避免 "contract extension" 误入转会。
+    renewal_keywords: list[str] = Field(default_factory=list)
 
 
 class ContextSignal(BaseModel):
@@ -553,6 +558,46 @@ class AIConfig(BaseModel):
     openai_compat: OpenAICompatAIConfig | None = None
 
 
+class WechatArticleDefaults(BaseModel):
+    """微信公众号草稿文章默认字段(不包含事实, 只控制发布元数据)。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    author: str = "梅阿查信使"
+    digest: str | None = None
+    content_source_url: str | None = None
+    need_open_comment: bool = True
+    only_fans_can_comment: bool = False
+
+
+class WechatConfig(BaseModel):
+    """微信公众号草稿箱接入配置; 密钥只引用环境变量名, 不落盘。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    app_id_env: str = Field(default="WECHAT_APP_ID", min_length=1)
+    app_secret_env: str = Field(default="WECHAT_APP_SECRET", min_length=1)
+    api_base_url: str = Field(default="https://api.weixin.qq.com", min_length=1)
+    template_path: str = Field(
+        default="wechat/meazza_post_wechat_template_refine_v2.html", min_length=1
+    )
+    issue_title: str = Field(default="梅阿查来信", min_length=1)
+    issue_intro: str = "国际米兰每日新闻精选"
+    issue_no: str = "001"
+    upload_inline_images: bool = True
+    cover_image_url: str | None = None
+    auto_push: bool = False
+    # 正式群发闸门: draft=只允许推草稿(wechat publish 拒绝执行); manual=允许人工触发正式群发。
+    # 不提供全自动群发模式, 见 ADR-0020。
+    publish_mode: Literal["draft", "manual"] = "draft"
+    publish_poll_interval_seconds: float = Field(default=3.0, ge=1.0, le=60.0)
+    publish_poll_timeout_seconds: float = Field(default=120.0, ge=10.0, le=600.0)
+    request_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
+    token_cache_seconds: int = Field(default=7100, ge=60, le=7200)
+    defaults: WechatArticleDefaults = Field(default_factory=WechatArticleDefaults)
+
+
 class AppConfig(BaseModel):
     """Top-level application configuration."""
 
@@ -588,6 +633,7 @@ class ConfigBundle(BaseModel):
     transfers: TransferRules = Field(default_factory=TransferRules)
     reliability: ReliabilityRules = Field(default_factory=ReliabilityRules)
     match: MatchConfig = Field(default_factory=MatchConfig)
+    wechat: WechatConfig = Field(default_factory=WechatConfig)
     prompts: dict[str, PromptConfig] = Field(default_factory=dict)
 
     @model_validator(mode="after")
