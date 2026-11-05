@@ -1,7 +1,7 @@
 # Inter News 项目文档索引
 
 - 适用版本：`0.11.0`（Alembic `0020`）
-- 更新日期：2026-09-06
+- 更新日期：2026-10-10
 - 一句话：本文是仓库全部相关文档的入口；按读者与用途分组，先看「快速入门」再按需深入。
 
 > 文档状态约定：`已实现` 表示当前代码支持；`规划/Proposed` 表示设计候选，不代表功能已存在。文档自身标注为准。
@@ -13,16 +13,21 @@
 | [README.md](../README.md) | 项目定位、当前状态、快速开始与常用命令 |
 | [AGENTS.md](../AGENTS.md) | 项目约定、开发边界、工程规范与提交前验证（协作 Agent 的项目指令） |
 | [00-overview.md](onboarding/00-overview.md) | 项目总览与一句话说明 |
+| [运行机制与调整指南](onboarding/09-system-operation-and-adjustment-guide.md) | 14 节点、对象流转、时间/恢复边界、公众号样式基准、调整入口和后续任务 |
+| [CodeGraph 图谱](codegraph/README.md) | 本机索引、核心实际调用关系、完整 JSON 与查询方法 |
 | [08-newcomer-first-week.md](onboarding/08-newcomer-first-week.md) | 新成员第一周阅读路线 |
 | [requirements-review.md](requirements-review.md) | 需求与 MVP 技术设计审核结论（基线修订理由） |
 | [ROADMAP.md](../ROADMAP.md) | 阶段迭代计划、交付物与退出条件 |
-| [project-status.md](project-status.md) | 当前进展、已知缺口与下一阶段建议 |
+| [project-status.md](project-status.md) | 2026-10-03 代码/本地运行证据、优先修复任务、账号联调与影子运行验收 |
 
 ## 1. 架构与设计
+
+2026-10-29 新增赛前分析研究：[完整研究报告](design/prematch-analysis-research.md)、[分阶段上线方案](design/prematch-analysis-rollout.md)、[人工采编工作单](templates/prematch-editorial-brief.md)。仅研究与Proposed设计完成，尚未新增运行能力或数据Provider。
 
 | 文档 | 说明 |
 | --- | --- |
 | [architecture.md](architecture.md) | 系统架构、14 节点主链路、数据流与实现边界 |
+| [编辑工作台产品计划](design/editorial-workbench-product-plan.md) | 2026-10-10 用户目标、排序操作、采集分组/社交/球迷风格设计与分步验收 |
 | [design/modular-editorial-platform.md](design/modular-editorial-platform.md) | 模块化、情境化足球新闻平台详细设计（Phase 11～17） |
 | [design/ui-management-console-remediation-plan.md](design/ui-management-console-remediation-plan.md) | UI 管理控制台整改方案（已实现基线 + 规划增强） |
 | [EVOLUTION_PLAN.md](EVOLUTION_PLAN.md) | 产品演进方向：从固定日报到模块化多渠道平台 |
@@ -33,9 +38,9 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [adr/README.md](adr/README.md) | ADR-0001～0020 索引（全部 Accepted） |
+| [adr/README.md](adr/README.md) | ADR-0001～0025 索引（全部 Accepted） |
 
-决策主题速查：模块化单体（0001）、YAML 配置唯一事实源（0002）、AI/调度外部适配器（0003）、SQLite + Alembic（0004）、Source SPI 与 HTTP 安全（0005）、规范化与去重候选（0006）、来源追踪（0007）、Story 聚类（0008）、Fact Ledger（0009）、评分策略（0010）、日报与编排（0011）、Artifact/EditionSpec（0012）、Context/排序（0013）、转会 Claim/可靠度（0014）、信源发现与审批（0015）、Profile/Prompt/模板注册表（0016）、本地管理控制台（0017）、微信公众号草稿箱对接（0018）、LLM 辅助编辑策略校准（0019）、公众号正式群发（0020）。
+决策主题速查：模块化单体（0001）、YAML 配置唯一事实源（0002）、AI/调度外部适配器（0003）、SQLite + Alembic（0004）、Source SPI 与 HTTP 安全（0005）、规范化与去重候选（0006）、来源追踪（0007）、Story 聚类（0008）、Fact Ledger（0009）、评分策略（0010）、日报与编排（0011）、Artifact/EditionSpec（0012）、Context/排序（0013）、转会 Claim/可靠度（0014）、信源发现与审批（0015）、Profile/Prompt/模板注册表（0016）、本地管理控制台（0017）、微信公众号草稿箱对接（0018）、LLM 辅助编辑策略校准（0019）、公众号人工正式图文发布（0020）、输入/草稿一致性（0021）、主体范围/正文图集（0022）、不可变原文修订（0023）、赛前本地试稿（0024）、跨期事件选稿/评论署名（0025）。
 
 ## 3. 功能与模块说明
 
@@ -43,6 +48,7 @@
 | --- | --- |
 | [web-console.md](web-console.md) | Web 管理控制台使用、页面能力与 API 速查（含「公众号草稿」页与 publications API） |
 | [ai-providers.md](ai-providers.md) | 中文润色 AI Provider（mock/codex/openai_compat）配置 |
+| [wechat-style-comparison.md](wechat-style-comparison.md) | v2 Demo 全页面同内容对照、v3 差异、v4 处理与手机验收项 |
 | [collection-progress.md](collection-progress.md) | 采集进度功能设计：实时 progress.json + CLI/UI 查看 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更日志（含 Unreleased 待发布条目） |
 | [../prompts/README.md](../prompts/README.md) | Prompt 目录治理说明（注册表 `config/prompts.yaml`） |

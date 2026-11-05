@@ -2,29 +2,38 @@ schema_version: 1
 status: draft
 
 default_profile: daily-default
+primary_subject_only: true
+headline_min_confidence: 0.9
+# 头条必须与当前俱乐部直接相关; 媒体一般报道可入正文, 不自动当作已确认头条。
+headline_required_keywords: [Inter, Internazionale, 国际米兰, 国米]
 
 # EditionProfile 组合: 模块容量 + Prompt + 布局模板 + 渠道预设。
 profiles:
   - id: daily-default
-    version: "1"
+    version: "4"
     description: 每日综合版, 头条+新闻+简讯
+    require_all_modules: true
     module_policy:
       headline: 1
       news: 10
       brief: 20
     module_capacity:
       headline: 1
-      official_alert: 3
-      transfer_radar: 6
-      match_center: 6
-      press_conference: 4
-      availability: 2
-      training: 2
-      history_data: 2
-      next_up: 2
-      academy_watch: 2
-      player_life: 2
-      general_news: 8
+      # 综合版保留所有合格候选; 专题版仍可明确限栏目/容量。null 表示不限。
+      official_alert: null
+      transfer_radar: null
+      match_center: null
+      press_conference: null
+      availability: null
+      training: null
+      history_data: null
+      next_up: null
+      academy_watch: null
+      player_life: null
+      general_news: null
+      club_business: null
+      national_team_watch: null
+      fact_check: null
     prompt_profile: polish.zh.v1
     layout_template: daily-clean
     channel_profile: markdown-default
@@ -53,11 +62,11 @@ modules:
   - id: transfer_radar
     label: 转会雷达
     boost_contexts: [transfer_window]
-    min_tier: P2
+    min_tier: P3
   - id: match_center
     label: 比赛中心
     boost_contexts: [matchday, post_match, pre_match]
-    min_tier: P1
+    min_tier: P3
   - id: press_conference
     label: 发布会/采访
     boost_contexts: [pre_match, post_match]
@@ -65,11 +74,11 @@ modules:
   - id: availability
     label: 伤病与复出
     boost_contexts: [crisis_or_breaking]
-    min_tier: P2
+    min_tier: P3
   - id: national_team_watch
     label: 国家队观察
     boost_contexts: [international_break, major_tournament]
-    min_tier: P2
+    min_tier: P3
   - id: training
     label: 训练备战
     boost_contexts: []
@@ -93,11 +102,11 @@ modules:
   - id: fact_check
     label: 辟谣与澄清
     boost_contexts: []
-    min_tier: P2
+    min_tier: P3
   - id: next_up
     label: 下一场
     boost_contexts: [pre_match]
-    min_tier: P2
+    min_tier: P3
   - id: general_news
     label: 综合新闻
     boost_contexts: []

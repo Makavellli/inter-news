@@ -216,7 +216,10 @@ def latest_reliability(
     for row in session.scalars(
         select(ReliabilitySnapshotRecord)
         .where(ReliabilitySnapshotRecord.club_id == club_id)
-        .order_by(ReliabilitySnapshotRecord.created_at.desc())
+        .order_by(
+            ReliabilitySnapshotRecord.created_at.desc(),
+            ReliabilitySnapshotRecord.window_end.desc(),
+        )
     ):
         key = (row.subject_type, row.subject_id, row.topic, row.claim_type)
         if key in seen:

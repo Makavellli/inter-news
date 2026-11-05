@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -10,6 +13,21 @@ from typing import Any
 import httpx
 
 from club_news.config.models import WechatConfig
+
+
+class _CredentialQueryFilter(logging.Filter):
+    """HTTP 库日志中的微信凭据查询参数必须脱敏。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = re.sub(
+            r"(?i)((?:access_token|secret|appid)=)[^&\s\"']+", r"\1[REDACTED]", record.getMessage()
+        )
+        record.args = ()
+        return True
+
+
+logging.getLogger("httpx").addFilter(_CredentialQueryFilter())
+logging.getLogger("httpcore").addFilter(_CredentialQueryFilter())
 
 
 class WechatApiError(RuntimeError):
@@ -53,6 +71,11 @@ class WechatClient:
             transport=transport,
         )
         self._token: tuple[str, float] | None = None
+
+    @property
+    def account_fingerprint(self) -> str:
+        """绑定发布记录到账号, 不存储 AppID 或密钥。"""
+        return hashlib.sha256((self._app_id or "").encode()).hexdigest()
 
     def close(self) -> None:
         self._http.close()
@@ -183,7 +206,7 @@ class WechatClient:
         )
 
     def submit_freepublish(self, media_id: str) -> str:
-        """把草稿提交正式群发(freepublish/submit), 返回 publish_id(异步任务)。"""
+        """把草稿提交正式发布(freepublish/submit), 返回 publish_id(异步任务)。"""
         token = self.access_token()
         payload = self._request(
             "POST",
@@ -193,11 +216,11 @@ class WechatClient:
         )
         publish_id = str(payload.get("publish_id") or "")
         if not publish_id:
-            raise WechatApiError("提交正式群发失败: 未返回 publish_id", payload=payload)
+            raise WechatApiError("提交正式发布失败: 未返回 publish_id", payload=payload)
         return publish_id
 
     def get_freepublish(self, publish_id: str) -> dict[str, Any]:
-        """查询正式群发任务状态(freepublish/get)。"""
+        """查询正式发布任务状态(freepublish/get)。"""
         token = self.access_token()
         return self._request(
             "POST",
@@ -215,7 +238,11 @@ class WechatClient:
         json: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        response = self._http.request(method, path, params=params, json=json, files=files)
+        try:
+            response = self._http.request(method, path, params=params, json=json, files=files)
+        except httpx.HTTPError as exc:
+            # 原始异常可能包含带 AppSecret/access_token 的 URL, 不进入日志或审计。
+            raise WechatApiError(f"微信公众号网络请求失败: {type(exc).__name__}") from None
         if response.status_code >= 400:
             raise WechatApiError(
                 f"微信公众号 HTTP {response.status_code}: {response.text[:500]}",

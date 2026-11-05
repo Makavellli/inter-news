@@ -26,7 +26,7 @@
 - 规范化/聚类/评分规则均以 `rules_version` 版本化，重复执行遵守各阶段现有幂等约束。
 - AI 中文润色后端在 config/ai.yaml 配置（mock/codex/openai_compat），密钥不入库。
 - 每个 Job 保存配置 hash；执行报告写入 `outputs/<date>/<club>/execution-report.json`。
-- 输入快照（`input_snapshots`）按内容 hash 幂等复用；`compose` 支持 `--as-of/--input-run` 历史重放。
+- 输入快照（`input_snapshots`）按内容 hash 幂等复用；`compose` 支持 `--as-of/--input-run`，但指定运行需已有快照绑定；冻结候选不等于冻结当前 Rank/Context/Profile，细节见 [运行机制与调整指南](09-system-operation-and-adjustment-guide.md)。
 
 ## Phase 17 规划表（部分已落地）
 

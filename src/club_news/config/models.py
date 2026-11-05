@@ -7,7 +7,7 @@ references without reaching out to the network.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
@@ -156,6 +156,17 @@ class ConfidenceRules(BaseModel):
     rules_version: str = Field(default="1", pattern=r"^\d+$")
     weights: ConfidenceWeights = Field(default_factory=ConfidenceWeights)
     publish_thresholds: PublishThresholds = Field(default_factory=PublishThresholds)
+    publisher_confidence: dict[str, Annotated[float, Field(ge=0.0, le=1.0)]] = Field(
+        default_factory=dict
+    )
+
+    @model_validator(mode="after")
+    def _validate_publisher_confidence(self) -> ConfidenceRules:
+        if any(
+            value > self.weights.single_reported for value in self.publisher_confidence.values()
+        ):
+            raise ValueError("publisher_confidence must not exceed weights.single_reported")
+        return self
 
 
 class ImportanceRules(BaseModel):
@@ -252,6 +263,8 @@ class ClusteringConfig(BaseModel):
     title_similarity_threshold: float = Field(default=0.78, ge=0.0, le=1.0)
     min_shared_tokens: int = Field(default=2, ge=1, le=10)
     stale_days: int = Field(default=7, ge=1, le=90)
+    max_story_span_hours: float = Field(default=24.0, gt=0, le=168)
+    allow_same_source_fuzzy_merge: bool = False
 
 
 class QualityTargets(BaseModel):
@@ -332,7 +345,8 @@ class EditionProfileConfig(BaseModel):
     version: str = "1"
     description: str = ""
     module_policy: ModulePolicy = Field(default_factory=ModulePolicy)
-    module_capacity: dict[str, int] = Field(default_factory=dict)
+    module_capacity: dict[str, Annotated[int, Field(ge=0)] | None] = Field(default_factory=dict)
+    require_all_modules: bool = False
     prompt_profile: str | None = None
     layout_template: str = "daily-clean"
     channel_profile: str = "markdown-default"
@@ -372,6 +386,17 @@ class RenderTemplateConfig(BaseModel):
     theme: RenderTemplateTheme = Field(default_factory=RenderTemplateTheme)
 
 
+class CoveragePolicy(BaseModel):
+    """跨期事件选稿, 仅影响新冻结稿件。"""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    history_days: int = Field(default=7, ge=1, le=30)
+    prompt_id: str = "coverage.plan.v1"
+    module_by_kind: dict[str, str] = Field(default_factory=dict)
+    new_development_keywords: list[str] = Field(default_factory=list)
+
+
 class EditorialConfig(BaseModel):
     """编辑策略配置: Profile、内容模块、分类映射与渲染模板注册表。"""
 
@@ -382,6 +407,10 @@ class EditorialConfig(BaseModel):
     modules: list[ContentModuleConfig] = Field(default_factory=list)
     category_to_module: dict[str, str] = Field(default_factory=dict)
     templates: list[RenderTemplateConfig] = Field(default_factory=list)
+    headline_min_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    headline_required_keywords: list[str] = Field(default_factory=list)
+    primary_subject_only: bool = False
+    coverage: CoveragePolicy = Field(default_factory=CoveragePolicy)
 
 
 class CategoryRule(BaseModel):
@@ -570,6 +599,31 @@ class WechatArticleDefaults(BaseModel):
     only_fans_can_comment: bool = False
 
 
+class WechatTypography(BaseModel):
+    """公众号标题/正文的视觉字号, 不参与事实或排序决策。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    headline_title_size: float = Field(default=22, ge=12, le=36)
+    article_title_size: float = Field(default=20, ge=12, le=36)
+    headline_body_size: float = Field(default=16, ge=12, le=24)
+    article_body_size: float = Field(default=15.4, ge=12, le=24)
+
+
+class WechatCardPolicy(BaseModel):
+    """分享卡片选取 Edition 中的新闻标题, 不重新生成事实。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include_date: bool = False
+    title_max_chars: int = Field(default=64, ge=24, le=64)
+    title_max_items: int = Field(default=2, ge=1, le=3)
+    digest_max_chars: int = Field(default=120, ge=40, le=120)
+    digest_max_items: int = Field(default=3, ge=1, le=6)
+    item_max_chars: int = Field(default=36, ge=12, le=64)
+    confirmed_labels: list[str] = Field(default_factory=lambda: ["官方已确认"])
+
+
 class WechatConfig(BaseModel):
     """微信公众号草稿箱接入配置; 密钥只引用环境变量名, 不落盘。"""
 
@@ -580,15 +634,18 @@ class WechatConfig(BaseModel):
     app_secret_env: str = Field(default="WECHAT_APP_SECRET", min_length=1)
     api_base_url: str = Field(default="https://api.weixin.qq.com", min_length=1)
     template_path: str = Field(
-        default="wechat/meazza_post_wechat_template_refine_v2.html", min_length=1
+        default="wechat/meazza_post_wechat_template_refine_v4.html", min_length=1
     )
     issue_title: str = Field(default="梅阿查来信", min_length=1)
     issue_intro: str = "国际米兰每日新闻精选"
     issue_no: str = "001"
+    draft_title_prefix: str = ""
+    card: WechatCardPolicy = Field(default_factory=WechatCardPolicy)
+    typography: WechatTypography = Field(default_factory=WechatTypography)
     upload_inline_images: bool = True
     cover_image_url: str | None = None
     auto_push: bool = False
-    # 正式群发闸门: draft=只允许推草稿(wechat publish 拒绝执行); manual=允许人工触发正式群发。
+    # 正式发布闸门: draft=只允许推草稿(wechat publish 拒绝执行); manual=允许人工触发正式发布。
     # 不提供全自动群发模式, 见 ADR-0020。
     publish_mode: Literal["draft", "manual"] = "draft"
     publish_poll_interval_seconds: float = Field(default=3.0, ge=1.0, le=60.0)
@@ -694,6 +751,21 @@ class ConfigBundle(BaseModel):
         module_ids = {module.id for module in self.editorial.modules}
         if len(module_ids) != len(self.editorial.modules):
             raise ValueError("duplicate editorial module id")
+        if set(self.editorial.coverage.module_by_kind.values()) - module_ids:
+            raise ValueError("coverage.module_by_kind references unknown module")
+        for profile in self.editorial.profiles:
+            unknown_modules = set(profile.module_capacity) - module_ids - {"headline"}
+            if unknown_modules:
+                raise ValueError(f"profile {profile.id!r} has unknown modules: {unknown_modules}")
+            if profile.require_all_modules and profile.module_capacity:
+                missing = module_ids - set(profile.module_capacity)
+                if missing:
+                    raise ValueError(f"profile {profile.id!r} is missing modules: {missing}")
+        unknown_publishers = set(self.scoring.confidence.publisher_confidence) - source_ids
+        if unknown_publishers:
+            raise ValueError(
+                f"publisher_confidence references unknown sources: {unknown_publishers}"
+            )
         category_ids = {category.id for category in self.classification.categories}
         for category, module_id in self.editorial.category_to_module.items():
             if category not in category_ids:

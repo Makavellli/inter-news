@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -85,6 +86,11 @@ def test_build_polish_prompt_includes_materials_and_facts() -> None:
         canonical_url="https://example.com/1",
         content="Official: Inter completed the signing for Player A.",
         collected_at=utcnow(),
+        author="Example Writer",
+        data={
+            "publisher_name": "Example Platform",
+            "authors": [{"name": "Example Writer", "role": "记者"}],
+        },
     )
     fact = FactRecord(
         id="f1",
@@ -102,6 +108,9 @@ def test_build_polish_prompt_includes_materials_and_facts() -> None:
     assert "JSON" in prompt
     assert "completed the signing" in prompt
     assert "Official confirmation for Player A" in prompt
+    assert "Example Platform" in prompt
+    assert "Example Writer" in prompt
+    assert "记者" in prompt
 
 
 def test_parse_json_accepts_code_fence_and_trailing_text() -> None:
@@ -115,3 +124,62 @@ def test_parse_json_accepts_code_fence_and_trailing_text() -> None:
 def test_parse_json_empty_raises_with_snippet() -> None:
     with pytest.raises(RuntimeError, match="空响应"):
         _parse_json("   ")
+
+
+def test_polish_material_keeps_tail_and_rejects_oversize_input() -> None:
+    story = StoryRecord(id="s1", club_id="inter", title="两人采访", status="active")
+    item = NewsItemRecord(
+        club_id="inter",
+        source_id="official",
+        source_type="webpage",
+        title="两人采访",
+        url="https://example.com/interview",
+        canonical_url="https://example.com/interview",
+        collected_at=utcnow(),
+        content="前半段。" * 800 + "第二位受访者的完整发言。",
+    )
+    prompt = build_polish_prompt(story, [item], [], "zh-CN")
+    assert "第二位受访者的完整发言。" in prompt
+    assert item.url in prompt
+    item.content = "x" * 30001
+    with pytest.raises(RuntimeError, match="不得静默截断"):
+        build_polish_prompt(story, [item], [], "zh-CN")
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "content"),
+    [
+        ("length", '{"title_zh":"标题","body_zh":"表面合法但截断的稿件"}'),
+        ("stop", '{"title_zh":"标题","body_zh":null}'),
+        ("stop", '{"title_zh":"标题","body_zh":"   "}'),
+    ],
+)
+def test_openai_rejects_incomplete_or_empty_article(
+    monkeypatch: pytest.MonkeyPatch, finish_reason: str, content: str
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    provider = OpenAICompatPolishProvider(
+        OpenAICompatAIConfig(
+            base_url="https://api.deepseek.com",
+            api_key_env="DEEPSEEK_API_KEY",
+            model="deepseek-chat",
+        )
+    )
+    calls: list[object] = []
+
+    def complete(**kwargs: object) -> SimpleNamespace:
+        calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason=finish_reason, message=SimpleNamespace(content=content)
+                )
+            ]
+        )
+
+    monkeypatch.setattr(provider._client.chat.completions, "create", complete)
+    monkeypatch.setattr("club_news.ai.polish.time.sleep", lambda _: None)
+    story = StoryRecord(id="s1", club_id="inter", title="标题", status="active")
+    with pytest.raises(RuntimeError, match="重试 3 次"):
+        provider.polish_story(story, [], [], target_language="zh-CN")
+    assert len(calls) == 3

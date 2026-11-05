@@ -73,14 +73,22 @@ def score_stories(
         )
         official = any(item.source_id in authority for item in items)
 
-        if official:
-            confidence = rules.confidence.weights.official
-        elif has_conflict:
+        publishers = {
+            item.source_id: rules.confidence.publisher_confidence[item.source_id]
+            for item in items
+            if item.source_id in rules.confidence.publisher_confidence
+        }
+        if has_conflict:
             confidence = rules.confidence.weights.conflict
+        elif official:
+            confidence = rules.confidence.weights.official
         elif len(origins) >= 2:
             confidence = rules.confidence.weights.two_independent
         elif len(origins) == 1:
             confidence = rules.confidence.weights.single_reported
+        elif publishers:
+            # 已配置媒体可作限定报道; 不冒充记者 origin, 多家转载也不升级为独立证实。
+            confidence = max(publishers.values())
         else:
             confidence = rules.confidence.weights.unknown
 
@@ -92,7 +100,7 @@ def score_stories(
             confidence,
             importance,
             rules,
-            single_source=len(origins) == 1,
+            single_source=not official and len(origins) < 2,
         )
         explanation = _explain(
             story,
@@ -104,6 +112,7 @@ def score_stories(
             publish_level=publish_level,
             qualifier=qualifier,
         )
+        explanation["publisher_confidence"] = publishers
         session.add(
             StoryDecisionRecord(
                 story_id=story.id,

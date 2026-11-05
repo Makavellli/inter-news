@@ -1,6 +1,9 @@
 schema_version: 1
 status: draft
-rules_version: "1"
-title_similarity_threshold: 0.78
-min_shared_tokens: 2
+rules_version: "2"
+title_similarity_threshold: 0.90
+min_shared_tokens: 3
 stale_days: 7
+# 模糊合并只用于短时间内不同信源的高度相似报道; 同源不同 URL 默认独立。
+max_story_span_hours: 24
+allow_same_source_fuzzy_merge: false

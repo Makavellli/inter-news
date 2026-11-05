@@ -1,6 +1,8 @@
 # 系统参数与自我进化机制说明
 
-> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-09-06（版本 0.11.0，迁移 0020）。
+2026-11-05：`editorial.coverage`控制事件选稿开关、历史天数、Prompt、体裁栏目映射和新进展保护词；当前启用、回看7天，综合Profile v4、polish v6。仅新稿生效，显式旧快照重放保持原内容。选稿计划与历史依据另存快照，详见[ADR-0025](adr/0025-event-coverage-and-byline.md)。
+
+> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-10-30（版本 0.11.0，迁移 0020）。
 
 ## 1. 一句话总览
 
@@ -15,25 +17,28 @@
 | `config/sources.yaml` | 信源 | 类型/URL/角色(authority 等)/优先级/启用状态 | collect、官方来源判断、排序 |
 | `config/reporters.yaml` | 记者字典 | 别名/主题/可靠度占位 | provenance、可靠度 |
 | `config/normalization.yaml` | 规范化 | tracking 参数黑名单、Unicode/空白规则、`rules_version` | normalize/dedupe |
-| `config/clustering.yaml` | 聚类 | 标题相似度阈值 0.78、最少共享 token、过期天数 | stories |
-| `config/scoring.yaml` | 评分 | Confidence 权重、Importance 权重、发布阈值、`rules_version` | score |
+| `config/clustering.yaml` | 聚类 | 标题相似度0.90、共享词3、24小时跨度、同源模糊合并开关、过期天数 | stories |
+| `config/scoring.yaml` | 评分 | Confidence权重、媒体publisher_confidence（当前0.60）、Importance权重、发布阈值、`rules_version` | score |
 | `config/classification.yaml` | 分类 | 类别关键词(中英意)、球队范围关键词 | classify |
 | `config/contexts.yaml` | 情境 | 各 Context 默认权重、story 密度信号、强情境阈值、`regular_day` 兜底 | context |
 | `config/ranking.yaml` | 排序 | P0～HOLD 层级、8 项分项权重、强规则、球队范围权重 | rank |
-| `config/editorial.yaml` | 编辑策略 | Profile 列表、模块注册表、分类→模块映射、模板主题 | compose/render |
-| `config/prompts.yaml` | Prompt 注册表 | `polish.zh.v1`（用途/Schema/降级策略） | edit |
+| `config/editorial.yaml` | 编辑策略 | primary_subject_only、Profile、require_all_modules、模块容量（null不限、0禁用）、分类映射、模板主题 | compose/render |
+| `config/prompts.yaml` | Prompt 注册表 | `polish.zh.v1`、`coverage.plan.v1`、`calibration.propose.v1` | edit/事件选稿/校准 |
+| `config/coverage.yaml`（可选） | 事件选稿 | 开关、历史天数、体裁栏目与新进展保护词；合入 editorial.coverage | 新稿生成入口 |
 | `config/ai.yaml` | AI 后端 | provider、模型(deepseek-chat)、温度、max_tokens、key 环境变量 | edit |
 | `config/transfers.yaml` | 转会 | Claim 关键词、阶段映射、概率模型(阶段基准/来源加成/冲突惩罚) | transfer |
 | `config/reliability.yaml` | 可靠度 | 先验 α/β、窗口、最小样本、Outcome 权重 | reliability |
 | `config/match.yaml` | 比赛 | 开球前后窗口、pre/matchday/post 权重 | context(match 信号) |
-| `config/wechat.yaml` | 公众号草稿 | 密钥环境变量、模板路径、issue 元信息、auto_push、publish_mode（正式群发闸门）、默认作者/摘要/评论 | wechat |
+| `config/wechat.yaml` | 公众号草稿 | 密钥环境变量、模板路径、issue 元信息、auto_push、publish_mode（正式发布闸门）、card 分享标题/简介策略、默认作者/回退简介/评论 | wechat |
 | `config/quality.yaml` | 质量门槛 | 影子运行天数、五项目标 | evaluate/quality |
 
-**结论**：静态参数 100% 在 YAML（Git 管理、可 diff、可回滚），数据库不存静态规则，只存“当时用了哪份规则”的快照字段与结果。
+**当前实现**：主要编辑政策和权重在 YAML（Git 管理、可 diff、可回滚）；数据库保存使用版本、快照字段与结果。公众号标题/正文两档字号现位于 `wechat.typography`，测试外部标题前缀是 `draft_title_prefix`。静态参数尚未 100% 配置化：事实规则正则、部分排序启发式系数/词表及正文段落 CSS 仍在代码或 HTML 模板中。针对性调整时须结合 [运行机制与调整指南](onboarding/09-system-operation-and-adjustment-guide.md) 和 [CodeGraph](codegraph/README.md) 查实际入口。
 
 ## 3. 更新方式：人工改配置，系统记版本
 
-- 修改 YAML → `git commit` → 全量配置 hash（`config_hash`）变化。
+Web 内容工作台已可查看当日分项贡献与强规则，并记录提升/降权/隐藏/换栏目/恢复自动；这些是有日期范围的人工记录，不会修改静态权重。调整后重算，再用原输入快照生成独立调整版。配置中心仍只读，权重、Prompt 和信源启用尚不能直接在页面保存。操作与后续受控配置编辑见 [产品计划](design/editorial-workbench-product-plan.md)。
+
+- 修改 YAML 后，下次加载得到的全量配置 hash（`config_hash`）即变化；Git 提交用于审阅与保留版本，不是使参数生效的必要步骤。
 - 受控实验写回：`club-news experiment run/decide --write-back` 由人裁决后把胜者权重写回 `config/ranking.yaml`（原文件备份 `.bak-<id>`，需人工 review 并提交）。
 - 每个带规则的配置都有 `rules_version`；产出表（decisions/classifications/contexts/rank/transfer/reliability）写入对应的 `rules_version`。
 - 每次运行在 `job_runs.config_hash` 记录所用配置；`execution-report.json` 与 `progress.json` 记录阶段状态。
@@ -41,6 +46,7 @@
   - 可靠度：由 Claim Outcome 自动计算（Beta 更新），但需要人工先录入 Outcome。
   - 健康度：由 source_runs 自动计算。
   - Context 权重：由 Story 密度、赛程、征召自动计算（信号驱动，非静态）。
+- “自动计算”不代表自动定时执行：health/reliability 需显式调用；主 run 内执行 Context。系统尚无内置每日调度器。
 - 更新日志：Git 提交历史即参数变更日志（本仓库提交均为中文说明）；建议以后把“改了什么参数、为什么、影响哪些阶段”写进提交说明。
 
 ## 4. 各环节：输入 → 输出 → 用到的参数
@@ -114,3 +120,21 @@
 5. **多智能体编排**：采集/编辑/质检/发布各一个受限 Agent，共享同一份事实账本与 EditionSpec，避免各自为政。
 
 **边界**：任何“自动改权重/自动发布”都必须先过标注集与 ADR 决策门；LLM 只做受约束生成与质检，不能单独决定事实与发布。
+
+### 微信分享内容参数
+
+`wechat.card.include_date` 控制外部标题是否带业务日期（默认 false，正文仍保留）；`title_max_items/digest_max_items` 控制标题/简介选取的重点数（2/3），`title_max_chars/digest_max_chars` 控制总长度（64/120），`item_max_chars` 控制单条要点长度（36）。`confirmed_labels` 兼容旧配置保留，已不控制对外展示；`certainty_label` 留在后台，标题/简介不自动添加方括号标签，新闻原有的报道归属和不确定措辞保留（2026-10-28 调整）。`defaults.digest` 仅为无可用标题时的回退。
+
+## 2026-10-30 选稿一致性
+
+完整run的输入是实际抓取ID集合，含幂等命中。综合Profile v2要求列全栏目、null不限量；专题版仍可按栏目和容量筛选，每条排除必须能在selection.json/运行content-coverage审计中解释。聚类阈值与媒体分值仍是人工策略，参见[ADR-0021](adr/0021-content-selection-consistency.md)。
+
+头条门槛位于editorial.headline_min_confidence（0.90）和headline_required_keywords（当前俱乐部中文/英文别名）。比赛日结果优先同样执行门槛，防止其他球队赛果或单媒体内容覆盖本俱乐部头条。
+
+## 2026-10-31 主体范围与正文图片
+
+`config/editorial.yaml` 的 `primary_subject_only: true` 要求以当前配置俱乐部为主体。泛联赛/足协、对手自身事务和仅有德比背景的内容排除; 当前成员、梯队及原文明示关系的外租球员表现可保留。综合 Profile 为 v3, `polish.zh.v1` 为版本4。中文编辑返回 `club_relevance`; Python按材料索引映射URL, 保存准入、关系和理由。置信度与主题资格分开计算。
+
+缺少有效主体判断时不进入日报/Edition/默认可发布列表; 自动推送遇到 `scope_unreviewed_count > 0` 记 `SKIPPED scope_review_incomplete`。逐条依据见 `content-coverage-<run-id>.json`, 不把审核失败当成正常排除。
+
+官网正文图集由 `NewsItem.data.body_media` 经输入快照冻结到 `EditionModule.render_hints.body_media`。唯一日期对应到中文段落; 无可靠对应时保留源顺序放文末。有图集时不重复放单张封面。正文图必须全部上传成功才建稿, 不受可选封面内嵌上传开关影响。详见[ADR-0022](adr/0022-club-scope-and-body-media.md)。

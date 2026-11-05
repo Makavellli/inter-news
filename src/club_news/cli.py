@@ -37,6 +37,7 @@ from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import CollectSummary, collect_club, config_hash
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
+from club_news.pipeline.coverage import prepare_snapshot
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.discovery import (
     add_candidate,
@@ -100,7 +101,11 @@ from club_news.storage.models import (
 )
 from club_news.storage.repository import JobRunRepository, StageRunRepository
 from club_news.wechat.client import WechatApiError, WechatClient
-from club_news.wechat.publisher import publish_edition_draft, push_edition_draft
+from club_news.wechat.publisher import (
+    delete_edition_draft,
+    publish_edition_draft,
+    push_edition_draft,
+)
 
 app = typer.Typer(
     name="club-news",
@@ -785,12 +790,22 @@ def report_cmd(
             stages = StageRunRepository(session)
             stage = stages.create(job_run_id=job.id, stage="report", ordering=1)
             stages.start(stage)
+            snapshot = prepare_snapshot(
+                session,
+                bundle,
+                club_id=club_id,
+                business_date=date_value,
+                since=since,
+                source_run_id=job.id,
+            )
             record, paths = build_daily_report(
                 session,
                 club_id=club_id,
                 report_date=date_value,
                 outputs_root=outputs_root,
                 since=since,
+                primary_subject_only=bundle.editorial.primary_subject_only,
+                snapshot_payload=snapshot.payload,
             )
             # 迁移期兼容: report 同时产出新 Edition 与默认模板渲染, 旧 daily_reports 保留可读
             edition = compose_edition(
@@ -803,6 +818,7 @@ def report_cmd(
                 source_run_id=job.id,
                 authority_source_ids=_authority_sources(bundle),
                 editorial=bundle.editorial,
+                input_snapshot_id=snapshot.id,
             )
             default_template = next(
                 (
@@ -1111,6 +1127,8 @@ def edit_cmd(
                 club_id=club_id,
                 provider=provider,
                 target_language=bundle.ai.target_language,
+                club=next(club for club in bundle.clubs if club.id == club_id),
+                primary_subject_only=bundle.editorial.primary_subject_only,
             )
             stages.finish(
                 stage,
@@ -1192,6 +1210,17 @@ def compose_cmd(
             stages = StageRunRepository(session)
             stage = stages.create(job_run_id=job.id, stage="compose", ordering=1)
             stages.start(stage)
+            snapshot = prepare_snapshot(
+                session,
+                bundle,
+                club_id=club_id,
+                business_date=date_value,
+                since=since,
+                input_snapshot_id=input_snapshot_id,
+                as_of=datetime.fromisoformat(as_of) if as_of else None,
+                input_run_id=input_run,
+                source_run_id=job.id,
+            )
             edition = compose_edition(
                 session,
                 club_id=club_id,
@@ -1200,7 +1229,7 @@ def compose_cmd(
                 outputs_root=outputs_root,
                 profile_id=profile_id,
                 profile_version=profile_version,
-                input_snapshot_id=input_snapshot_id,
+                input_snapshot_id=snapshot.id,
                 config_hash=config_hash(bundle),
                 as_of=datetime.fromisoformat(as_of) if as_of else None,
                 input_run_id=input_run,
@@ -1472,7 +1501,7 @@ def review_cmd(
     list_only: Annotated[bool, typer.Option("--list", help="列出当日人工动作。")] = False,
     story: Annotated[str | None, typer.Option("--story", help="Story ID(新增动作时必填)。")] = None,
     action: Annotated[
-        str | None, typer.Option("--action", help="pin|boost|demote|hide|change-module。")
+        str | None, typer.Option("--action", help="pin|boost|demote|hide|change-module|reset。")
     ] = None,
     module: Annotated[str | None, typer.Option("--module", help="change-module 目标模块。")] = None,
     reason: Annotated[str | None, typer.Option("--reason", help="操作原因。")] = None,
@@ -2334,7 +2363,7 @@ def wechat_publish_cmd(
     edition_id: Annotated[str, typer.Argument(help="Edition ID, 必须已推送草稿。")],
     config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
 ) -> None:
-    """把已推送的公众号草稿提交正式群发(不可撤回, 需 publish_mode: manual)。"""
+    """把已推送的公众号草稿提交正式发布(不可撤回, 需 publish_mode: manual)。"""
     try:
         bundle = load_config(_wechat_config_root(config_dir))
         database_url = database_url_from_config(bundle.app)
@@ -2419,9 +2448,11 @@ def wechat_delete_cmd(
     """删除草稿箱中指定草稿。"""
     try:
         bundle = load_config(_wechat_config_root(config_dir))
-        client = WechatClient(bundle.wechat)
-        with client:
-            client.delete_draft(media_id)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            delete_edition_draft(session, media_id=media_id, config=bundle.wechat)
     except ConfigLoadError as exc:
         typer.secho(f"配置无效: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc

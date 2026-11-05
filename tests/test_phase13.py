@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -21,10 +22,13 @@ from club_news.pipeline.scorer import score_stories
 from club_news.storage.db import create_engine, create_session_factory
 from club_news.storage.migrations import upgrade_to_head
 from club_news.storage.models import (
+    EditionItemRecord,
     EditionModuleRecord,
+    EditionRunRecord,
     RankDecisionRecord,
     ReviewActionRecord,
     StoryClassificationRecord,
+    StoryDecisionRecord,
 )
 from club_news.storage.repository import NewsItemRepository
 
@@ -407,3 +411,206 @@ def test_profile_module_capacity_shapes_edition(
         # transfer-radar 不含 match_center; 唯一转会条目升为头条后不再重复计入正文模块
         assert "headline" in module_types
         assert "match_center" not in module_types
+
+
+def test_latest_review_and_reset_preserve_audit(tmp_config_dir: Path, tmp_db_url: str) -> None:
+    """重复纠偏取最新值; reset 恢复自动且不删除事实或人工历史。"""
+    factory = _seed_pipeline(
+        tmp_config_dir,
+        tmp_db_url,
+        [_item("inter_official_news", "a", "Official transfer", "Inter confirmed signing.")],
+    )
+    bundle = load_config(tmp_config_dir)
+    with factory() as session:
+        classify_stories(
+            session, club_id="inter", rules=bundle.classification, authority_source_ids=_authority()
+        )
+        decision = session.scalar(select(StoryDecisionRecord))
+        assert decision is not None
+        story_id = decision.story_id
+        fact_scores = (decision.confidence, decision.importance, decision.publish_level)
+
+        def rerank() -> RankDecisionRecord | None:
+            rank_stories(
+                session,
+                club_id="inter",
+                business_date=DATE,
+                ranking=bundle.ranking,
+                editorial=bundle.editorial,
+                authority_source_ids=_authority(),
+            )
+            return session.scalar(select(RankDecisionRecord))
+
+        def review(action: str, sequence: int, module: str | None = None) -> None:
+            row = add_review_action(
+                session,
+                club_id="inter",
+                business_date=DATE,
+                story_id=story_id,
+                action=action,
+                module_id=module,
+                operator="tester",
+                reason="人工纠偏回归",
+            )
+            row.created_at = NOW + timedelta(seconds=sequence)
+            session.flush()
+
+        review("pin", 1)
+        review("demote", 2)
+        row = rerank()
+        assert row is not None and row.tier == "P1"
+        review("change_module", 3, "availability")
+        review("change_module", 4, "player_life")
+        row = rerank()
+        assert row is not None and row.module_id == "player_life"
+        review("hide", 5)
+        assert rerank() is None
+        review("reset", 6)
+        row = rerank()
+        assert row is not None and (row.tier, row.module_id) == ("P0", "transfer_radar")
+        review("demote", 7)
+        row = rerank()
+        assert row is not None and row.tier == "P1"
+        assert len(list(session.scalars(select(ReviewActionRecord)))) == 7
+        assert (decision.confidence, decision.importance, decision.publish_level) == fact_scores
+
+
+def test_reviews_respect_business_date_and_expiry(tmp_config_dir: Path, tmp_db_url: str) -> None:
+    factory = _seed_pipeline(
+        tmp_config_dir,
+        tmp_db_url,
+        [_item("inter_official_news", "a", "Official transfer", "Inter confirmed signing.")],
+    )
+    bundle = load_config(tmp_config_dir)
+    with factory() as session:
+        classify_stories(
+            session, club_id="inter", rules=bundle.classification, authority_source_ids=_authority()
+        )
+        decision = session.scalar(select(StoryDecisionRecord))
+        assert decision is not None
+        for date, expires in [("2026-08-12", None), (DATE, NOW - timedelta(days=1))]:
+            add_review_action(
+                session,
+                club_id="inter",
+                business_date=date,
+                story_id=decision.story_id,
+                action="hide",
+                operator="tester",
+                expires_at=expires,
+            )
+        rank_stories(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            ranking=bundle.ranking,
+            editorial=bundle.editorial,
+            authority_source_ids=_authority(),
+        )
+        row = session.scalar(select(RankDecisionRecord))
+        assert row is not None and row.tier == "P0"
+
+
+@pytest.mark.parametrize(
+    "action,tier,expected",
+    [
+        ("boost", "P0", "P0"),
+        ("boost", "P3", "P2"),
+        ("boost", "HOLD", "HOLD"),
+        ("pin", "HOLD", "HOLD"),
+        ("demote", "HOLD", "HOLD"),
+    ],
+)
+def test_review_priority_preserves_hold(action: str, tier: str, expected: str) -> None:
+    from club_news.pipeline.rank import _review_tier
+
+    review = ReviewActionRecord(story_id="story", action=action)
+    assert _review_tier([review], "story", tier, ["P0", "P1", "P2", "P3", "HOLD"]) == expected
+
+
+def test_review_edition_reuses_snapshot_and_keeps_original(
+    tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path
+) -> None:
+    """人工版固定输入, 应用新排序且保留原 Edition 与其条目。"""
+    factory = _seed_pipeline(
+        tmp_config_dir,
+        tmp_db_url,
+        [
+            _item("inter_official_news", "a", "Official transfer", "Inter confirmed signing."),
+            _item(
+                "inter_official_news",
+                "b",
+                "Matchday lineup",
+                "Official starting xi for the matchday.",
+            ),
+        ],
+    )
+    bundle = load_config(tmp_config_dir)
+    with factory() as session:
+        classify_stories(
+            session, club_id="inter", rules=bundle.classification, authority_source_ids=_authority()
+        )
+        rank_stories(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            ranking=bundle.ranking,
+            editorial=bundle.editorial,
+            authority_source_ids=_authority(),
+        )
+        original = compose_edition(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            outputs_root=tmp_path,
+            config_hash="cfg-1",
+            editorial=bundle.editorial,
+        )
+        original_id = original.id
+        snapshot_id = original.input_snapshot_id
+        rank = session.scalar(
+            select(RankDecisionRecord).where(RankDecisionRecord.module_id == "transfer_radar")
+        )
+        assert rank is not None
+        add_review_action(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            story_id=rank.story_id,
+            action="hide",
+            operator="tester",
+        )
+        rank_stories(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            ranking=bundle.ranking,
+            editorial=bundle.editorial,
+            authority_source_ids=_authority(),
+        )
+        revised = compose_edition(
+            session,
+            club_id="inter",
+            business_date=DATE,
+            outputs_root=tmp_path,
+            config_hash="cfg-1",
+            editorial=bundle.editorial,
+            profile_version="review-test",
+            input_snapshot_id=snapshot_id,
+        )
+        assert revised.id != original_id
+        assert revised.input_snapshot_id == snapshot_id
+        assert session.get(EditionRunRecord, original_id) is not None
+
+        def item_count(edition_id: str) -> int:
+            return len(
+                list(
+                    session.scalars(
+                        select(EditionItemRecord)
+                        .join(EditionModuleRecord)
+                        .where(EditionModuleRecord.edition_id == edition_id)
+                    )
+                )
+            )
+
+        assert item_count(original_id) == 2
+        assert item_count(revised.id) == 1

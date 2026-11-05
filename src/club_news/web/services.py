@@ -30,6 +30,7 @@ from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import collect_club, config_hash
 from club_news.pipeline.compose import compose_edition, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
+from club_news.pipeline.coverage import prepare_snapshot
 from club_news.pipeline.deduper import dedupe_club
 from club_news.pipeline.discovery import add_candidate, approve_candidate, scan_source_candidates
 from club_news.pipeline.editor import edit_stories
@@ -97,8 +98,11 @@ from club_news.storage.models import (
     utcnow,
 )
 from club_news.web.capabilities import OPERATION_MAP, STAGE_MAP
-from club_news.wechat.client import WechatClient
-from club_news.wechat.publisher import publish_edition_draft, push_edition_draft
+from club_news.wechat.publisher import (
+    delete_edition_draft,
+    publish_edition_draft,
+    push_edition_draft,
+)
 
 T = TypeVar("T")
 
@@ -293,6 +297,12 @@ class ConsoleService:
         for row in rows:
             item = serialize(row)
             item["capability"] = serialize(STAGE_MAP.get(row.stage))
+            if row.stage == "wechat" and row.status == "success":
+                if row.stats.get("skipped"):
+                    item["display_status"] = "skipped"
+                elif not row.stats.get("draft_media_id"):
+                    item["display_status"] = "unverified"
+                    item["status_note"] = "历史节点未记录草稿回执, 请核对公众号草稿推送记录"
             result.append(item)
         return result
 
@@ -318,6 +328,10 @@ class ConsoleService:
         with self.session_factory() as session:
             base = select(StoryRecord).where(StoryRecord.club_id == club_id)
             if scope == "publishable":
+                if self.bundle().editorial.primary_subject_only:
+                    base = base.where(
+                        StoryRecord.data["club_relevance"]["in_scope"].as_boolean().is_(True)
+                    )
                 base = base.where(
                     exists().where(
                         StoryDecisionRecord.story_id == StoryRecord.id,
@@ -351,6 +365,10 @@ class ConsoleService:
                 .where(StoryRecord.club_id == club_id)
             )
             if scope == "publishable":
+                if self.bundle().editorial.primary_subject_only:
+                    stmt = stmt.where(
+                        StoryRecord.data["club_relevance"]["in_scope"].as_boolean().is_(True)
+                    )
                 stmt = stmt.where(
                     exists().where(
                         StoryDecisionRecord.story_id == StoryRecord.id,
@@ -1001,6 +1019,8 @@ class ConsoleService:
                         bundle.ai, system_prompt=resolve_polish_system_prompt(bundle.prompts)
                     ),
                     target_language=bundle.ai.target_language,
+                    club=next(club for club in bundle.clubs if club.id == club_id),
+                    primary_subject_only=bundle.editorial.primary_subject_only,
                 )
             ),
             "health.compute": lambda: {
@@ -1053,11 +1073,31 @@ class ConsoleService:
                 )
             )
         if op_id == "pipeline.report":
+            snapshot = prepare_snapshot(
+                session,
+                bundle,
+                club_id=club_id,
+                business_date=date_value,
+            )
             record, paths = build_daily_report(
-                session, club_id=club_id, report_date=date_value, outputs_root=self.outputs_root
+                session,
+                club_id=club_id,
+                report_date=date_value,
+                outputs_root=self.outputs_root,
+                primary_subject_only=bundle.editorial.primary_subject_only,
+                snapshot_payload=snapshot.payload,
             )
             return {"report_id": record.id, "paths": serialize(paths)}
         if op_id == "edition.compose":
+            snapshot = prepare_snapshot(
+                session,
+                bundle,
+                club_id=club_id,
+                business_date=date_value,
+                input_snapshot_id=str(params.get("input_snapshot_id", "latest")),
+                as_of=datetime.fromisoformat(str(params["as_of"])) if params.get("as_of") else None,
+                input_run_id=params.get("input_run"),
+            )
             edition = compose_edition(
                 session,
                 club_id=club_id,
@@ -1065,7 +1105,7 @@ class ConsoleService:
                 outputs_root=self.outputs_root,
                 profile_id=str(params.get("profile") or bundle.editorial.default_profile),
                 profile_version=str(params.get("profile_version", "1")),
-                input_snapshot_id=str(params.get("input_snapshot_id", "latest")),
+                input_snapshot_id=snapshot.id,
                 config_hash=config_hash(bundle),
                 as_of=datetime.fromisoformat(str(params["as_of"])) if params.get("as_of") else None,
                 input_run_id=params.get("input_run"),
@@ -1089,7 +1129,7 @@ class ConsoleService:
                 club_id=club_id,
                 business_date=date_value,
                 story_id=str(params["story"]),
-                action=str(params["action"]),
+                action=str(params["action"]).replace("-", "_"),
                 module_id=params.get("module"),
                 reason=params.get("reason"),
                 operator=str(params.get("operator") or actor),
@@ -1273,11 +1313,9 @@ class ConsoleService:
                 )
             )
         if op_id == "wechat.delete":
-            client = WechatClient(bundle.wechat)
-            try:
-                delete_result = client.delete_draft(str(params["media_id"]))
-            finally:
-                client.close()
+            delete_result = delete_edition_draft(
+                session, media_id=str(params["media_id"]), config=bundle.wechat
+            )
             return {"deleted": True, "media_id": str(params["media_id"]), "response": delete_result}
         raise ValueError(f"operation handler not implemented: {op_id}")
 

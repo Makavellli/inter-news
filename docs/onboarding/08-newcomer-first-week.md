@@ -19,7 +19,8 @@
 
 ## 第 4 天：走读路线图
 
-- 确认当前 Phase 1～16 已实现、Phase 10 影子运行观察待执行；Phase 17 仍是规划，不误当成已实现能力；
+- 确认当前 Phase 1～16 已实现、Phase 10 影子运行观察待执行；公众号真实草稿上传/回读/复推已通过，手机与真实正式发布验收待完成，Phase 17 其余能力规划中；
+- 阅读 `09-system-operation-and-adjustment-guide.md`，用 CodeGraph 走读一条采集→Edition→公众号调用路径；
 - 阅读 `docs/design/modular-editorial-platform.md`，选择一个未来 Phase 做只读设计走查；
 - 把范围、非范围、契约、测试、指标和回滚拆成 Issue 草案；
 - 不提前实现后续 Phase。
@@ -30,7 +31,7 @@
 
 ## 自检
 
-- [ ] 我知道当前是 `0.11.0`，Phase 1～16、本地 Web 管理控制台与 A/B 实验已实现，Phase 10 影子运行观察待执行，Phase 17 规划中。
+- [ ] 我知道当前是 `0.11.0`，Phase 1～16、本地 Web 管理控制台与 A/B 实验已实现，Phase 10 影子运行观察待执行，Phase 17 公众号切片已有代码，其余规划中。
 - [ ] 我能解释 YAML 与 SQLite 的分工。
 - [ ] 我能解释 publisher 与 origin 的区别。
 - [ ] 我知道 AI 输入为何是不可信材料。

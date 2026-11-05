@@ -191,6 +191,9 @@ def test_reliability_beta_update_excludes_aborted_external(
         compute_reliability_snapshots(
             session, club_id="inter", rules=bundle.reliability, now=NOW + timedelta(hours=1)
         )
+        # Windows 时钟可能让两批写入时间并列; 明确验证按计算窗口择新。
+        for snapshot in session.scalars(select(ReliabilitySnapshotRecord)):
+            snapshot.created_at = NOW
         session.commit()
     with session_factory() as session:
         rows = latest_reliability(session, club_id="inter", window_days=30)

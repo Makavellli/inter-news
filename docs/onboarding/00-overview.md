@@ -4,13 +4,15 @@
 
 Inter News 是一套“配置驱动、来源可追溯、先事实后写稿”的足球俱乐部新闻生产流水线，首个样板为国际米兰。
 
+最新完整导读：[运行机制与调整指南](09-system-operation-and-adjustment-guide.md)；代码定位：[CodeGraph 图谱](../codegraph/README.md)（2026-10-04）。
+
 ## 当前阶段
 
 ### 已确认
 
 - 已完成 Phase 1～16、A/B 实验、0.11.0 本地管理控制台与微信公众号草稿箱对接，Phase 10 评测工具已就绪；证据：`src/club_news/`、`web/`、`migrations/versions/0001..0020`、`docs/operations/runbook.md`、`ROADMAP.md`。
-- 已启用 Inter Official 与 FCInterNews 两个信源，真实冒烟采集 24 条并落库。
-- 尚未完成：7～14 天影子运行人工观察；Phase 17 的多渠道生产；多俱乐部扩展。（Phase 11～16 的 EditionSpec、多模板、情境模块、转会情报、信源发现与可靠度、比赛/国脚数据已实现；公众号草稿箱切片已落地，只进草稿箱不自动发布）
+- 已启用 Inter Official 与 FCInterNews 两个信源；2026-08-10 首次冒烟 24 条。2026-10-03 默认数据库核查有 267 条 NewsItem、20 个 Edition，无成功推送记录；当前任务见 `docs/project-status.md`。
+- 公众号真实账号上传/回读/复推已通过，联调使用独立数据库，未回写上面的默认库历史快照。手机样式复核与真实正式发布尚未验收；7～14 天影子运行、Phase 17 其余渠道和多俱乐部仍待执行。
 
 ## 系统边界
 

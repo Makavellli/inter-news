@@ -1,0 +1,13 @@
+schema_version: 1
+status: draft
+
+# 独立可选配置, 旧常驻进程可继续读取原有配置; 新进程合入editorial.coverage。
+enabled: true
+history_days: 7
+prompt_id: coverage.plan.v1
+module_by_kind:
+  summary: match_center
+  interview: press_conference
+  commentary: general_news
+# 不同URL的新提名/评选不能因同场赛果已报道就被连带排除。
+new_development_keywords: [入围, 提名, 评选, shortlist, nominee, nominated, candidate, candidato, candidati]

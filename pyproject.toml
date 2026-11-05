@@ -65,7 +65,6 @@ skip_covered = true
 target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = ["国际米兰每日新闻自动生产系统 MVP 技术设计.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

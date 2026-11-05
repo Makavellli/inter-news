@@ -83,6 +83,8 @@ def test_cluster_and_lifecycle(tmp_config_dir: Path, tmp_db_url: str) -> None:
         ],
     )
     bundle = load_config(tmp_config_dir)
+    # 此测试显式验证旧的同源合并选项; 生产默认采用保守策略。
+    bundle.clustering.allow_same_source_fuzzy_merge = True
 
     with session_factory() as session:
         created, total = cluster_stories(session, club_id="inter", rules=bundle.clustering)

@@ -4,22 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from club_news.pipeline.selection import story_facts, story_news_items
 from club_news.render.html import render_html
 from club_news.render.markdown import render_markdown
 from club_news.storage.models import (
     DailyReportRecord,
-    FactRecord,
     NewsItemRecord,
     StoryDecisionRecord,
-    StoryMemberRecord,
     StoryRecord,
     utcnow,
 )
@@ -70,6 +70,9 @@ def build_daily_report(
     report_date: str,
     outputs_root: Path,
     since: datetime | None = None,
+    news_item_ids: Collection[str] | None = None,
+    primary_subject_only: bool = False,
+    snapshot_payload: dict[str, Any] | None = None,
 ) -> tuple[DailyReportRecord, dict[str, Path]]:
     """构建日报: 正文、附加信息与中文编辑结果一并写入。"""
     decisions = list(
@@ -82,49 +85,53 @@ def build_daily_report(
             .order_by(StoryDecisionRecord.importance.desc())
         )
     )
-    if since is not None:
-        eligible_story_ids = set(
-            session.scalars(
-                select(StoryMemberRecord.story_id)
-                .join(NewsItemRecord, NewsItemRecord.id == StoryMemberRecord.news_item_id)
-                .where(
-                    NewsItemRecord.club_id == club_id,
-                    NewsItemRecord.collected_at >= since,
-                )
-            )
-        )
-        decisions = [row for row in decisions if row.story_id in eligible_story_ids]
     sections: dict[str, list[ReportItem]] = {"headline": [], "news": [], "brief": []}
+    frozen = (
+        {entry["story_id"]: entry for entry in snapshot_payload["items"]}
+        if snapshot_payload
+        else None
+    )
     for decision in decisions:
+        if frozen is not None and decision.story_id not in frozen:
+            continue
         story = session.get(StoryRecord, decision.story_id)
         if story is None:
             continue
-        member_ids = [
-            row.news_item_id
-            for row in session.scalars(
-                select(StoryMemberRecord).where(StoryMemberRecord.story_id == story.id)
+        if (
+            primary_subject_only
+            and story.data.get("club_relevance", {}).get("in_scope") is not True
+        ):
+            continue
+        items = story_news_items(session, story.id, since=since, news_item_ids=news_item_ids)
+        if not items:
+            continue
+        fact_count = len(
+            story_facts(
+                session,
+                story.id,
+                news_item_ids=[item.id for item in items]
+                if news_item_ids is not None or since
+                else None,
             )
-        ]
-        items = (
-            list(session.scalars(select(NewsItemRecord).where(NewsItemRecord.id.in_(member_ids))))
-            if member_ids
-            else []
-        )
-        fact_count = session.scalar(
-            select(func.count()).select_from(FactRecord).where(FactRecord.story_id == story.id)
         )
         sources = [ReportSource(source_name=item.source_id, url=item.url) for item in items]
         delta = "updated" if story.last_reported_at is not None else "new"
         body = story.body_zh or _latest_body(items)
         title = story.title_zh or story.title
+        entry = frozen.get(story.id) if frozen is not None else None
+        if entry is not None:
+            title = entry.get("title_zh") or entry["title"]
+            body = entry.get("body_zh") or entry.get("latest_body")
+            sources = [ReportSource.model_validate(ref) for ref in entry["source_refs"]]
+            fact_count = len(entry["fact_ids"])
         item = ReportItem(
             title=title,
             summary=story.delta_summary or (items[0].title if items else None),
             body=body,
             publish_level=decision.publish_level,
             importance=decision.importance,
-            confidence=decision.confidence,
-            qualifier=decision.qualifier,
+            confidence=entry["confidence"] if entry else decision.confidence,
+            qualifier=entry["qualifier"] if entry else decision.qualifier,
             delta=delta,
             sources=sources,
             published_at=_latest_time(items),

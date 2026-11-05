@@ -4,6 +4,12 @@
 
 ## 总览
 
+2026-11-04 赛前分析 P0 增加国米对科莫实战试稿。用公开资料人工冻结快照，通过独立命令生成本地 Markdown。触发方式、免费数据路线和试稿复跑入口见 [分期实施规格](docs/design/prematch-analysis-rollout.md#先看一场试稿)。P1～P5 按阶段验收推进。
+
+2026-10-29 用户提出将赛前分析作为长期核心模块，要求专业调研并逐步上线。本轮完成[研究报告](docs/design/prematch-analysis-research.md)、[分期实施规格](docs/design/prematch-analysis-rollout.md)与[采编工作单](docs/templates/prematch-editorial-brief.md)。P0研究完成，P1～P5仍为Proposed：稳定比赛身份/证据快照→基础前瞻影子运行→授权Provider→战术增强→经验证的概率与赛季模拟。现有T3、Phase 10观察与手机复核继续保留；没有自动启用来源、采购、改动发布模式或宣称新模块已上线。
+
+2026-10-10 本轮优先级由用户确定为排序解释与人工调整 WebUI，属于既有控制台/Phase 13 的维护增量：贡献分与强规则展示、最新人工动作生效、reset、换栏目契约修复、重算与固定快照的独立调整版已实现。详细需求和验收见 [编辑工作台产品计划](docs/design/editorial-workbench-product-plan.md)。下一开发优先收口 T3（required Source、续跑健康度与确切 Edition），后续建议依次做现有来源按次选择/分组、球迷风格 Prompt 对比与编辑版本、本稿排序板与策略编辑、逐平台社交接入；这些切片尚未实施，不自动进入下一 Phase。
+
 | 阶段 | 目标 | 主要交付 | 退出条件 |
 | --- | --- | --- | --- |
 | V0（已完成） | 工程初始化 | 包骨架、配置草案、CI、文档 | 本地质量门禁全通过，私有仓库可复现 |
@@ -23,8 +29,8 @@
 | Phase 14（已完成） | 转会情报账本 | TransferCase、Claim、Outcome、概率快照 | 异常终局不误罚消息来源 |
 | Phase 15（已完成） | Discovery 与动态可靠度 | SourceCandidate、Dossier 审批、可靠度快照 | 无自动启用，样本量与区间可见 |
 | Phase 16（已完成） | 比赛与国家队数据 | Fixture、Lineup、Appearance、Callup | 模块事实可追溯且统计口径明确 |
-| Phase 17（规划） | 渠道、多媒体与有限发布 | 公众号草稿、音频、视频、发布审计 | 审核闸门有效，失败不破坏事实产物 |
-| UI 管理控制台（已完成，0.11.0） | 可视化现有能力，辅助 Phase 10 | 本地 SPA、FastAPI、Operation Queue、审计 | 不复制业务逻辑、不开放远程/发布、原 CLI 回归通过 |
+| Phase 17（公众号切片已实现，其余规划） | 渠道、多媒体与有限发布 | 公众号草稿与人工发布已有代码；音视频等规划 | 当前先修可靠性并联调草稿，完成质量验收 |
+| UI 管理控制台（已完成，0.11.0） | 可视化现有能力，辅助 Phase 10 | 本地 SPA、FastAPI、Operation Queue、审计 | 不复制业务逻辑、不开放远程、人工发布受配置闸门保护、原 CLI 回归通过 |
 | V2+（规划） | 多俱乐部与规模化 | 全局 Article、多租户/权限、按证据扩容 | 由实际用户、合规和容量数据驱动 |
 
 ---
@@ -351,11 +357,21 @@ Phase 10 退出前还需关闭或明确接受以下代码/契约缺口：
 
 - 完整 `run` 内联采集的 all-failed/partial 状态已传播到 Job 与发布降级（2026-09-18）；required Source 单独识别仍待实现；
 - 定义 required/optional Source，或在尚未实现时明确禁止依赖该发布门槛；
-- `--dry-run` 的文件副作用需隔离，或文档化为“数据库回滚但可能产生预览文件”；
+- `--dry-run` 已隔离产物到 `outputs/dry-run/<run-id>/` 并跳过所有微信请求（2026-10-03）；仍会执行采集/编辑外部调用；
 - `report` 与 `cards` 的重复渲染和 cards 独立执行边界需有明确结论。
 - 已按 Phase 11～14 消除：官方来源判定改为 Source `authority` 角色、中文编辑 Prompt 迁入 `prompts.yaml`、Renderer 品牌由 `editorial.yaml` 模板主题驱动；0.11.0 已将 run 进度、卡片和执行报告路径统一为 `outputs/<date>/<club>/`。
 
-Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 其余能力在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现；公众号草稿箱切片已按受控方式提前落地（迁移 0020：只进草稿箱、不自动发布，`club-news wechat preview|push|list|get|delete`）。
+Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/输入快照、Profile/Prompt/模板注册表、Story 分类 + Context + 排序、转会 Claim 账本、信源发现与可靠度、比赛/国脚数据）。Phase 17 其余能力在 Phase 10 验收与对应前置决策门通过前仍禁止提前实现；公众号切片已提前落地（迁移 0020：流水线只推草稿；`wechat publish` 仅人工触发，ADR-0020）。
+
+### 2026-10-03 核查后确定的下一步任务
+
+1. **T1 / P0：dry-run 隔离与远端草稿防重复创建**。已完成（2026-10-03）：同内容/同账号复推复用远端草稿，写入前持久化意图，不确定结果拒绝盲重试；dry-run 输出隔离且跳过微信。
+2. **T2 / P0：人工发布状态与恢复**。已完成离线修复（2026-10-03）：按官方 0～6 状态处理，沿既有 `publish_id` 恢复查询；提交响应不确定时需人工核对，保持 draft 闸门。
+3. **T3 / P1：required Source、续跑健康度与本次 Edition 绑定**。关闭恢复路径绕过采集失败降级的缺口。
+4. **T4：真实账号草稿联调**。本地配置密钥和白名单，验证预览→推送→查询→复推→测试草稿删除，不以正式发布作为草稿验收条件。
+5. **T5：外部触发与 7～14 天影子运行**。积累连续验收证据后再作 MVP 1.0 决策。
+
+详细证据与各任务验收条件以 [docs/project-status.md](docs/project-status.md) 为准；本次没有启动新调度任务或自动正式发布。
 
 ---
 
@@ -690,7 +706,7 @@ Phase 11～16 已在当前代码基线实现（迁移 0012～0017：EditionSpec/
 1. 公众号
    - 可粘贴 HTML/正文、封面、摘要、标签和发布检查单；（草稿箱切片已实现：模板渲染 Edition → `club-news wechat push` 进草稿箱）
    - 再接草稿箱，不直接自动发布；（已实现：只进草稿箱）
-   - 素材上传、外部 ID、失败重试和发布审计。（素材上传/外部 media_id/幂等发布审计已随 `publication_records` 落地；人工触发的正式群发已实现，ADR-0020；定时群发与撤回仍规划）
+   - 素材上传、外部 ID、失败重试和发布审计。（素材上传/外部 media_id/发布审计已随 `publication_records` 落地；人工正式图文发布已有代码，状态/恢复已修，真实正式发布未验收；定时发布、订阅者消息群发与撤回仍规划，ADR-0020）
 2. Audio
    - ScriptSpec、发音词典、TTS、时长和响度检查；
    - Provider/声音/参数/成本/审核记录。

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -25,12 +26,17 @@ from club_news.storage.models import (
     utcnow,
 )
 from club_news.wechat.client import WechatApiError, WechatClient
-from club_news.wechat.publisher import _enrich_story, publish_edition_draft, push_edition_draft
+from club_news.wechat.publisher import (
+    _enrich_story,
+    delete_edition_draft,
+    publish_edition_draft,
+    push_edition_draft,
+)
 from club_news.wechat.renderer import render_body_html, render_wechat_draft_html
 from club_news.wechat.sanitize import sanitize_wechat_html
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE_PATH = REPO_ROOT / "wechat" / "meazza_post_wechat_template_refine_v2.html"
+TEMPLATE_PATH = REPO_ROOT / "wechat" / "meazza_post_wechat_template_refine_v3.html"
 
 
 def _base_config(**overrides: Any) -> WechatConfig:
@@ -87,6 +93,7 @@ def _seed_edition(session: Session) -> EditionRunRecord:
 class _FakeClient:
     def __init__(self) -> None:
         self.configured = True
+        self.account_fingerprint = "test-account"
         self.added: list[dict[str, Any]] = []
         self.cover_uploads = 0
 
@@ -103,11 +110,21 @@ class _FakeClient:
     def close(self) -> None:
         pass
 
+    def delete_draft(self, media_id: str) -> dict[str, Any]:
+        return {"errcode": 0}
+
 
 def test_render_body_html_escapes_and_splits_paragraphs() -> None:
     out = render_body_html("第一段 <script>alert(1)</script>\n\n第二段")
     assert "&lt;script&gt;" in out
     assert out.count("<p ") == 2
+
+
+def test_render_body_html_preserves_single_line_breaks() -> None:
+    rendered = render_body_html("赛程\r\n第1场: 国米 < 对手\n\n第2场: 客场\r第三场")
+    assert rendered.count("<p ") == 4
+    assert "&lt;" in rendered
+    assert "\n" not in rendered
 
 
 def test_render_wechat_draft_html_uses_template_markers() -> None:
@@ -250,6 +267,7 @@ def test_preview_writes_html_without_network(tmp_db_url: str, tmp_path: Path) ->
             preview=True,
         )
     assert result["preview"] is True
+    assert result["digest"] == result["article"]["digest"]
     assert Path(result["preview_path"]).is_file()
     assert "梅阿查来信" in Path(result["preview_path"]).read_text(encoding="utf-8")
 
@@ -287,10 +305,17 @@ def test_push_draft_records_success_publication(
         )
     assert result["draft_media_id"] == "draft-media-1"
     assert fake.added[0]["thumb_media_id"] == "thumb-media-1"
+    assert "测试新闻标题" in fake.added[0]["title"]
+    assert "测试新闻标题" in fake.added[0]["digest"]
+    assert "gradient(" not in fake.added[0]["content"]
+    assert "box-shadow" not in fake.added[0]["content"]
+    safe_preview = Path(result["preview_path"]).with_suffix(".wechat-safe.html")
+    assert fake.added[0]["content"] == safe_preview.read_text(encoding="utf-8")
     assert record is not None
     assert record.status == "pushed"
     assert record.external_id == "draft-media-1"
     assert record.attempt_count == 1
+    assert record.payload["digest"] == fake.added[0]["digest"]
 
 
 def test_push_draft_is_idempotent_per_edition_and_channel(
@@ -308,6 +333,7 @@ def test_push_draft_is_idempotent_per_edition_and_channel(
         "club_news.wechat.publisher._download_image",
         lambda url: (b"img", "cover.jpg", "image/jpeg"),
     )
+    fake = _FakeClient()
     with session_factory() as session:
         push_edition_draft(
             session,
@@ -315,18 +341,18 @@ def test_push_draft_is_idempotent_per_edition_and_channel(
             config=_base_config(),
             config_root=tmp_path / "config",
             outputs_root=tmp_path / "outputs",
-            client=cast(WechatClient, _FakeClient()),
+            client=cast(WechatClient, fake),
             cover_image_url="https://img.example.com/cover.jpg",
             preview=False,
         )
         session.commit()
-        push_edition_draft(
+        result = push_edition_draft(
             session,
             edition_id=edition_id,
             config=_base_config(),
             config_root=tmp_path / "config",
             outputs_root=tmp_path / "outputs",
-            client=cast(WechatClient, _FakeClient()),
+            client=cast(WechatClient, fake),
             cover_image_url="https://img.example.com/cover.jpg",
             preview=False,
         )
@@ -337,7 +363,10 @@ def test_push_draft_is_idempotent_per_edition_and_channel(
             )
         )
     assert len(records) == 1
-    assert records[0].attempt_count == 2
+    assert records[0].attempt_count == 1
+    assert len(fake.added) == 1
+    assert fake.cover_uploads == 1
+    assert result["reused"] is True
 
 
 def test_push_draft_records_failure_when_cover_missing(tmp_db_url: str, tmp_path: Path) -> None:
@@ -368,11 +397,227 @@ def test_push_draft_records_failure_when_cover_missing(tmp_db_url: str, tmp_path
     assert record.attempt_count == 1
 
 
+@pytest.mark.parametrize("errcode", [40164, 40001, 48001])
+def test_cover_upload_preserves_wechat_error_and_failure_audit(
+    tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, errcode: int
+) -> None:
+    factory = _session_factory(tmp_db_url)
+    with factory() as session:
+        edition = _seed_edition(session)
+        session.commit()
+        edition_id = edition.id
+
+    class RejectedClient(_FakeClient):
+        def upload_thumb_image(
+            self, content: bytes, filename: str, content_type: str | None = None
+        ) -> SimpleNamespace:
+            self.cover_uploads += 1
+            raise WechatApiError(f"微信公众号接口拒绝 errcode={errcode}", errcode=errcode)
+
+    client = RejectedClient()
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"img", "a.jpg", "image/jpeg")
+    )
+    with factory() as session:
+        with pytest.raises(WechatApiError) as error:
+            push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=_base_config(),
+                config_root=tmp_path / "config",
+                outputs_root=tmp_path / "outputs",
+                cover_image_url="https://img.example.com/a.jpg",
+                client=cast(WechatClient, client),
+            )
+        assert error.value.errcode == errcode
+        session.commit()
+        record = session.scalar(
+            select(PublicationRecord).where(PublicationRecord.edition_id == edition_id)
+        )
+        assert record is not None and record.status == "failed"
+        assert record.last_error and f"errcode={errcode}" in record.last_error
+        assert record.external_id is None
+    assert client.cover_uploads == 1 and not client.added
+
+
+@pytest.mark.parametrize("change", ["account", "author", "issue_no"])
+def test_push_rejects_changed_draft_without_overwriting_audit(
+    tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    factory = _session_factory(tmp_db_url)
+    with factory() as session:
+        edition_id = _seed_edition(session).id
+        session.commit()
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"img", "c.jpg", "image/jpeg")
+    )
+    fake = _FakeClient()
+    config = _base_config(cover_image_url="https://example.com/c.jpg")
+    with factory() as session:
+        push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+    if change == "account":
+        fake.account_fingerprint = "another-account"
+    elif change == "author":
+        config.defaults.author = "changed"
+    else:
+        config.issue_no = "002"
+    with factory() as session:
+        with pytest.raises(RuntimeError, match="拒绝重复创建"):
+            push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=config,
+                config_root=tmp_path,
+                outputs_root=tmp_path,
+                client=cast(WechatClient, fake),
+            )
+        session.commit()
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "pushed"
+        assert record.external_id == "draft-media-1" and record.attempt_count == 1
+    assert len(fake.added) == 1 and fake.cover_uploads == 1
+
+
+def test_push_unknown_result_persists_and_blocks_retry(
+    tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = _session_factory(tmp_db_url)
+    with factory() as session:
+        edition_id = _seed_edition(session).id
+        session.commit()
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"img", "c.jpg", "image/jpeg")
+    )
+
+    class LostResponse(_FakeClient):
+        def add_draft(self, article: dict[str, Any]) -> str:
+            self.added.append(article)
+            raise TimeoutError("response lost after remote creation")
+
+    fake = LostResponse()
+    config = _base_config(cover_image_url="https://example.com/c.jpg")
+    with factory() as session, pytest.raises(TimeoutError):
+        push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+    with factory() as session:
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "push_uncertain"
+        with pytest.raises(RuntimeError, match="push_uncertain"):
+            push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=config,
+                config_root=tmp_path,
+                outputs_root=tmp_path,
+                client=cast(WechatClient, fake),
+            )
+    assert len(fake.added) == 1
+
+
+def test_delete_updates_publication_and_allows_new_push(
+    tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = _session_factory(tmp_db_url)
+    with factory() as session:
+        edition_id = _seed_edition(session).id
+        session.commit()
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"img", "c.jpg", "image/jpeg")
+    )
+    fake = _FakeClient()
+    config = _base_config(cover_image_url="https://example.com/c.jpg")
+    with factory() as session:
+        push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+        delete_edition_draft(
+            session, media_id="draft-media-1", config=config, client=cast(WechatClient, fake)
+        )
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "deleted" and record.external_id is None
+        push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+    assert len(fake.added) == 2
+
+
+def test_remote_draft_success_local_commit_failure_blocks_retry(
+    tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    factory = _session_factory(tmp_db_url)
+    with factory() as session:
+        edition_id = _seed_edition(session).id
+        session.commit()
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"img", "c.jpg", "image/jpeg")
+    )
+    fake = _FakeClient()
+    config = _base_config(cover_image_url="https://example.com/c.jpg")
+    with factory() as session:
+        original_commit = session.commit
+        commits = 0
+
+        def fail_result_commit() -> None:
+            nonlocal commits
+            commits += 1
+            if commits == 2:
+                raise RuntimeError("local commit failed")
+            original_commit()
+
+        monkeypatch.setattr(session, "commit", fail_result_commit)
+        with pytest.raises(RuntimeError, match="local commit failed"):
+            push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=config,
+                config_root=tmp_path,
+                outputs_root=tmp_path,
+                client=cast(WechatClient, fake),
+            )
+    with factory() as session:
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "push_uncertain"
+        with pytest.raises(RuntimeError, match="拒绝重复创建"):
+            push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=config,
+                config_root=tmp_path,
+                outputs_root=tmp_path,
+                client=cast(WechatClient, fake),
+            )
+    assert len(fake.added) == 1
+
+
 class _FakePublishClient:
     """freepublish 假客户端: submit 返回固定 publish_id, get 按脚本回放状态。"""
 
     def __init__(self, statuses: list[int]) -> None:
         self.configured = True
+        self.account_fingerprint = "test-account"
         self.statuses = list(statuses)
         self.submitted: list[str] = []
 
@@ -384,7 +629,7 @@ class _FakePublishClient:
         # 脚本耗尽后无限返回 99(仍在发布中), 供轮询超时用例使用
         status = self.statuses.pop(0) if self.statuses else 99
         detail: dict[str, Any] = {"publish_id": publish_id, "publish_status": status}
-        if status in (0, 2, 3):
+        if status == 0:
             detail["article_detail"] = {"item": [{"article_url": "https://mp.example.com/a"}]}
         return detail
 
@@ -460,10 +705,13 @@ def test_publish_requires_existing_draft(tmp_db_url: str) -> None:
         )
 
 
-def test_publish_records_published_with_article_url(tmp_db_url: str) -> None:
+def test_publish_records_published_with_article_url(
+    tmp_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     session_factory = _session_factory(tmp_db_url)
     edition_id = _seed_pushed_publication(session_factory)
-    fake = _FakePublishClient([3, 0])
+    fake = _FakePublishClient([1, 0])
+    monkeypatch.setattr("club_news.wechat.publisher.time.sleep", lambda seconds: None)
     with session_factory() as session:
         result = publish_edition_draft(
             session,
@@ -483,7 +731,7 @@ def test_publish_records_published_with_article_url(tmp_db_url: str) -> None:
     assert record.external_id == "draft-media-1"
     assert record.external_url == "https://mp.example.com/a"
     assert record.payload["publish_id"] == "publish-1"
-    # 已发布的 Edition 不允许重复群发
+    # 已发布的 Edition 不允许重复发布
     with session_factory() as session, pytest.raises(RuntimeError, match="已发布"):
         publish_edition_draft(
             session,
@@ -493,31 +741,17 @@ def test_publish_records_published_with_article_url(tmp_db_url: str) -> None:
         )
 
 
-def test_publish_records_warning_when_original_claim_fails(tmp_db_url: str) -> None:
+@pytest.mark.parametrize("status", [2, 3, 4, 5, 6])
+def test_publish_records_failure_on_terminal_status(tmp_db_url: str, status: int) -> None:
     session_factory = _session_factory(tmp_db_url)
     edition_id = _seed_pushed_publication(session_factory)
     with session_factory() as session:
-        result = publish_edition_draft(
-            session,
-            edition_id=edition_id,
-            config=_base_config(publish_mode="manual", publish_poll_interval_seconds=1.0),
-            client=cast(WechatClient, _FakePublishClient([2])),
-        )
-        session.commit()
-    assert result["status"] == "published"
-    assert result["warning"] == "原创声明失败, 但已正常发布"
-
-
-def test_publish_records_failure_on_publish_status_1(tmp_db_url: str) -> None:
-    session_factory = _session_factory(tmp_db_url)
-    edition_id = _seed_pushed_publication(session_factory)
-    with session_factory() as session:
-        with pytest.raises(RuntimeError, match="正式群发失败"):
+        with pytest.raises(RuntimeError, match="正式发布失败"):
             publish_edition_draft(
                 session,
                 edition_id=edition_id,
                 config=_base_config(publish_mode="manual", publish_poll_interval_seconds=1.0),
-                client=cast(WechatClient, _FakePublishClient([1])),
+                client=cast(WechatClient, _FakePublishClient([status])),
             )
         session.commit()
         record = session.scalar(
@@ -534,6 +768,8 @@ def test_publish_returns_publishing_on_poll_timeout(
     session_factory = _session_factory(tmp_db_url)
     edition_id = _seed_pushed_publication(session_factory)
     monkeypatch.setattr("club_news.wechat.publisher.time.sleep", lambda seconds: None)
+    ticks = iter([0.0, 11.0])
+    monkeypatch.setattr("club_news.wechat.publisher.time.monotonic", lambda: next(ticks))
     with session_factory() as session:
         result = publish_edition_draft(
             session,
@@ -548,6 +784,100 @@ def test_publish_returns_publishing_on_poll_timeout(
         session.commit()
     assert result["status"] == "publishing"
     assert result["article_url"] is None
+
+
+def test_publish_recovers_after_poll_error_without_resubmitting(tmp_db_url: str) -> None:
+    factory = _session_factory(tmp_db_url)
+    edition_id = _seed_pushed_publication(factory)
+
+    class PollError(_FakePublishClient):
+        def get_freepublish(self, publish_id: str) -> dict[str, Any]:
+            raise WechatApiError("network failure")
+
+    fake = PollError([])
+    config = _base_config(publish_mode="manual")
+    with factory() as session, pytest.raises(WechatApiError):
+        publish_edition_draft(
+            session, edition_id=edition_id, config=config, client=cast(WechatClient, fake)
+        )
+    recovered = _FakePublishClient([0])
+    with factory() as session:
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "publishing"
+        assert record.payload["publish_id"] == "publish-1"
+        result = publish_edition_draft(
+            session, edition_id=edition_id, config=config, client=cast(WechatClient, recovered)
+        )
+    assert result["status"] == "published"
+    assert fake.submitted == ["draft-media-1"] and recovered.submitted == []
+
+
+def test_publish_lost_submit_response_blocks_resubmit(tmp_db_url: str) -> None:
+    factory = _session_factory(tmp_db_url)
+    edition_id = _seed_pushed_publication(factory)
+
+    class LostSubmit(_FakePublishClient):
+        def submit_freepublish(self, media_id: str) -> str:
+            self.submitted.append(media_id)
+            raise WechatApiError("response lost")
+
+    fake = LostSubmit([])
+    config = _base_config(publish_mode="manual")
+    with factory() as session, pytest.raises(WechatApiError):
+        publish_edition_draft(
+            session, edition_id=edition_id, config=config, client=cast(WechatClient, fake)
+        )
+    with factory() as session:
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None and record.status == "publish_unknown"
+        with pytest.raises(RuntimeError, match="不允许提交"):
+            publish_edition_draft(
+                session, edition_id=edition_id, config=config, client=cast(WechatClient, fake)
+            )
+    assert fake.submitted == ["draft-media-1"]
+
+
+@pytest.mark.parametrize("status", ["failed", "deleted", "publish_failed", "publish_unknown"])
+def test_publish_rejects_non_pushed_state(tmp_db_url: str, status: str) -> None:
+    factory = _session_factory(tmp_db_url)
+    edition_id = _seed_pushed_publication(factory)
+    fake = _FakePublishClient([0])
+    with factory() as session:
+        record = session.scalar(select(PublicationRecord))
+        assert record is not None
+        record.status = status
+        session.commit()
+        with pytest.raises(RuntimeError, match="不允许提交"):
+            publish_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=_base_config(publish_mode="manual"),
+                client=cast(WechatClient, fake),
+            )
+    assert fake.submitted == []
+
+
+def test_wechat_transport_error_and_http_log_redact_credentials(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/cgi-bin/token":
+            return httpx.Response(200, json={"access_token": "private-token", "expires_in": 7200})
+        raise httpx.ConnectError(str(request.url), request=request)
+
+    caplog.set_level(logging.INFO, logger="httpx")
+    with WechatClient(
+        _base_config(),
+        app_id="private-app",
+        app_secret="private-secret",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        client.access_token()
+        with pytest.raises(WechatApiError) as error:
+            client.list_drafts()
+    for secret in ("private-app", "private-secret", "private-token"):
+        assert secret not in caplog.text
+        assert secret not in str(error.value)
 
 
 def test_sanitize_wechat_html_removes_unsupported_styles() -> None:
@@ -567,3 +897,16 @@ def test_sanitize_wechat_html_removes_unsupported_styles() -> None:
     assert "color:#273142" in safe
     assert "border-collapse:collapse" in safe
     assert "#071D49" in safe
+
+
+def test_sanitize_nested_rgba_gradients_preserves_text_and_links() -> None:
+    html = (
+        '<div style="background:linear-gradient(90deg, rgba(7,87,184,0) 0%, '
+        'rgba(7,87,184,.22) 100%);color:#071D49;">'
+        '<a href="https://example.com/a">来源 gradient(foo) box-shadow: 事实</a></div>'
+    )
+    safe = sanitize_wechat_html(html)
+    assert "background:rgba(7,87,184,.22);color:#071D49;" in safe
+    assert "100%" not in safe
+    assert 'href="https://example.com/a"' in safe
+    assert "来源 gradient(foo) box-shadow: 事实" in safe

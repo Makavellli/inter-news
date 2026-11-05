@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Collection
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from club_news.config.models import EditionProfileConfig, EditorialConfig, RenderTemplateConfig
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
 from club_news.pipeline.context import context_snapshot_id as _context_snapshot_id
-from club_news.pipeline.rank import latest_rank_rules
+from club_news.pipeline.rank import _active_reviews, latest_rank_rules
 from club_news.pipeline.snapshot import resolve_input_snapshot
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
 from club_news.render.edition import render_edition_html, render_edition_markdown
@@ -25,6 +26,7 @@ from club_news.storage.models import (
     EditionModuleRecord,
     EditionRunRecord,
     EditorialContextRecord,
+    InputSnapshotRecord,
     RankDecisionRecord,
     RenderArtifactRecord,
     StageArtifactRecord,
@@ -43,7 +45,7 @@ def compose_edition(
     business_date: str,
     outputs_root: Path,
     profile_id: str = "daily-default",
-    profile_version: str = "1",
+    profile_version: str | None = None,
     input_snapshot_id: str = "latest",
     context_snapshot_id: str | None = None,
     config_hash: str = "",
@@ -53,8 +55,9 @@ def compose_edition(
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
     editorial: EditorialConfig | None = None,
+    news_item_ids: Collection[str] | None = None,
 ) -> EditionRunRecord:
-    """从固定输入快照生成 EditionSpec 并持久化, 幂等替换同一身份 Edition。"""
+    """从固定输入快照生成 EditionSpec; 同身份只复用相同内容, 不覆盖历史。"""
     snapshot = resolve_input_snapshot(
         session,
         club_id=club_id,
@@ -65,27 +68,47 @@ def compose_edition(
         input_run_id=input_run_id,
         source_run_id=source_run_id,
         authority_source_ids=authority_source_ids,
+        news_item_ids=news_item_ids,
+        primary_subject_only=editorial.primary_subject_only if editorial else False,
     )
     if context_snapshot_id is None:
         context_snapshot_id = _context_snapshot_id(
             session, club_id=club_id, business_date=business_date
         )
     rank_rules = latest_rank_rules(session, club_id=club_id, business_date=business_date)
+    profile_cfg = (
+        next((profile for profile in editorial.profiles if profile.id == profile_id), None)
+        if editorial
+        else None
+    )
+    profile_version = profile_version or (profile_cfg.version if profile_cfg else "1")
+    exclusions: dict[str, str] = {}
+    payload = snapshot.payload
+    if editorial and editorial.primary_subject_only:
+        exclusions = {
+            entry["story_id"]: "out_of_scope"
+            for entry in payload.get("items", [])
+            if (entry.get("club_relevance") or {}).get("in_scope") is not True
+        }
+        payload = {
+            **payload,
+            "items": [
+                entry for entry in payload.get("items", []) if entry["story_id"] not in exclusions
+            ],
+        }
     if rank_rules is not None and editorial is not None:
-        profile_cfg = next(
-            (profile for profile in editorial.profiles if profile.id == profile_id), None
-        )
         module_specs = _build_modules_from_rank(
             session,
-            snapshot.payload,
+            payload,
             club_id=club_id,
             business_date=business_date,
             rules_version=rank_rules,
             editorial=editorial,
             profile_cfg=profile_cfg,
+            exclusions=exclusions,
         )
     else:
-        module_specs = _build_modules(snapshot.payload)
+        module_specs = _build_modules(payload)
     # 幂等: 同一身份且内容一致时直接复用, 不无痕覆盖旧版本。
     existing = _find_edition(
         session,
@@ -99,9 +122,9 @@ def compose_edition(
         existing_spec = _load_spec(session, existing)
         current_modules = [module.model_dump(mode="json") for module in module_specs]
         if existing_spec["modules"] == current_modules:
+            _write_selection_audit(snapshot, existing, module_specs, exclusions, outputs_root)
             return existing
-        session.delete(existing)
-        session.flush()
+        raise ValueError("同一 Edition 身份的内容已变化, 请指定新的 profile_version 保留旧稿")
 
     edition_run = EditionRunRecord(
         club_id=club_id,
@@ -165,6 +188,7 @@ def compose_edition(
     edition_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    _write_selection_audit(snapshot, edition_run, module_specs, exclusions, outputs_root)
 
     edition_scope = (
         f"{club_id}:{business_date}:{profile_id}:{profile_version}:{snapshot.id}:{edition_run.id}"
@@ -192,6 +216,53 @@ def compose_edition(
     )
     session.flush()
     return edition_run
+
+
+def _write_selection_audit(
+    snapshot: InputSnapshotRecord,
+    edition: EditionRunRecord,
+    modules: list[EditionModuleSpec],
+    exclusions: dict[str, str],
+    outputs_root: Path,
+) -> None:
+    selected = {item.story_id for module in modules for item in module.items}
+    coverage = snapshot.payload.get("coverage", {})
+    dispositions = coverage.get("dispositions", {})
+    candidates = coverage.get("candidates", snapshot.payload.get("items", []))
+    selection = {
+        "edition_id": edition.id,
+        "input_snapshot_id": snapshot.id,
+        "source_run_id": snapshot.source_run_id,
+        "candidate_count": len(candidates),
+        "selected_count": len(selected),
+        "items": [
+            {
+                "story_id": entry["story_id"],
+                "title": entry.get("title_zh") or entry.get("title"),
+                "selected": entry["story_id"] in selected,
+                "reason": "selected"
+                if entry["story_id"] in selected
+                else exclusions.get(
+                    entry["story_id"],
+                    dispositions.get(entry["story_id"], {}).get("reason", "not_ranked_or_hidden"),
+                ),
+                "coverage": dispositions.get(entry["story_id"]),
+            }
+            for entry in candidates
+        ],
+    }
+    edition_dir = (
+        outputs_root
+        / edition.business_date
+        / edition.club_id
+        / "editions"
+        / edition.profile_id
+        / edition.id
+    )
+    edition_dir.mkdir(parents=True, exist_ok=True)
+    (edition_dir / "selection.json").write_text(
+        json.dumps(selection, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def load_edition_spec(session: Session, edition_id: str) -> dict[str, Any]:
@@ -278,12 +349,14 @@ def _build_modules_from_rank(
     rules_version: str,
     editorial: EditorialConfig,
     profile_cfg: EditionProfileConfig | None = None,
+    exclusions: dict[str, str] | None = None,
 ) -> list[EditionModuleSpec]:
     """按 RankDecision 与 Profile 模块容量生成内容模块。
 
     头条取全局最高层第一条; 比赛日(post_match/matchday)优先把比赛中心内容推为头条,
     并把比赛中心/发布会模块排在转会等模块之前; 头条条目从其来源模块移除, 避免重复。
     """
+    exclusions = exclusions if exclusions is not None else {}
     entries = {
         item["story_id"]: item
         for item in payload.get("items", [])
@@ -312,20 +385,33 @@ def _build_modules_from_rank(
         max(context_weights.get("post_match", 0.0), context_weights.get("matchday", 0.0)) >= 0.5
     )
     grouped: dict[str, list[tuple[RankDecisionRecord, EditionItemSpec]]] = {}
+    manual_modules = {
+        review.story_id
+        for review in _active_reviews(session, club_id, business_date)
+        if review.action == "change_module"
+    }
     for row in rows:
         if row.tier == "HOLD":
+            exclusions[row.story_id] = "hold"
             continue
         entry = entries.get(row.story_id)
         if entry is None:
             continue
-        module = module_hints.get(row.module_id)
+        module_id = (
+            editorial.coverage.module_by_kind.get(entry.get("coverage_kind", ""), row.module_id)
+            if row.story_id not in manual_modules
+            else row.module_id
+        )
+        module = module_hints.get(module_id)
         min_tier = module.min_tier if module else "P3"
         if _TIER_INDEX.get(row.tier, 4) > _TIER_INDEX.get(min_tier, 4):
+            exclusions[row.story_id] = "module_min_tier"
             continue
         item = _build_rank_item(entry, row)
         if item is None:
+            exclusions[row.story_id] = "empty_title"
             continue
-        grouped.setdefault(row.module_id, []).append((row, item))
+        grouped.setdefault(module_id, []).append((row, item))
     for module_id in grouped:
         grouped[module_id].sort(
             key=lambda pair: (
@@ -337,10 +423,14 @@ def _build_modules_from_rank(
     # Profile 模块容量: 空 dict 表示全部保留且不截断; 非空则只保留列出的模块并按容量截断
     capacity = profile_cfg.module_capacity if profile_cfg else {}
     if capacity:
+        for mid, pairs in grouped.items():
+            if mid not in capacity:
+                exclusions.update({row.story_id: "profile_module_disabled" for row, _ in pairs})
         grouped = {mid: pairs for mid, pairs in grouped.items() if mid in capacity}
         for module_id, pairs in grouped.items():
             limit = capacity.get(module_id)
             if limit is not None:
+                exclusions.update({row.story_id: "module_capacity" for row, _ in pairs[limit:]})
                 grouped[module_id] = pairs[:limit]
 
     module_specs: list[EditionModuleSpec] = []
@@ -350,9 +440,15 @@ def _build_modules_from_rank(
     for module_id, pairs in grouped.items():
         if not pairs:
             continue
-        candidate = pairs[0]
-        # 低可信热门传闻不得进入事实型头条
-        if candidate[1].confidence < 0.5:
+        candidate = next(
+            (
+                pair
+                for pair in pairs
+                if _headline_eligible(entries.get(pair[0].story_id, {}), editorial)
+            ),
+            None,
+        )
+        if candidate is None:
             continue
         if headline is None or _rank_better(candidate[0], headline[1][0]):
             headline = (module_id, candidate)
@@ -362,6 +458,8 @@ def _build_modules_from_rank(
             # 头条优先比赛结果(阶段0): 遍历模块内全部条目, 取优先度最高的结果条目
             for result_candidate in pairs:
                 result_entry = entries.get(result_candidate[1].story_id, {})
+                if not _headline_eligible(result_entry, editorial):
+                    continue
                 if _match_phase(_entry_text(result_entry), "match_center") != 0:
                     continue
                 if best_result is None or _rank_better(result_candidate[0], best_result[0]):
@@ -372,6 +470,8 @@ def _build_modules_from_rank(
         headline = ("match_center", best_result)
     elif is_match_day and best_match is not None:
         headline = ("match_center", best_match)
+    if capacity.get("headline") == 0:
+        headline = None
     if headline is not None:
         module_id, (row, item) = headline
         item.position = 0
@@ -382,7 +482,7 @@ def _build_modules_from_rank(
                 title="今日头条",
                 position=0,
                 priority_tier="P0",
-                render_hints={},
+                render_hints=_media_hints([item], entries),
                 items=[item],
             )
         )
@@ -420,11 +520,35 @@ def _build_modules_from_rank(
                 title=module.label if module else module_id,
                 position=position,
                 priority_tier=module.min_tier if module else "P3",
-                render_hints={},
+                render_hints=_media_hints(items, entries),
                 items=items,
             )
         )
     return module_specs
+
+
+def _headline_eligible(entry: dict[str, Any], editorial: EditorialConfig) -> bool:
+    if float(entry.get("confidence") or 0.0) < editorial.headline_min_confidence:
+        return False
+    text = _entry_text(entry).casefold()
+    return not editorial.headline_required_keywords or any(
+        (re.search(r"\b" + re.escape(keyword.casefold()) + r"\b", text) is not None)
+        if keyword.isascii()
+        else keyword.casefold() in text
+        for keyword in editorial.headline_required_keywords
+    )
+
+
+def _media_hints(
+    items: list[EditionItemSpec], entries: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """正文配图作为 Edition 冻结的展示数据, 避免推送时回查最新图库。"""
+    media = {
+        str(item.story_id): entries.get(str(item.story_id), {}).get("body_media", [])
+        for item in items
+        if entries.get(str(item.story_id), {}).get("body_media")
+    }
+    return {"body_media": media} if media else {}
 
 
 def _build_rank_item(entry: dict[str, Any], row: RankDecisionRecord) -> EditionItemSpec | None:
@@ -561,7 +685,9 @@ def _build_modules(payload: dict[str, Any]) -> list[EditionModuleSpec]:
                     title={"headline": "今日头条", "news": "新闻", "brief": "简讯"}[module_type],
                     position=position,
                     priority_tier=module_type,
-                    render_hints={},
+                    render_hints=_media_hints(
+                        items, {entry["story_id"]: entry for entry in entries}
+                    ),
                     items=items,
                 )
             )

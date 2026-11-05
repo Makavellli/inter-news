@@ -10,19 +10,37 @@ app_secret_env: WECHAT_APP_SECRET
 api_base_url: https://api.weixin.qq.com
 
 # 梅阿查信使公众号模板, 路径相对于项目根目录。
-template_path: wechat/meazza_post_wechat_template_refine_v2.html
+template_path: wechat/meazza_post_wechat_template_refine_v4.html
 
 issue_title: 梅阿查来信
 issue_intro: 国际米兰每日新闻精选
 issue_no: "001"
+
+# 联调测试标识只加在草稿外部标题，内文品牌头部仍保持 issue_title。
+draft_title_prefix: ""
+# 分享标题保留品牌, 优先呈现前两条重点新闻; 日期/刊号仍在正文头部。
+card:
+  include_date: false
+  title_max_chars: 64
+  title_max_items: 2
+  digest_max_chars: 120
+  digest_max_items: 3
+  item_max_chars: 36
+  # 兼容旧配置保留; 后台确定性标签不再自动拼入对外标题或简介。
+  confirmed_labels: ["官方已确认"]
+typography:
+  headline_title_size: 22
+  article_title_size: 20
+  headline_body_size: 16
+  article_body_size: 15.4
 
 # 推送到草稿箱前是否把正文中的远程图片上传为公众号图文物料 URL。
 upload_inline_images: true
 cover_image_url: null
 auto_push: true
 
-# 正式群发闸门(ADR-0020): draft=只允许推草稿; manual=允许 `wechat publish` 人工触发正式群发。
-# 没有全自动群发模式; 正式群发不可撤回, 必须人工确认。
+# 正式图文发布闸门(ADR-0020): draft=只允许推草稿; manual=允许 `wechat publish` 人工触发发布。
+# freepublish 不等同于向订阅者群发消息; 没有全自动正式发布模式。
 publish_mode: draft
 publish_poll_interval_seconds: 3.0
 publish_poll_timeout_seconds: 120.0
@@ -32,7 +50,8 @@ token_cache_seconds: 7100
 
 defaults:
   author: 梅阿查信使
-  digest: 蓝黑世界，每日送达。
+  # 仅无可用新闻标题时使用的简介回退; 正常简介从当期 Edition 自动提取。
+  digest: null
   content_source_url: null
   need_open_comment: true
   only_fans_can_comment: false

@@ -1,6 +1,6 @@
 schema_version: 1
 status: draft
-rules_version: "1"
+rules_version: "2"
 default_category: general
 default_team_scope: first_team
 
@@ -21,7 +21,7 @@ categories:
     keywords: [press conference, interview, quotes, media day, conferenza stampa, non ha dubbi, promuove, consiglia, elogio, rivela, ha ragione, come un padre, parla, intervista]
   - id: availability
     label: 伤病/停赛/可用性
-    keywords: [injur, infortunio, out, sidelined, suspension, return, fitness, training ground, torna]
+    keywords: [injur, infortunio, ruled out, sidelined, suspension, return to training, returns to training, fitness, training ground, torna in gruppo]
     # 正文级剔除 out/return/training ground/fitness 等高频弱词, 防止赛后采访等被误判为伤病。
     content_keywords: [injur, infortunio, sidelined, suspension]
   - id: national
@@ -37,19 +37,20 @@ categories:
     content_keywords: [primavera, u19, u17, u18, u20, u23]
   - id: player_life
     label: 球员生活/公益
-    keywords: [charity, foundation, family, birthday, community]
+    keywords: [charity, foundation, family, birthday, community, genitori, nascita, famiglia, è nato, e nato]
   - id: business
     label: 俱乐部经营
     keywords: [sponsor, financial, revenue, stadium, commercial, shirt]
+    content_keywords: [sponsor, financial, revenue, commercial]
   - id: history
     label: 历史/里程碑
-    keywords: [anniversary, milestone, legend, history, record, fathers, sons, daughter, generazioni, dinastia, padri, figli, 父子, 父女]
+    keywords: [anniversary, milestone, legend, history, historic, derby numbers, podcast, morning club, record, fathers, sons, daughter, generazioni, dinastia, padri, figli, 父子, 父女]
   - id: fact_check
     label: 辟谣/澄清
     keywords: [denies, denied, clarifies, rebuttal, false report]
   - id: next_up
     label: 下一场前瞻
-    keywords: [preview, next match, fixture, upcoming, opposition, opposition analysis, analisi avversario, 对手分析]
+    keywords: [preview, next match, fixture, upcoming, opposition, opposition analysis, where to watch, where watch, analisi avversario, 对手分析]
   - id: general
     label: 综合
     keywords: []

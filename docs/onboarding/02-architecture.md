@@ -35,7 +35,7 @@ flowchart TD
   D --> E3["Video"]
 ```
 
-StageArtifact 固定输入、EditionSpec 分离“选择什么内容”和“如何呈现”以及 Context/Ranking 已由 Phase 11～16 实现；图中的 WeChat、Audio、Video 仍属 Phase 17 规划。详细设计见 `docs/design/modular-editorial-platform.md`，已接受决策见 ADR-0012～0016。
+StageArtifact 固定输入、EditionSpec 分离“选择什么内容”和“如何呈现”以及 Context/Ranking 已由 Phase 11～16 实现；WeChat 草稿与人工发布切片已有代码，Audio/Video 与全自动正式发布仍属 Phase 17 规划。详细设计见 `docs/design/modular-editorial-platform.md`，已接受决策见 ADR-0012～0016。
 
 ### 关键依赖纪律
 

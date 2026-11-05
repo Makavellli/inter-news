@@ -5,6 +5,8 @@
 
 ## 背景
 
+2026-10-30修订：快照冻结候选内容，并非冻结所有排序/Context/公众号补充元信息。同Profile/version/输入身份且内容一致时复用Edition；内容变化直接拒绝，须指定新profile_version，禁止删除旧Edition后重建。主run绑定确切采集集合/快照/Edition；详见[ADR-0021](0021-content-selection-consistency.md)。
+
 当前独立 CLI 可以重算各阶段，但默认读取当前数据库状态，不能稳定指定某次上游输入。`daily_reports` 以俱乐部和日期唯一，结构固定为 headline/news/brief；内容编排、文件渲染和卡片生成边界不够清晰，无法支持同日多版本、多模板和多格式并存。
 
 ## 决策

@@ -119,6 +119,15 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
             f"unsupported schema_version {version}, expected {EXPECTED_SCHEMA_VERSION}"
         )
 
+    coverage_path = root / "coverage.yaml"
+    if coverage_path.is_file():
+        coverage_data = _load_yaml_file(coverage_path)
+        if coverage_data.get("schema_version") != version:
+            raise ConfigLoadError(f"{coverage_path}: schema_version mismatch")
+        if "coverage" in loaded["editorial"]:
+            raise ConfigLoadError("coverage policy must have a single configuration source")
+        loaded["editorial"]["coverage"] = _strip_meta(coverage_data)
+
     try:
         return ConfigBundle(
             schema_version=version,

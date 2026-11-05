@@ -2,9 +2,20 @@
 
 ## 适用范围
 
-0.11.0 控制台用于可视化和触发现有 Phase 1～16 能力，重点辅助 Phase 10 影子运行。它不是公网后台，不包含 Phase 17 发布，也不替代 YAML + Git 配置治理。
+0.11.0 控制台用于可视化和触发现有 Phase 1～16 能力，重点辅助 Phase 10 影子运行。控制台仅允许回环访问；已包含公众号草稿和受 `publish_mode` 闸门保护的人工发布切片，其余 Phase 17 能力仍规划，静态配置继续由 YAML + Git 治理。
 
 ## 安装与启动
+
+Windows 可双击项目根目录的 `start-webui.cmd`，或在 PowerShell 执行 `./start-webui.cmd`。需要先安装 uv 与 Node.js 20.19+；脚本会定位项目目录、按锁文件准备 Python 依赖，在首次启动或前端依赖配置变化时执行 `npm ci`，每次默认重新构建前端，然后启动控制台并自动打开浏览器。保留启动窗口，按 `Ctrl+C` 停止服务。端口被占用时会提示错误，不会结束已有进程。
+
+```powershell
+./start-webui.cmd -Port 8766
+./start-webui.cmd -NoOpen
+./start-webui.cmd -SkipBuild  # 沿用已构建页面；修改前端后不要使用
+./start-webui.cmd -PrepareOnly  # 仅准备依赖与构建，不启动服务
+```
+
+也可保留手动启动方式：
 
 ```powershell
 uv sync --dev
@@ -30,11 +41,37 @@ uv run club-news web
 | 信源与发现 | Source 卡片含最新一次健康检测时间与「测试」按钮（单次真实抓取不落库）、「生成健康快照」按钮；Health、Reliability、Candidate 与 Discovery 操作 |
 | 转会 / 比赛 | Transfer Case/Claim/Probability、Fixture、Callup 与结构化录入 |
 | 质量与实验 | Evaluation、质量目标、A/B 实验和裁决入口 |
-| 公众号草稿 | 公众号草稿推送记录（edition_id/external_id/重试/错误）+ Edition 列表；预览 / 推送 / 删除草稿（`wechat.preview/push/list/delete`） |
+| 公众号草稿 | 公众号草稿推送记录（edition_id/external_id/重试/错误）+ Edition 列表；预览 / 推送 / 删除草稿与人工正式发布（`wechat.preview/push/list/delete/publish`；发布默认被 draft 闸门拒绝，状态/恢复已修，真实正式发布未验收） |
 | 配置中心 | Pydantic 有效配置和 Schema 的脱敏只读视图 |
 | 操作队列 | 49 个操作能力映射（`wechat get`/`calibrate` 仅保留 CLI，`wechat publish` 需 `publish_mode: manual`）、Operation 状态、锁、快照、DB revision |
 
-## API 速查
+## 内容工作台：排序解释与人工纠偏（2026-10-10）
+
+选择俱乐部和业务日期，打开 Story 后可查看当日层级、编辑优先级、栏目、分项取值/权重/贡献分、强规则说明和当日人工历史。内容列表仍按原文时间排序；该计算记录不等于最终公众号阅读序号。
+
+操作顺序：
+
+1. 点击置顶层级、提升、降权、隐藏、换栏目或恢复自动；表单预填目标与动作，可修改原因与参数后提交。
+2. 操作队列成功后，点击“重算当日排序”，完成后刷新；最新有效层级动作和最新换栏目动作分别生效，隐藏可用 reset 解除，旧记录保留审计。
+3. 点击“生成调整版 Edition”：沿用该日期最新参考 Edition 的 Profile/input_snapshot_id，使用独立 review-* profile_version。没有当日 Edition 时该按钮禁用；快照之外的新稿不会自动补入。
+4. 在公众号草稿页预览并推送新 Edition。已有草稿不会自动随人工动作更新；生成调整版不会触发完整 run 的自动上传。
+
+pin 调整优先层级，不保证成为头条；最终还经过可信度、栏目容量、比赛日以及阅读叙事规则。配置中心仍只读，精确拖拽位置、分组采集和 Prompt 编辑器尚未实现。详细目标与验收见 [产品计划](design/editorial-workbench-product-plan.md)。
+
+CLI 对应方式（替换尖括号占位符）：
+
+```powershell
+uv run club-news review --club inter --date <date> --story <story-id> --action boost --operator editor --reason "优先呈现新进展"
+uv run club-news review --club inter --date <date> --story <story-id> --action reset --operator editor --reason "恢复自动"
+uv run club-news rank --club inter --date <date>
+uv run club-news compose --club inter --date <date> --profile daily-default --profile-version review-001 --input-snapshot <snapshot-id>
+uv run club-news wechat preview <new-edition-id>
+uv run club-news wechat push <new-edition-id>
+```
+
+## API 速查表
+
+公众号草稿页进入时会同时加载当前俱乐部/业务日期的发布记录与 Edition；失败记录也应显示。右上角刷新及连接重试同时重载总览和当前页面数据。2026-10-10 修复了原先遗漏该页请求、后台有记录而界面空白的缺陷；前端重新构建后需刷新浏览器加载新资源。
 
 | 方法与路径 | 用途 |
 | --- | --- |
@@ -91,3 +128,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/v1/operations -Hea
 - Run 显示成功但新闻不完整：必须检查 SourceRun。all-failed/partial 已传播到 Job 状态并触发公众号自动推送降级；required Source 单独识别仍是已知缺口。
 - Artifact 404：确认数据库记录状态为 done，且文件真实位于配置的 `outputs` 根目录内。
 - 配置值不可编辑：这是 0.11.0 的设计边界；在 YAML 中修改、校验并通过 Git 评审。
+
+### 微信节点状态
+
+运行与总览依据实际阶段结果展示：未开启自动推送、接入关闭、缺少密钥、预演或采集降级时显示“已跳过”，运行详情直接展示跳过原因。实际上传成功的节点保留草稿 `draft_media_id` 回执；旧 SUCCESS 无回执的历史节点显示“待核对”，请查公众号草稿推送记录。补推不改写原运行历史。

@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from club_news.config.models import SourceConfig
 from club_news.domain.news import NewsItem
@@ -78,6 +80,7 @@ class InterOfficialSourceAdapter(SourceAdapter):
                 continue
 
             content = None
+            body_media: list[dict[str, str]] = []
             if source.fetch.include_detail:
                 detail_response = await http.get(url)
                 artifacts.append(_artifact(detail_response))
@@ -87,9 +90,15 @@ class InterOfficialSourceAdapter(SourceAdapter):
                     page = detail_props.get("page", {}) or {}
                     if isinstance(detail_props, dict) and isinstance(page, dict):
                         content = detail_props.get("totalText") or page.get("totalText") or None
-                        if not published_raw:
-                            published_raw = page.get("date")
-                            published_at = parse_datetime(published_raw)
+                        body_media = extract_body_media(detail_props)
+                        detail_published_raw = page.get("date")
+                        detail_published_at = parse_datetime(detail_published_raw)
+                        if detail_published_at is not None:
+                            published_raw = detail_published_raw
+                            published_at = detail_published_at
+
+            if published_at is not None and published_at < since:
+                continue
 
             categories = [
                 str(item.get("title"))
@@ -116,6 +125,7 @@ class InterOfficialSourceAdapter(SourceAdapter):
                     data={
                         "access_level": candidate.get("accessLevel"),
                         "categories": categories,
+                        "body_media": body_media,
                     },
                 )
             )
@@ -139,6 +149,49 @@ def header_image(value: Any) -> str | None:
     if isinstance(value, list) and value and isinstance(value[0], dict):
         return value[0].get("src")
     return None
+
+
+def extract_body_media(props: dict[str, Any]) -> list[dict[str, str]]:
+    """只读正文组件, 保留图文顺序; 不扫描相关推荐、广告或站点导航图片。"""
+    media: list[dict[str, str]] = []
+    heading = ""
+    seen: set[str] = set()
+    for component in props.get("components") or []:
+        if not isinstance(component, dict):
+            continue
+        if component.get("__typename") == "TextComponent":
+            paragraphs = (component.get("text") or {}).get("json", {}).get("content", [])
+            heading = _rich_text(paragraphs[0]) if paragraphs else ""
+        if component.get("__typename") not in {"SingleImageComponent", "TextComponent"}:
+            continue
+        images = component.get("image") or []
+        if isinstance(images, dict):
+            images = [images]
+        for asset in images:
+            if not isinstance(asset, dict):
+                continue
+            url = asset.get("src")
+            if not isinstance(url, str) or url in seen:
+                continue
+            parsed = urlsplit(url)
+            if parsed.scheme != "https" or not parsed.hostname:
+                continue
+            anchor_date = ""
+            match = re.search(r"\b\d{1,2} [A-Za-z]+ \d{4}\b", heading)
+            if match:
+                with suppress(ValueError):
+                    anchor_date = datetime.strptime(match.group(), "%d %B %Y").date().isoformat()
+            media.append({"url": url, "anchor_text": heading, "anchor_date": anchor_date})
+            seen.add(url)
+    return media
+
+
+def _rich_text(node: dict[str, Any]) -> str:
+    if node.get("nodeType") == "text":
+        return str(node.get("value") or "")
+    return "".join(
+        _rich_text(child) for child in node.get("content", []) if isinstance(child, dict)
+    )
 
 
 def _artifact(response: HttpResponse) -> RetrievedArtifact:

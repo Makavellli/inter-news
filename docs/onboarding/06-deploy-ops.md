@@ -9,13 +9,13 @@ uv run club-news db upgrade
 uv run club-news source list
 uv run club-news source test fcinternews --since-hours 12
 uv run club-news collect --club inter --since-hours 12
-uv run club-news edit --club inter
 uv run club-news normalize --club inter
 uv run club-news dedupe --club inter
 uv run club-news provenance --club inter
 uv run club-news stories --club inter
 uv run club-news facts --club inter
 uv run club-news score --club inter
+uv run club-news edit --club inter
 uv run club-news report --club inter
 uv run club-news run --club inter
 uv run club-news evaluate --club inter --gold <gold.json>
@@ -42,7 +42,7 @@ uv run club-news web
 - `dedupe`：生成精确去重候选（只标记，不合并）。
 - `run`：完整流水线；`evaluate/quality`：影子运行评测；`locks`：查看活动锁。
 - `source test` 只验证采集不落库。
-- `run --dry-run` 当前只保证数据库回滚，Renderer 仍可能写预览文件；运行前检查输出目录并避免将其用于发布判断。
+- `run --dry-run` 回滚数据库、隔离产物到 `outputs/dry-run/<run-id>/` 并跳过微信请求；仍执行采集 HTTP 与 LLM。公众号本地预览用 `wechat preview`。
 
 ## 当前 CI
 
@@ -62,4 +62,4 @@ GitHub Actions 在 Python 3.12/3.13 上运行 Ruff、格式检查、mypy、pytes
 
 Source health、延迟、采集量、去重候选和失败摘要已可从 CLI/本地控制台查看；required Source/DEGRADED 状态传播仍未收口。
 
-Phase 11～16 已实现 Artifact 保留/清理、Edition/Render 状态、模板版本、信源候选/健康度/可靠度、比赛/国脚数据（`compose/render/snapshots/rank/review/transfer/discovery/health/reliability/match` 等命令可用）；Phase 17 还将增加渠道发布、更正和撤回审计，规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。
+Phase 11～16 已实现 Artifact 保留/清理、Edition/Render 状态、模板版本、信源候选/健康度/可靠度、比赛/国脚数据（`compose/render/snapshots/rank/review/transfer/discovery/health/reliability/match` 等命令可用）；公众号真实草稿上传/回读/复推已通过，手机复核与真实正式发布尚未验收；Phase 17 后续还将扩展其他渠道、更正和撤回审计，规划命令不得按当前命令运行，详见 `docs/design/modular-editorial-platform.md`。

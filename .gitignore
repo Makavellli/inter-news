@@ -39,4 +39,5 @@ gold-*.json
 .pytest-tmp/
 .uv-cache/
 .pre-commit-cache/
+.codegraph/
 .pytest-tmp-*/

@@ -1,0 +1,90 @@
+<!-- 梅阿查信使 · 微信公众号模板 v4：以 v2 Demo 为基准；行内布局避免手机均分表格列，装饰素材独立上传
+截图复核：保留米色/白色层次；主题紧邻左侧序号、间距 10px；最后一条不显示新闻分隔线
+更新：
+1. 摘要去掉第二层背景卡，文字直接显示在摘要区底色上
+2. 摘要底部加入与正文一体的 TODAY'S MAIL 过渡线，避免突然切换
+3. 新闻间隔：左蓝线 + 两颗金星 + 右黑线，无外圈
+4. Forza Inter 无背景块，Forza 用蓝色、Inter 用黑色，底部附极细蓝黑双色线，左右两颗金星
+-->
+<section style="max-width:677px;margin:0 auto;padding:0 6px 6px;box-sizing:border-box;background:#F5F1E8;background-color:#F5F1E8;text-align:left;">
+<section style="margin:0;background:#FFFFFF;background-color:#FFFFFF;text-align:left;box-shadow:0 0 0 1px rgba(209,181,122,.06);">
+
+  <section style="padding:28px 16px 24px;background:#071D49;text-align:center;border-bottom:4px solid #D1B57A;">
+    <p style="margin:0 0 7px;font-size:12px;letter-spacing:4px;color:#D1B57A;">MEAZZA POST</p>
+    <h1 style="margin:0;font-size:29px;line-height:1.25;color:#F3EFE5;font-weight:700;letter-spacing:2px;">{{ issue_title }}</h1>
+    <p style="margin:8px 0 0;font-size:13px;color:#D6DCE8;letter-spacing:1px;">{{ issue_date }} · VOL. {{ issue_no }}</p>
+  </section>
+
+  <section style="margin:0;padding:0;line-height:0;font-size:0;"><img src="wechat-asset:assets/stripe-header.png" alt="蓝黑斜纹" style="display:block;width:100%;height:7px;min-height:7px!important;max-height:7px!important;margin:0;" /></section>
+
+  <section style="padding:18px 16px 16px;background:#F3EFE5;border-bottom:1px solid #E1D8C7;">
+    <p style="margin:0;font-size:15px;line-height:1.8;color:#071D49;text-align:center;">
+      <img src="wechat-asset:assets/envelope.png" alt="信封" style="display:inline-block;vertical-align:middle;width:24px;height:24px;margin-right:6px;" />
+      <strong>蓝黑世界，每日送达。</strong>
+      <span style="display:inline-block;margin-left:8px;color:#0757B8;font-size:13px;vertical-align:middle;">♥</span>
+      <span style="display:inline-block;margin-left:2px;color:#111318;font-size:13px;vertical-align:middle;">♥</span>
+    </p>
+  </section>
+
+  <section style="padding:16px 16px 12px;background:#F8F5EE;text-align:left;">
+    <p style="margin:0 0 8px;font-size:15px;line-height:1.85;color:#273142;text-align:left;">
+      <strong style="color:#071D49;">今日摘要：</strong>{{ issue_intro }}
+    </p>
+    <p style="margin:0;font-size:12px;line-height:1.8;color:#7B8492;text-align:left;">
+      <!-- 循环 issue_points -->
+      <span style="display:inline-block;margin:0 8px 6px 0;font-size:12px;line-height:1.7;color:#071D49;">• {{ point_item }}</span>
+    </p>
+  </section>
+
+  <section style="padding:0 16px;background:#F8F5EE;">
+    <section style="margin:0;padding:0;font-size:0;line-height:18px;white-space:nowrap;text-align:center;background-image:url(wechat-asset:assets/mail-divider.png);background-size:100% 1px;background-position:center center;background-repeat:no-repeat;">
+      <span style="display:inline-block;width:128px;vertical-align:middle;background:#F8F5EE;font-size:12px;line-height:18px;letter-spacing:2px;color:#071D49;text-align:center;">TODAY'S MAIL</span>
+    </section>
+  </section>
+
+  <section style="padding:20px 16px 10px;background:#FFFFFF;background-color:#FFFFFF;text-align:left;">
+    <!-- 循环 articles -->
+    <section style="margin:0 0 26px;background:#FFFFFF;text-align:left;">
+      <section style="margin:0 0 9px;padding:0;text-align:left;font-size:0;line-height:36px;">
+        <span style="display:inline-block;box-sizing:content-box;margin:0 10px 0 0;width:34px;height:34px;line-height:34px;vertical-align:middle;text-align:center;border:1px solid #D1B57A;border-radius:50%;font-size:12px;font-weight:800;color:#071D49;">{{ article_index }}</span><span style="display:inline-block;padding:4px 8px;vertical-align:middle;background:#F3EFE5;border:1px solid #E6DCCD;border-radius:4px;font-size:11px;line-height:1;color:#071D49;letter-spacing:1px;font-weight:700;text-align:left;">{{ article_category }}</span>
+      </section>
+
+      <h2 style="margin:0 0 10px;font-size:{{ article_title_size }}px;line-height:1.45;color:#111318;font-weight:700;text-align:left!important;text-indent:0;">{{ article_title }}</h2>
+      <p style="margin:0;font-size:12px;line-height:1.7;color:#7B8492;text-align:left!important;text-indent:0;">{{ article_meta_formatted }}</p>
+
+      <section style="margin:16px 0 18px;">
+        <img src="{{ article_image_wechat_url }}" style="display:block;width:100%;height:auto;border-radius:8px;" />
+      </section>
+
+      <section>{{ article_body_html }}</section>
+
+      <section style="margin-top:18px;padding:10px 12px;background:#FBF8F2;background-color:#FBF8F2;border:1px solid #E7E0D2;border-radius:8px;text-align:left;">
+        <p style="margin:0;font-size:12px;line-height:1.7;color:#7B8492;text-align:left!important;text-indent:0;overflow-wrap:break-word;"><strong style="display:inline;color:#071D49;font-weight:700;">本条来源：</strong><a href="{{ article_source_url }}" style="display:inline;color:#0757B8;text-decoration:none;"><span style="display:inline;color:#0757B8;">{{ article_source_name }}</span></a></p>
+      </section>
+
+      <!-- article divider -->
+      <section style="margin:24px 0 0;padding:0;font-size:0;line-height:12px;white-space:nowrap;text-align:center;background-image:url(wechat-asset:assets/news-divider.png);background-size:100% 1px;background-position:center center;background-repeat:no-repeat;">
+        <span style="display:inline-block;width:46px;vertical-align:middle;background:#FFFFFF;line-height:12px;text-align:center;"><span style="color:#D1B57A;font-size:10px;margin-right:3px;">★</span><span style="color:#D1B57A;font-size:10px;">★</span></span>
+      </section>
+      <!-- end article divider -->
+    </section>
+    <!-- end articles -->
+  </section>
+
+  <section style="margin:4px 16px 0;padding:22px 0 18px;border-top:1px solid #DDD6C8;text-align:center;">
+    <section style="margin:0 0 18px;padding:0;line-height:0;font-size:0;"><img src="wechat-asset:assets/stripe-footer.png" alt="蓝黑斜纹" style="display:block;width:100%;height:9px;min-height:9px!important;max-height:9px!important;border-radius:2px;margin:0;" /></section>
+    <p style="margin:0 0 8px;font-size:12px;letter-spacing:3px;color:#D1B57A;">MEAZZA POST · 1908</p>
+
+    <p style="margin:8px 0 0;line-height:1.8;white-space:nowrap;">
+      <span style="display:inline-block;color:#D1B57A;font-size:18px;vertical-align:middle;margin-right:10px;">★</span>
+      <span style="display:inline-block;font-size:24px;font-weight:800;letter-spacing:.5px;vertical-align:middle;">
+        <span style="color:#0757B8;">Forza</span>
+        <span style="color:#111318;"> Inter</span>
+      </span>
+      <span style="display:inline-block;color:#D1B57A;font-size:18px;vertical-align:middle;margin-left:10px;">★</span>
+    </p>
+
+    <section style="margin:7px auto 0;width:118px;line-height:0;font-size:0;"><img src="wechat-asset:assets/footer-line.png" alt="" style="display:block;width:118px;height:2px;border-radius:2px;margin:0;" /></section>
+  </section>
+</section>
+</section>

@@ -13,7 +13,7 @@ import pytest
 from pydantic import HttpUrl
 
 from club_news.config.models import SourceConfig
-from club_news.sources.fcinternews import FCInterNewsSourceAdapter
+from club_news.sources.fcinternews import FCInterNewsSourceAdapter, extract_article_metadata
 from club_news.sources.http import HttpClient
 from club_news.sources.inter_official import InterOfficialSourceAdapter
 from club_news.sources.registry import SourceAdapterNotFound, SourceRegistry
@@ -128,6 +128,35 @@ def test_fcinternews_adapter_list_and_detail() -> None:
         for item in result.items
     )
     assert all(item.language == "it" for item in result.items)
+
+
+def test_article_credit_uses_current_article_not_related_author() -> None:
+    import json
+
+    url = "https://example.com/editorial"
+    data = {
+        "@graph": [
+            {"@type": "Person", "name": "Unrelated Author"},
+            {
+                "@type": "NewsArticle",
+                "url": "https://example.com/other",
+                "author": {"name": "Other"},
+            },
+            {
+                "@type": "NewsArticle",
+                "url": url,
+                "articleSection": "Editoriale",
+                "author": {"name": "Mattia Zangari", "jobTitle": "Giornalista"},
+            },
+        ]
+    }
+    html = '<script type="application/ld+json">invalid</script>'
+    html += f'<script type="application/ld+json">{json.dumps(data)}</script>'
+    assert extract_article_metadata(html, url) == {
+        "authors": [{"name": "Mattia Zangari", "role": "Giornalista"}],
+        "article_section": "Editoriale",
+    }
+    assert extract_article_metadata("<a>Unrelated Author</a>", url) == {}
 
 
 def test_registry_resolves_adapters() -> None:

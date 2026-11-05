@@ -139,15 +139,28 @@ def _context_weights(session: Session, club_id: str, business_date: str) -> dict
 
 def _active_reviews(session: Session, club_id: str, business_date: str) -> list[ReviewActionRecord]:
     now = datetime.now(UTC)
-    return list(
+    rows = list(
         session.scalars(
-            select(ReviewActionRecord).where(
+            select(ReviewActionRecord)
+            .where(
                 ReviewActionRecord.club_id == club_id,
                 ReviewActionRecord.business_date == business_date,
                 (ReviewActionRecord.expires_at.is_(None)) | (ReviewActionRecord.expires_at > now),
             )
+            .order_by(ReviewActionRecord.created_at.desc(), ReviewActionRecord.id.desc())
         )
     )
+    # 最新动作优先; reset 是审计边界, 不删除旧动作也不再让其参与本次排序。
+    reset_stories: set[str] = set()
+    active: list[ReviewActionRecord] = []
+    for row in rows:
+        if row.story_id in reset_stories:
+            continue
+        if row.action == "reset":
+            reset_stories.add(row.story_id)
+        else:
+            active.append(row)
+    return active
 
 
 def _is_official(session: Session, story_id: str, authority_source_ids: set[str] | None) -> bool:
@@ -217,9 +230,14 @@ def _review_tier(
     for review in reviews:
         if review.story_id != story_id:
             continue
+        if review.action not in ("pin", "boost", "demote"):
+            continue
+        # HOLD 是资格闸门, 人工层级调整不能将待核实内容改为可发布。
+        if tier == "HOLD" or tier not in tier_order:
+            return tier
         if review.action == "pin":
             return tier_order[0]
-        if review.action == "boost" and tier in tier_order[:-1]:
+        if review.action == "boost" and tier in tier_order:
             return tier_order[max(0, tier_order.index(tier) - 1)]
         if review.action == "demote" and tier in tier_order:
             return tier_order[min(len(tier_order) - 1, tier_order.index(tier) + 1)]

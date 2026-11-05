@@ -6,7 +6,7 @@
 - 编制日期：`2026-08-13`
 - 适用范围：现有 Phase 1～16 能力的可视化、操作化与审计化；Phase 17 发布能力只预留边界
 
-> 负责人已批准并完成本地控制台首版集成。本文保留最初整改目标和后续差距说明；其中配置草稿、多用户远程访问、分布式 Worker、公众号、音频、视频和自动发布仍是规划，不得视为已实现。
+> 负责人已批准并完成本地控制台首版集成。本文保留最初整改目标和后续差距说明。2026-10-04 核查：公众号草稿与人工发布切片已追加实现（迁移 0020、ADR-0018/0020），草稿防重复和发布状态/恢复已修，真实草稿上传/回读/复推通过；手机样式复核、续跑绑定与真实正式发布验收尚未完成。配置草稿、多用户远程访问、分布式 Worker、音视频和全自动正式发布仍规划。原整改章节的阶段非范围不撤销后续公众号 ADR；当前任务见 [项目进展](../project-status.md)。
 
 ## 0. 0.11.0 实施结果
 
@@ -19,9 +19,9 @@
 | 持久化任务与审计 | 已实现 | 迁移 0019：OperationRequest/Event/Audit；单 Worker、幂等、重启恢复、SSE |
 | 本地安全边界 | 已实现 | 回环监听、白名单 operation、RBAC、脱敏配置、Artifact 根目录校验 |
 | `club_id` 输出路径 | 已修复 | run 进度、卡片和执行报告不再硬编码 `inter` |
-| required Source / dry-run / report-cards | 尚未关闭 | 保持既有语义并在 UI 显示风险，列入 Phase 10 业务收尾 |
+| required Source / report-cards | 尚未关闭 | 列入 Phase 10 业务收尾；dry-run 已隔离输出并跳过微信 |
 | 配置 Draft/发布、远程认证 | 未实现 | YAML 只读；远程访问禁用，后续需独立决策 |
-| Phase 17 发布 | 未实现 | 不在本次集成范围 |
+| Phase 17 公众号切片 | 后续已追加代码，待真实账号验收 | 草稿与人工发布已有接口；其他渠道和全自动正式发布仍规划 |
 
 ## 1. 整改结论与当前落地形态
 
@@ -40,8 +40,8 @@
 
 ### 2.1 已确认能力
 
-- 当前 Typer CLI 暴露 51 个叶子命令（44 原有 + wechat 5 + calibrate 2），覆盖流水线、配置、数据库、信源、Edition、审核、转会、比赛、可靠度、A/B 实验、公众号草稿和编辑策略校准。
-- `run` 固定编排 13 个节点：`collect → normalize → dedupe → provenance → stories → facts → score → classify → context → rank → edit → report → cards`。
+- 当前 Typer CLI 暴露 52 个业务叶子命令（44 原有 + wechat 6 + calibrate 2），加 `web` 启动入口共 53 个，覆盖现有业务能力。
+- `run` 固定编排 14 个节点：`collect → normalize → dedupe → provenance → stories → facts → score → classify → context → rank → edit → report → cards → wechat`。
 - 当前 SQLite 已迁移至 `0020`，共 45 张表，除原有业务表外新增 `operation_requests/operation_events/audit_events/publication_records`。
 - 静态参数由 18 份 YAML 管理，Pydantic 已提供字段类型、范围和跨文件引用校验，可作为 UI 表单 Schema 的主要来源。
 - `input_snapshots`、`stage_artifacts`、`stage_artifact_inputs`、EditionSpec 和 RenderArtifact 已具备部分输入快照与产物追踪基础。
@@ -53,12 +53,12 @@
 | --- | --- | --- | --- |
 | 部分关闭 | CLI 仍包含配置加载、迁移、Session、Job/Stage 编排 | Web 已直接复用现有业务函数且不解析 CLI 文本；全面 Command Service 抽取仍待后续 | 保持契约测试，逐步收敛应用服务 |
 | P0 | 只有部分独立命令创建 `job_runs/stage_runs` | UI 无法统一展示谁在何时执行了什么 | 所有有副作用操作统一进入 Operation/Job 审计 |
-| 已关闭（0.11.0） | runner 的 `STAGES` 仍是执行顺序数组 | Web 已以 13 个 `StageCapability` 暴露输入、输出、配置区和副作用 | runner 与 Web 注册表仍需契约测试防漂移 |
+| 已关闭（0.11.0+） | runner 的 `STAGES` 仍是执行顺序数组 | Web 已以 14 个 `StageCapability` 暴露输入、输出、配置区和副作用 | runner 与 Web 注册表仍需契约测试防漂移 |
 | P0 | 当前 `stage_runs.stats` 多数只有耗时或简单计数 | 节点详情页无法解释输入、输出、跳过、警告和版本 | 扩展阶段运行契约与 Artifact 记录 |
 | 已关闭（Operation） | runner 进度仍写 `progress.json` 快照 | `OperationEvent` 已追加写并由 SSE 回放；节点内细粒度事件仍有限 | 后续统一两类进度通道 |
-| P0 | 完整 `run` 未完整传播 all-failed/required Source；UI 可能显示“成功”但关键源失败 | 产生错误的绿色状态和发布暗示 | 先统一 Job/SourceRun 聚合与 `DEGRADED` 语义 |
-| P0 | `run --dry-run` 仍可能写文件 | UI 的“预览”按钮会误导用户 | 拆分文件沙箱或改名并明确副作用 |
-| P0 | 独立 `report` 会产出旧日报、Edition 和渲染；`run` 中 `report` 只产旧日报并渲染卡片，随后 `cards` 又重复渲染 | 同名操作结果不一致，产物关系混乱 | 统一 report/compose/render/cards 契约 |
+| 部分关闭 | all-failed/partial 已传播；required Source 与续跑健康度仍缺失 | 续跑可能绕过采集失败降级 | 收口健康度与本次 Edition 绑定 |
+| 已关闭（2026-10-03） | dry-run 已隔离文件并跳过微信 | 仍有采集 HTTP/LLM 调用 | 清楚区分运行预演与本地预览 |
+| 部分关闭 | 独立 `report` 与 `run` 的 report 均产出默认 Edition，但随后 `cards` 仍重复渲染 | 存在重复工作 | 明确 report/compose/render/cards 契约 |
 | 已关闭（0.11.0） | `outputs/<date>/inter/` 与进度/报告路径曾存在 `inter` 硬编码 | 多俱乐部切换时 UI 定位错误 | run 进度、卡片和执行报告已改为 `club_id` 与受控路径解析 |
 | 已关闭（本地模式） | 原系统没有身份、角色和统一审计 | 已实现请求头身份、五级 RBAC 与 `audit_events`；仅适用于回环单用户审计 | 远程访问前必须换成真实认证 |
 | 已关闭（0.11.0） | Manifest 绝对路径可能造成任意文件读取 | 只通过 Artifact ID 和 `outputs` 根目录白名单提供文件 | 保持路径穿越测试 |
@@ -135,7 +135,7 @@ flowchart TD
 - 今日 NewsItem、Story、Fact、可发布 Decision、Rank、Edition 和 Render 数量。
 - 质量门槛、近期评测趋势、人工审核待办。
 - 当前 Context 权重、活跃比赛/征召、转会 Case 摘要。
-- 明确的风险横幅：required Source 未实现、dry-run 文件副作用、排序/概率仍待校准等。
+- 明确的风险横幅：required Source 未实现、dry-run 仍调用采集/LLM、排序/概率仍待校准等。
 
 ### 4.2 运行与流水线
 
@@ -211,7 +211,9 @@ flowchart LR
 - 质量与实验：每日 Gold Set 表单、质量门槛趋势、审核调整率、实验列表/对比/裁决。
 - 系统运维：DB revision、锁、操作队列、Worker 健康、配置 hash、Artifact 清单、审计日志。
 
-## 5. 13 个流水线节点的可视化规格
+## 5. 原 13 个节点的可视化规格（公众号节点已追加）
+
+当前共有 14 个节点；本节保留原 13 节点的整改设计，`wechat` 末节点已在能力注册表追加，精确契约以 `src/club_news/web/capabilities.py` 为准。
 
 | 节点 | 当前主要输入 | 当前主要输出 | 参数/版本 | 推荐可视化 |
 | --- | --- | --- | --- | --- |
@@ -251,7 +253,7 @@ flowchart LR
 
 0.11.0 的每个叶子操作已在能力清单中声明参数 Schema、权限、只读/写入类型、网络、后台执行和危险等级；写操作统一使用幂等键入队。Stage 的输入/输出类型由独立 14 节点注册表声明。UI 只渲染白名单能力，不接受任意命令字符串。
 
-除 51 个 CLI 叶子命令外，仓库还存在未独立暴露的内部能力，例如 `cards` 节点、`add_appearance`、Artifact 保留清理和锁心跳/释放。整改时应逐项判断其产品语义：需要用户操作的能力进入白名单；纯内部维护函数继续隐藏。不能因为函数存在就自动在 UI 中生成按钮。
+除 52 个业务 CLI 叶子命令外，仓库还存在未独立暴露的内部能力，例如 `cards` 节点、`add_appearance`、Artifact 保留清理和锁心跳/释放。整改时应逐项判断其产品语义：需要用户操作的能力进入白名单；纯内部维护函数继续隐藏。不能因为函数存在就自动在 UI 中生成按钮。
 
 ## 7. 已实现技术架构与后续边界
 
@@ -449,7 +451,7 @@ flowchart LR
 - ADR-0017 已 Accepted，冻结本地 Web/API、后台队列、配置只读和身份边界。
 - 已建立 48 操作能力清单与 14 节点 `StageCapability`，CLI 行为保持兼容。
 - Web 写操作已统一进入 Operation/actor/参数审计；CLI 原生动作仍保留各自既有审计模型。
-- `club_id` 路径、脱敏和安全 Artifact Resolver 已关闭；required Source/DEGRADED、dry-run 文件副作用与 report/cards 重复渲染仍未关闭。
+- `club_id` 路径、脱敏和安全 Artifact Resolver 已关闭；dry-run 已隔离输出并跳过微信；required Source/DEGRADED 与 report/cards 重复渲染仍未关闭。
 
 剩余退出条件：统一 CLI/API Command Service 的范围与契约测试；关闭三项既有运行语义缺口。
 
@@ -513,7 +515,7 @@ flowchart LR
 ### P0：没有这些能力就不开放写操作
 
 1. required Source、partial/degraded 状态聚合。
-2. dry-run 文件副作用隔离或显式改名。
+2. dry-run 文件副作用已隔离（2026-10-03），保持回归覆盖。
 3. report/compose/render/cards 语义和重复渲染收口。
 4. 扩大 CLI/API 共享 Application Service 与等价性契约测试。
 5. 统一 Problem Details、分页/筛选和并发版本控制。
@@ -580,7 +582,7 @@ flowchart LR
 
 0.11.0 已完成首个纵切。下一迭代应优先解决状态可信度与验证缺口：
 
-1. 解决 required Source/DEGRADED、dry-run 与 report/cards 三个主业务阻断项。
+1. 解决 required Source/DEGRADED、续跑输入绑定与 report/cards 边界；dry-run 已隔离。
 2. 为 CLI/API 等价性、Operation 恢复、SSE 重连和关键页面补足契约/E2E 测试。
 3. 扩展 StageRun/Artifact 的输入引用、参数、计数、警告与事件覆盖。
 4. 增加输入快照选择、从节点重跑与运行/Edition Diff。

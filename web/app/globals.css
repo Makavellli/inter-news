@@ -26,3 +26,18 @@
 .edit-error{color:#b91c1c}
 .source-actions{margin-top:10px;display:flex;gap:6px}
 .source-actions button{font-size:10px;padding:5px 10px;border-radius:6px}
+/* 编辑排序解释与操作复用既有内容工作台。 */
+.editorial-workflow{display:grid;gap:12px;margin-bottom:20px}
+.editorial-workflow p,.editorial-explanation p{line-height:1.7}
+.editorial-explanation{padding:22px}
+.editorial-explanation .panel-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.editorial-explanation small{color:var(--muted)}
+.editorial-factor-scroll{overflow-x:auto;margin-top:18px}
+.editorial-factors{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.editorial-factors th,.editorial-factors td{padding:10px;border-bottom:1px solid #e7edf5;white-space:nowrap}
+.editorial-factors thead{background:#f4f7fc;color:#536783}
+.editorial-actions{flex-wrap:wrap;margin-top:20px}
+.editorial-actions label{display:flex;align-items:center;gap:8px}
+.editorial-actions select{padding:8px;border:1px solid #dfe6f1;border-radius:8px;max-width:180px}
+.editorial-explanation details{margin-top:16px}
+.editorial-explanation li{margin:8px 0;line-height:1.6}

@@ -21,6 +21,8 @@ Phase 1～16 已形成 44 个 CLI 叶子能力和 13 节点流水线，但日常
 
 ## 后果
 
+2026-10-10 查询适配修复：公众号草稿页同时请求当前 club/date 的 publications 与 editions，包含失败推送记录；刷新与连接重试重载当前页面数据及总览。修复原先只渲染组件、遗漏数据请求而始终空白的问题，不改变业务状态或新增 Schema。
+
 - 优点：同一套业务能力可从 CLI 或 UI 使用；影子运行、证据追溯和人工审阅集中呈现；长任务状态可恢复、可审计；部署仍为单机 SQLite。
 - 代价：新增 Node 前端构建步骤、FastAPI/uvicorn 依赖和三张运行表；单 Worker 吞吐受限，但与当前单机规模一致。
 - 风险：本地请求头身份不适用于远程部署，因此 CLI 强制回环监听，API 元数据明确 `remote_access=false`。
@@ -28,8 +30,8 @@ Phase 1～16 已形成 44 个 CLI 叶子能力和 13 节点流水线，但日常
 
 ## 未关闭的既有边界
 
-- required Source/all-failed 尚未完整传播为 Job `DEGRADED/FAILED`；控制台必须同时展示 SourceRun 并保留风险提示。
-- `run --dry-run` 仍可能写渲染文件。
+- 2026-09-18 已传播 all-failed 为 Job `FAILED`、partial 为 `PARTIAL_SUCCESS` 并禁止本次自动推草稿；required Source/续跑健康度仍待收口，控制台继续展示 SourceRun。
+- `run --dry-run` 已隔离产物到 `outputs/dry-run/<run-id>/` 并跳过微信请求（2026-10-03 修复）；仍执行采集 HTTP 与 LLM。
 - `report` 与 `cards` 仍有兼容期重复渲染。
 - 排序权重、转会概率和可靠度仍需 Phase 10 影子运行样本校准。
 

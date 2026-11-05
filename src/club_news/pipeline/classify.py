@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -82,7 +83,9 @@ def _title_text(story: StoryRecord, items: Sequence[NewsItemRecord]) -> str:
     """标题级文本: 标题 + 各来源标题与摘要(摘要通常为导语, 信号强)。"""
     parts = [story.title, story.title_zh or ""]
     for item in items:
-        parts.extend([item.title, item.summary or ""])
+        # 文章路径保留 podcast/fixtures 等体裁信号, 不让历史节目中的 return 变成伤愈。
+        path = urlsplit(item.canonical_url).path.replace("-", " ").replace("_", " ")
+        parts.extend([item.title, item.summary or "", path])
     return " ".join(parts).lower()
 
 

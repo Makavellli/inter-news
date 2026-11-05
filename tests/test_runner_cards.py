@@ -27,6 +27,8 @@ from club_news.storage.models import (
     PublicationRecord,
     SourceRun,
     SourceStatus,
+    StageRun,
+    StageStatus,
 )
 
 NOW = datetime.now(UTC)
@@ -166,6 +168,58 @@ def test_resume_from_cards(tmp_config_dir: Path, tmp_db_url: str, tmp_path: Path
     assert [outcome.name for outcome in resumed.stages] == ["cards", "wechat"]
 
 
+def test_dry_run_isolates_outputs_and_never_calls_wechat(
+    tmp_config_dir: Path,
+    tmp_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bundle, session_factory, registry = _prepare(tmp_config_dir, tmp_db_url)
+    bundle.wechat = WechatConfig(auto_push=True)
+    monkeypatch.setenv("WECHAT_APP_ID", "app")
+    monkeypatch.setenv("WECHAT_APP_SECRET", "secret")
+
+    def forbidden_push(*args: object, **kwargs: object) -> None:
+        pytest.fail("dry-run must not create a WeChat client or push")
+
+    monkeypatch.setattr("club_news.jobs.runner.WechatClient", forbidden_push)
+    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", forbidden_push)
+    outputs = tmp_path / "outputs"
+    normal = outputs / REPORT_DATE / "inter" / "progress.json"
+    normal.parent.mkdir(parents=True)
+    normal.write_text("original", encoding="utf-8")
+    with session_factory() as session:
+        acquire_lock(session, lock_key=f"run:inter:{REPORT_DATE}", run_id="older-run")
+        old_lock = session.scalar(select(JobLockRecord))
+        assert old_lock is not None
+        old_lock.expires_at = utcnow() - timedelta(seconds=1)
+        session.commit()
+    result = run_pipeline(
+        bundle=bundle,
+        club_id="inter",
+        since=NOW - timedelta(hours=12),
+        report_date=REPORT_DATE,
+        session_factory=session_factory,
+        outputs_root=outputs,
+        registry=registry,
+        http=HttpClient(max_retries=0),
+        dry_run=True,
+    )
+    assert result.status == JobStatus.SUCCESS
+    assert normal.read_text(encoding="utf-8") == "original"
+    assert list(normal.parent.iterdir()) == [normal]
+    assert result.execution_report.is_relative_to(outputs / "dry-run")
+    report = json.loads(result.execution_report.read_text(encoding="utf-8"))
+    assert report["dry_run"] is True and report["wechat_skipped"] is True
+    assert result.stages[-1].skipped == "dry_run"
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(JobRun)) == 0
+        assert session.scalar(select(func.count()).select_from(SourceRun)) == 0
+        assert session.scalar(select(func.count()).select_from(PublicationRecord)) == 0
+        preserved_lock = session.scalar(select(JobLockRecord))
+        assert preserved_lock is not None and preserved_lock.run_id == "older-run"
+
+
 def test_lock_acquire_release_and_expiry(tmp_config_dir: Path, tmp_db_url: str) -> None:
     upgrade_to_head(tmp_db_url)
     session_factory = create_session_factory(create_engine(tmp_db_url))
@@ -275,21 +329,28 @@ def test_run_pipeline_partial_source_failure_degrades_and_skips_wechat_push(
     assert wechat_outcome.degraded_reason is not None
     assert "跳过公众号自动推送" in wechat_outcome.degraded_reason
     assert "fcinternews" in wechat_outcome.degraded_reason
+    assert wechat_outcome.skipped == "source_collection_failed"
 
     with session_factory() as session:
         job = session.get(JobRun, result.job_run_id)
         assert job is not None
         assert job.status == JobStatus.PARTIAL_SUCCESS.value
         assert session.scalar(select(func.count()).select_from(PublicationRecord)) == 0
+        stage = session.scalar(
+            select(StageRun).where(
+                StageRun.job_run_id == result.job_run_id, StageRun.stage == "wechat"
+            )
+        )
+        assert stage is not None and stage.status == StageStatus.SKIPPED.value
 
 
-def test_run_pipeline_wechat_skips_silently_without_credentials(
+def test_run_pipeline_wechat_records_skip_without_credentials(
     tmp_config_dir: Path,
     tmp_db_url: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """auto_push 开启但未配置密钥: wechat 节点静默跳过, 不降级也不失败(ADR-0018)。"""
+    """缺少密钥明确记录跳过, 不降级也不失败。"""
     upgrade_to_head(tmp_db_url)
     bundle = load_config(tmp_config_dir).model_copy(update={"wechat": WechatConfig(auto_push=True)})
     session_factory = create_session_factory(create_engine(tmp_db_url))
@@ -311,3 +372,89 @@ def test_run_pipeline_wechat_skips_silently_without_credentials(
     wechat_outcome = next(o for o in result.stages if o.name == "wechat")
     assert wechat_outcome.ok is True
     assert wechat_outcome.degraded is False
+    assert wechat_outcome.skipped == "missing_credentials"
+    report = json.loads(result.execution_report.read_text(encoding="utf-8"))
+    assert report["wechat_skipped"] is True
+
+
+@pytest.mark.parametrize(
+    ("auto_push", "enabled", "reason"),
+    [(False, True, "auto_push_disabled"), (True, False, "wechat_disabled")],
+)
+def test_wechat_disabled_stage_never_uploads_and_records_reason(
+    tmp_config_dir: Path,
+    tmp_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    auto_push: bool,
+    enabled: bool,
+    reason: str,
+) -> None:
+    bundle, session_factory, registry = _prepare(tmp_config_dir, tmp_db_url)
+    bundle = bundle.model_copy(
+        update={"wechat": WechatConfig(auto_push=auto_push, enabled=enabled)}
+    )
+
+    def forbidden_upload(*args: object, **kwargs: object) -> None:
+        pytest.fail("关闭推送时不得调用上传")
+
+    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", forbidden_upload)
+    result = run_pipeline(
+        bundle=bundle,
+        club_id="inter",
+        since=NOW - timedelta(hours=12),
+        report_date=REPORT_DATE,
+        session_factory=session_factory,
+        outputs_root=tmp_path / "outputs",
+        registry=registry,
+        resume_from="wechat",
+    )
+    assert result.status == JobStatus.SUCCESS
+    assert result.stages[0].skipped == reason
+    report = json.loads(result.execution_report.read_text(encoding="utf-8"))
+    assert report["wechat_skipped"] is True
+    assert report["stages"][0]["skip_reason"]
+    with session_factory() as session:
+        stage = session.scalar(select(StageRun).where(StageRun.job_run_id == result.job_run_id))
+        assert stage is not None and stage.status == "skipped"
+        assert stage.stats["skipped"] == reason
+
+
+def test_wechat_uploaded_stage_persists_draft_receipt(
+    tmp_config_dir: Path,
+    tmp_db_url: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bundle, session_factory, registry = _prepare(tmp_config_dir, tmp_db_url)
+    bundle = bundle.model_copy(update={"wechat": WechatConfig(auto_push=True)})
+    monkeypatch.setenv("WECHAT_APP_ID", "test-app")
+    monkeypatch.setenv("WECHAT_APP_SECRET", "test-secret")
+
+    def upload(session: Session, *, edition_id: str, **kwargs: object) -> dict[str, object]:
+        return {"edition_id": edition_id, "draft_media_id": "draft-receipt", "reused": False}
+
+    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", upload)
+    result = run_pipeline(
+        bundle=bundle,
+        club_id="inter",
+        since=NOW - timedelta(hours=12),
+        report_date=REPORT_DATE,
+        session_factory=session_factory,
+        outputs_root=tmp_path / "outputs",
+        registry=registry,
+        http=HttpClient(max_retries=0),
+    )
+    assert result.status == JobStatus.SUCCESS
+    assert result.stages[-1].skipped is None
+    report = json.loads(result.execution_report.read_text(encoding="utf-8"))
+    assert report["wechat_skipped"] is False
+    with session_factory() as session:
+        stage = session.scalar(
+            select(StageRun).where(
+                StageRun.job_run_id == result.job_run_id, StageRun.stage == "wechat"
+            )
+        )
+        assert stage is not None and stage.status == "success"
+        assert stage.stats["draft_media_id"] == "draft-receipt"
+        assert stage.stats["edition_id"]

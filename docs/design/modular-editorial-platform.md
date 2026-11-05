@@ -1,6 +1,7 @@
 # 模块化、情境化足球新闻生产平台详细设计
 
-- 文档状态：Phase 11/12/13/14/15/16 已实现；Phase 17 公众号草稿箱切片已实现，其余多渠道能力规划中
+- 文档状态：Phase 11/12/13/14/15/16 已实现；Phase 17 公众号草稿与人工发布切片已有代码，其余多渠道能力规划中
+- 最近核查：2026-10-03；真实账号与 Phase 10 尚未验收，优先任务见 [项目进展](../project-status.md)
 - 版本：`1.0`
 - 日期：2026-08-11
 - 适用范围：MVP 1.0 通过 Phase 10 验收后的 Phase 11～17（Phase 11/12/13/14/15/16 已实现）
@@ -38,7 +39,7 @@ Phase 17 不因本设计自动获得以下授权：
 ### 3.1 已确认的当前能力
 
 - `collect`、`normalize`、`dedupe`、`provenance`、`stories`、`facts`、`score`、`classify`、`context`、`rank`、`edit`、`report` 已暴露独立 CLI。
-- `run` 固定执行 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards，并支持 `--resume-from` 与 `--dry-run`。
+- `run` 固定执行 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards→wechat，并支持 `--resume-from` 与 `--dry-run`。
 - `StoryDecision` 已分离 Confidence 与 Importance。
 - `DailyReport` 先生成结构化 JSON，再确定性渲染 Markdown、HTML 和卡片。
 - 来源、记者和评分已有 YAML 配置入口；运行数据保存在 SQLite。
@@ -62,14 +63,14 @@ Phase 11/12 已解决：
 
 当前仍存在的缺口：
 
-- 完整 `run` 的内联采集会记录 SourceRun 失败，但尚未像独立 `collect` 一样完整汇总 all-failed/partial 状态，也没有 required Source 配置；发布闸门不能依赖这一能力。
-- `--dry-run` 回滚数据库事务，但 Report/Render 文件写入不是数据库事务的一部分，当前不能视为完全无副作用预览。
+- 完整 `run` 已汇总 all-failed（终止并记 `FAILED`）与 partial（`PARTIAL_SUCCESS` 并禁止本次自动推草稿）；required Source 配置与续跑健康度仍缺失。
+- `--dry-run` 已回滚数据库、隔离产物并跳过全部微信请求；仍调用采集 HTTP 与编辑模型。
 - `report` 阶段会生成卡片，随后 `cards` 阶段再次渲染；卡片尚无独立 CLI，阶段边界需要在 Phase 10 收口。
 - Phase 13 排序、Phase 14 概率与 Phase 15 可靠度模型已实现但仍是待校准初值；需要影子运行标注与 Claim Outcome 样本。
 - Phase 16 已提供赛程、阵容、出场、归属和征召的确定性录入模型；第三方统计/赛果 Provider、发布会转录与社交 Evidence 仍需合规和数据口径决策。
-- 0.11.0 已实现回环本地控制台；配置 Draft/发布、远程多用户认证和 Phase 17 发布仍未实现。
+- 0.11.0 已实现回环本地控制台及公众号草稿/人工发布切片；配置 Draft/发布、远程多用户认证、全自动正式发布与其余 Phase 17 能力未实现。公众号防重复创建与状态/恢复已修复，真实账号草稿 API 已联通；手机异常继续排查，自动运行前还需 T3 健康度与输入绑定。
 
-因此，后续必须先建立契约和编辑中间层，再接公众号、音频、视频或自动发布。
+契约与编辑中间层已有实现；下一步维护现有公众号切片，先修可靠性、联调草稿并积累质量证据，再评估音视频和自动正式发布。
 
 ## 4. 当前内容架构与 Phase 17 扩展
 
@@ -571,7 +572,7 @@ EvidenceItem
 
 ## 14. 数据表基线与 Phase 17 规划
 
-14.1～14.5 中除 `publication_records` 外的表已通过迁移 0012～0017 实现；字段表保留设计意图摘要，精确 Schema 以 `src/club_news/storage/models.py` 与 Alembic 为准。`publication_records` 和媒体 Artifact 仍是 Phase 17 规划，实施时必须新增迁移和 ADR。
+14.1～14.5 的领域表已通过迁移 0012～0017 实现，`publication_records` 已由迁移 0020 实现；字段表保留设计意图摘要，精确 Schema 以 `src/club_news/storage/models.py` 与 Alembic 为准。媒体 Artifact 与其余渠道扩展仍规划，不得将建议字段描述为实际存储字段。
 
 ### 14.1 阶段与 Artifact（Phase 11）
 
@@ -639,7 +640,7 @@ EvidenceItem
 
 #### `publication_records`
 
-`render_artifact_id`、`channel_id`、`status`、`external_id/url`、`approved_by/at`、`attempt_count`、`last_error`、`published_at`。
+已实现字段：`id`、`club_id`、`business_date`、`edition_id`、`channel_id`、`render_artifact_id`、`status`、`external_id`、`external_url`、`payload`、`attempt_count`、`last_error`、`created_at`、`updated_at`。唯一键 `(edition_id, channel_id)` 约束本地记录；同内容/账号复用草稿，新增前持久化意图，远端结果不确定时禁止盲重试。`approved_by/approved_at/published_at` 是后续建议，不是当前表字段。
 
 ### 14.4 转会与可靠度（Phase 14/15）
 
@@ -796,7 +797,7 @@ EditionSpec
 | Phase 14（已实现，待校准） | TransferCase/Claim/Outcome | transfer_* | 异常终局口径与概率回放已实现 |
 | Phase 15（已实现，待积累样本） | Discovery 与动态可靠度 | source_candidates、reliability_* | 无自动启用；样本量与区间可见 |
 | Phase 16（已实现基线） | Match/国家队结构化数据 | fixtures、lineups、appearances 等 | 确定性录入可追溯；第三方 Provider 待批准 |
-| Phase 17（规划） | 公众号、音频、视频与发布 | publication_records、媒体 Artifact | 草稿优先、审核闸门和失败审计有效 |
+| Phase 17（公众号切片已有代码，其余规划） | 公众号、音频、视频与发布 | publication_records 已实现、媒体 Artifact 规划 | 先修可靠性并验收真实草稿；全自动发布仍需决策 |
 
 ## 21. 验收场景
 

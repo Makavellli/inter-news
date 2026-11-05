@@ -1,10 +1,12 @@
 # AGENTS.md
 
+2026-11-05：事件选稿按“综述＋重要人物采访可单列”落地，`config/coverage.yaml`合入`editorial.coverage`；综合Profile v4、polish v6。对照已推稿归并/排除重复回顾，保留提名等新进展；评论采集并交代平台/署名/身份/篇名。新选择冻结独立快照，原稿保留，无迁移。258项Python与前端lint/build/2项测试通过；今日9条复核版`9f50d1be-7098-4143-a4cc-40327a88534a`仅隔离库与本地预览，未上传。Web重启被自动审批拒绝（blocked by policy），原服务health/meta正常；常驻Web须手动重启，新CLI进程可使用新配置。见ADR-0025及`outputs/verification/2026-11-05/editorial-coverage/verification.json`。
+
 ## 项目定位
 
-配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.11.0`：Phase 1～16、A/B 权重实验模式与本地 Web 管理控制台已实现；Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行，Phase 17 仍为规划。中文翻译/润色支持 Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`。
+配置驱动、事实可追溯的足球俱乐部新闻生产流水线，首个样板是国际米兰。当前版本 `0.11.0`：Phase 1～16、A/B 权重实验模式与本地 Web 管理控制台已实现；Phase 10 的 7～14 天影子运行观察与 MVP 验收待执行，Phase 17 公众号草稿与人工发布切片已有代码、其余能力仍规划。中文翻译/润色支持 Mock / Codex CLI / OpenAI 兼容 API，当前为 DeepSeek `deepseek-chat`。
 
-## 当前进度（2026-09-06）
+## 当前进度（2026-10-03 核查）
 
 - 采集：Inter Official（`inter_official_news`）与 FCInterNews（`fcinternews`）已启用并真实落库。
 - 流水线：`run` 串起 collect→normalize→dedupe→provenance→stories→facts→score→classify→context→rank→edit→report→cards→wechat（14 节点），受 `job_locks` 保护，支持 `--resume-from` 与 `--dry-run`；中文编辑失败单篇不中断并有归因。
@@ -21,14 +23,43 @@
 - Phase 15（已完成）：迁移 `0016` 新增 `source_candidates/source_candidate_evidence/source_health_snapshots/reliability_snapshots`；`discovery scan|list|add|approve`、`health`、`reliability` 命令；候选必须 Dossier 审批、绝不自动启用；可靠度 Beta 更新并展示样本/区间。
 - Phase 16（已完成）：迁移 `0017` 新增 `fixtures/lineups/player_appearances/squad_memberships/national_team_callups`；`match add-fixture|add-lineup|add-callup|add-squad|list`；Context 由赛程/征召自动驱动；国脚模块只含有效成员。
 - 微信公众号草稿箱对接（新增）：`config/wechat.yaml` 只引用密钥环境变量；`club-news wechat preview|push|list|get|delete` 用 `wechat/` 下的梅阿查信使模板确定性渲染 Edition，并通过官方草稿箱 API 上传图文/封面、新增/查询/删除草稿；`run` 流水线在 `cards` 后新增 `wechat` 末节点（`auto_push: true` 且已配置密钥时自动推送；本次运行有信源采集失败时自动推送降级跳过，all-failed 时流水线在 collect 后终止）；Web 控制台映射 `wechat.preview/push/list/publish/delete` 并新增“公众号草稿”页面。 内容侧：`run`/`compose` 支持 `--since-hours` 采集时间窗过滤（Edition 与公众号草稿只含窗口内 Story）；比赛日比赛结果优先作头条、比赛中心/发布会模块领先并按叙事阶段排序；头条条目不重复出现在正文模块。
-- 公众号正式群发（新增，ADR-0020）：`club-news wechat publish <edition-id>` 人工把已推送草稿提交 `freepublish/submit` 并轮询 `freepublish/get` 到终态；`publish_mode` 闸门默认 `draft`（拒绝群发），人工改 `manual` 才放行，永不自动群发；`publication_records.status` 扩展 `publishing/published/publish_failed`（复用迁移 0020，无新迁移）。
+- 公众号人工正式图文发布（ADR-0020）：`club-news wechat publish <edition-id>` 人工把已推送草稿提交 `freepublish/submit` 并轮询 `freepublish/get` 到终态；`publish_mode` 默认 `draft` 拒绝正式发布，人工改 `manual` 才放行。freepublish 不等同订阅者消息群发；没有全自动正式发布。状态/恢复已修，真实正式发布未验收（迁移 0020，无新迁移）。
 - 编辑策略校准（新增）：`club-news calibrate collect|propose`——确定性采集人工纠偏信号与待观察的名宿/媒体言论，并用 LLM 生成经确定性校验的调整提案（永不自动改配置；review 后手工改 YAML，或转 `experiment run --override` 做 A/B 再裁决写回）；ADR-0019。
-- 后续规划：Phase 17 的多渠道生产仍为设计阶段，未实现。
+- 下一步任务：草稿 dry-run 隔离、防重复创建和人工发布状态/恢复已修；继续收口 required Source 与续跑输入绑定、手机草稿复核和 Phase 10 影子运行。证据与验收见 `docs/project-status.md`。
+- 后续规划：Phase 17 公众号草稿与人工发布切片已有代码；全自动正式发布、音视频与其余多渠道能力仍未实现。
+
+## 代码图谱与运行机制导读（2026-10-04）
+
+- 已按用户要求生成 `.codegraph/` 本地索引；根 `.gitignore` 排除索引。使用 CodeGraph 优先定位代码，编辑后 `codegraph sync`；当前图谱说明和核心 calls 图见 `docs/codegraph/`。
+- 运行机制、14 节点、调整入口和现存边界见 `docs/onboarding/09-system-operation-and-adjustment-guide.md`。Story仍重建，Context密度仍使用历史分类，公众号单张封面/元信息仍回查数据库, 正文图集已冻结进Edition。2026-10-30完整run的edit/report/snapshot已限定本次实际抓取集合，续跑继承原采集健康度并绑定确切Edition；详见ADR-0021。
+- 公众号视觉基准是 `wechat/meazza_post_wechat_template_refine_v2_demo.html`，原文件保留；默认 v4。`draft_title_prefix` 仅影响外部标题，`typography` 配置字号；素材 hash 进入指纹，装饰失败停止建稿，src/style url() 均仅允许模板目录内 PNG/JPEG。2026-10-04 手机截图证实表格列宽偏差，回读又移除 calc，当前无表格/calc：左侧序号/主题紧邻 10px；过渡/分隔为整行背景线 + 128px/46px 中心遮罩；末条不显示 article divider，斜纹限制 min/max-height。米色/白底、6+16=22px 阅读起点、来源蓝色保留。IP 加白后「截图对照复核·请勿发布」上传/回读/复推通过，旧草稿保留；184 项测试通过，手机最终复核待完成。见 `docs/wechat-style-comparison.md`。
+
+2026-10-04 用户确认启用 `auto_push: true`，仅自动上传草稿，`publish_mode: draft` 保持正式发布关闭。微信跳过节点明确记 SKIPPED/原因，成功上传保存草稿回执；旧 SUCCESS 无回执时 WebUI 显示待核对。补推 ec4a4b90 的 Edition bd621b01 已通过远端回读/列表/复推检查；188 项测试通过。
+
+公众号分享内容：wechat.card 默认品牌+前两条新闻标题，简介前三条新闻要点；外部不带日期/刊号，正文保留。确定性提取，不调用 LLM，未确认标签留在后台，2026-10-28起不自动展示于外部标题/简介，defaults.digest 只作空内容回退；新版 card-v1 Edition 上传/回读/复推通过，194 项测试通过。
+
+2026-10-08 修复封面上传吞掉微信 API 拒绝而误报缺图：40164/凭据/权限等错误原样传播并保存失败审计，图片下载失败仍尝试下一候选；197 项测试与 Ruff/格式/mypy/pre-commit 通过。运行 a4d049cd 的确切 Edition 为 7d5d68ce-53c2-4c39-9189-c39698d492e0，13 条新闻有配图；出口 IP 117.64.6.84 加白后稍后重试已补推，远端列表/回读、标题/简介一致和复推复用通过，证据 outputs/verification/2026-10-08/wechat-repush-verification.json。补推用 wechat push 该 Edition，不重跑采集/中文编辑，不改原运行失败历史，不正式发布；手机视觉仍待验收。
 
 ## Phase 10 当前已知缺口
 
+2026-11-01 修复同链接同原站ID正文更新被幂等入库丢弃：新材料追加NewsItem修订，data记录source_external_id/supersedes_news_item_id/revision_number，重复内容复用当前修订，聚类不读取已替代旧版。显式本次输入仍检查存储正文发布时间，纯列表刷新不得放行旧文；官网详情日期复核；polish Prompt v5排除媒体自身订阅导流推广。独立修订Edition `11e65bde-7581-47b7-9c72-0c696f97ccb6`已上传，22→21条，欧冠稿按新原文更新为北京时间11月4日客战费耶诺德，WhatsApp推广移除，其余20条保留；远端21标题/103段/图片位置及复推复用通过，草稿3→4，原稿/原快照/原运行/旧原文保留，无正式发布。245项Python回归及Ruff/格式/mypy/pre-commit、前端lint/build/2项测试通过，Web已重启。证据outputs/verification/2026-11-01/source-revision-repair/，见ADR-0023，无新迁移，手机视觉仍待人工复核。
+
+2026-10-31 主体范围与正文图集修复已上线: `editorial.primary_subject_only: true`, 综合Profile v3、polish Prompt v4。原24条逐项复核后保留17条、排除7条（包括那不勒斯目标、足协选举、米兰宴会）, 保留国米外租球员表现。官网正文10张德比照片从正文组件提取并随快照/Edition冻结, 逐段插图, 缺少主体判断或必需正文图失败时停止自动建稿。独立修订Edition `a013cd5f-6857-4d52-959a-f1ae5562d834` 已上传, 17标题/77段正文/10张德比图及全部图片位置远端回读通过; 旧稿、原中文稿和原运行保留, 草稿总数2→3, 同Edition复推复用, 无正式发布。证据 `outputs/verification/2026-10-31/scope-and-gallery/draft-push-verification.json`, 详见ADR-0022（docs/adr/0022-club-scope-and-body-media.md）。手机视觉仍待人工复核。
+
+2026-10-30用户随后授权推送修正版：Edition `de54eee3-ca1f-49ef-9197-24a3c703c4d3`已从独立回放库按最小依赖新增登记到生产库并上传，27条标题/141段正文、外部标题/简介全部回读通过；原草稿保留，远端总数1→2，同Edition复推复用，Web显示pushed，无正式发布。证据`outputs/verification/2026-10-30/content-repair/draft-push-verification.json`及`draft-promotion.json`。
+
+2026-10-30修复采集/草稿一致性：综合Profile v2全栏目、不截断合格候选，require_all_modules拒绝漏配；聚类v2为0.90/共享3词/24小时跨度，禁止同源不同URL模糊合并、禁止链式跨事件扩张；FCInterNews通过publisher_confidence=0.60成为带来源限定的候选，不伪造独立origin。run保存实际抓取ID、原since/健康度、快照与确切Edition；edit/report/snapshot仅用本次成员及证据，续跑缺绑定或配置变化时拒绝。selection.json和content-coverage-<run-id>.json逐条解释差异，真实编辑未完成阻止自动草稿；同Edition身份内容变化要求新版本。无新迁移，auto_push=true、publish_mode=draft保留；独立数据库重放证据在outputs/verification/2026-10-30/content-repair/。required Source仍待实现。
+
+2026-10-28 按用户要求明确北京时间优先：polish.zh.v1 注册版本3要求标题使用北京时间及跨日后日期/星期，正文先北京时间、可括注意大利当地时间，关联直播同步换算。当日3条稿件中的威尼斯前瞻已定点修订为北京时间10月29日01:30（意大利当地10月28日18:30 CET），赛前直播为北京29日00:15至01:20；新快照/版本 beijing-20261028-v1、Edition 6bd82fbe-1a3f-4a9f-a598-b80241aa0aab 上传及回读/复推通过，原稿保留，其余两条不变，无正式发布。证据 outputs/verification/2026-10-28/beijing-time/；Prompt规则不等同于自动时区验收。
+
+2026-10-27 对最新15条公众号新闻完成逐篇人工审校，更新对应Story并留审计；新快照/版本 editorial-20261027-v1 的 Edition 56704862-b6cd-4a47-b877-6e116df495b3 已上传，15条/67个正文段落逐段回读、原稿保留及复推复用通过（草稿2→3），无正式发布。首次封面53401失败已保留，后复用原稿有效素材。修正AI输入每篇3,000字符硬截断、微信单换行合并；合计材料超过30,000字符明确报错，真实后端校验非空字段，OpenAI兼容后端校验正常终止。polish.zh.v1注册版本2增加完整性、分段、体裁、采访归属与时区规则；211项回归与Ruff/格式/mypy/pre-commit通过。真实模型仍存在时区/专名与措辞问题，自动质量验收未实现，notes也尚未自动持久化；本次使用人工审校稿。证据与完整逐篇稿见 outputs/verification/2026-10-27/editorial-review/，手机预览待确认；重启WebUI加载Python修正。
+
+2026-10-10 白名单生效后旧 2f262a6b 草稿回执远端返回 40007 且完整列表无该 ID，原因不推断。原记录保留；以原快照、repush-20261010-v1 新版本 443c7c24（全部模块严格相同）补推成功，回读/列表/复推与旧远端草稿保留通过，总数 1→2。证据 outputs/verification/2026-10-10/wechat-preserved-repush-verification.json；无采集/翻译重跑或正式发布。后续增加远端回执对账入口，当前本地 pushed 不保证远端持续存在。
+
+2026-10-10 用户确认中文目标风格为球迷刊物，先做排序解释与人工调整 WebUI。内容工作台已增加当日贡献/强规则、提升/降权/隐藏/换栏目/reset 与历史；最新有效层级/栏目动作分别生效，reset 保留旧记录并使其退出本日计算，HOLD 资格守卫与 Web change-module 契约已修。重算后沿用原输入快照，以独立 review-* 版本生成调整稿，不更新已有草稿。206 项 Python 回归、前端 lint/build/2 项测试通过，无新迁移；真人操作待验收。分组采集、社交账号、Prompt/权重编辑器及精确位置排序仍 Proposed，计划见 docs/design/editorial-workbench-product-plan.md；下一可靠性任务仍 T3。
+
 - 采集失败传播已实现（2026-09-18）：`run` 内联采集 all-failed 时流水线在 collect 后终止、Job 记 `FAILED`；partial 失败 Job 记 `PARTIAL_SUCCESS`，且 `wechat` 自动推送因数据不完整而降级跳过（人工 `wechat push` 不受限）。仍待实现：`required Source` 单独识别（`sources.yaml` 尚无 required 标志，权威源失败应记 `DEGRADED`）；影子运行仍建议人工抽查 SourceRun。
-- `--dry-run` 只回滚数据库事务，Renderer 仍可能写文件；不得当成完全无副作用预览。
+- `--dry-run` 回滚数据库，产物隔离到 `outputs/dry-run/<run-id>/`，跳过微信阶段的所有请求；仍可能访问信源和调用 LLM，不等同于纯本地预览。
 - `report` 内部和后续 `cards` 阶段会重复渲染卡片；cards 尚无独立 CLI。
 - Phase 13 已实现但排序权重仍为待校准初值：需要影子运行标注集批准后才作为正式编辑策略；`daily_reports` 仍保留为 v1 兼容模型。
 - Phase 14 已实现但 Claim 抽取以确定性规则为主（英文优先、意语部分支持），LLM 辅助抽取尚未实现；Phase 15 可靠度需要积累 Claim Outcome 样本后才有输出。
@@ -71,7 +102,7 @@
 
 ## 关键配置与存储
 
-- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match/wechat.yaml`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`、`calibration.propose.v1`），`wechat.yaml` 含公众号草稿箱接入与 `wechat/` 模板路径。
+- 配置：`app/clubs/sources/reporters/scoring/normalization/clustering/quality/prompts/ai/editorial/classification/contexts/ranking/transfers/reliability/match/wechat.yaml（必需）与 coverage.yaml（可选）`，均带 `schema_version`；`editorial.yaml` 含 Profile/内容模块/模板注册表，`prompts.yaml` 为 Prompt 注册表（`polish.zh.v1`、`coverage.plan.v1`、`calibration.propose.v1`），`wechat.yaml` 含公众号草稿箱接入与 `wechat/` 模板路径。
 - 表：原有业务表加 `operation_requests/operation_events/audit_events` 与发布记录 `publication_records`（迁移 0020）；完整清单见 `docs/architecture.md`。
 - `stories` 含中文编辑字段：`title_zh/body_zh/edit_status/edited_at`（迁移 0011）。
 - Phase 11/12/13/14/15/16 实现：迁移 `0012/0013/0014/0015/0016/0017/0018`；`compose`/`render`/`snapshots`/`classify`/`context`/`rank`/`review`/`transfer`/`transfer-outcome`/`discovery`/`health`/`reliability`/`match`/`experiment`/`wechat`/`calibrate` 命令可用，`report` 为兼容入口（旧日报 + 默认 Edition）。

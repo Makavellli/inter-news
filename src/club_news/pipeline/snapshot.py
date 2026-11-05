@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from club_news.pipeline.selection import story_facts, story_news_items
 from club_news.storage.models import (
-    FactRecord,
     InputSnapshotRecord,
+    JobRun,
     NewsItemRecord,
     StoryDecisionRecord,
-    StoryMemberRecord,
     StoryRecord,
 )
 
@@ -40,6 +41,8 @@ def build_snapshot_payload(
     since: datetime | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
+    news_item_ids: Collection[str] | None = None,
+    primary_subject_only: bool = False,
 ) -> dict[str, object]:
     """从当前数据库冻结一组可发布 Story 及其内容(受 as_of / since 约束)。
 
@@ -64,26 +67,23 @@ def build_snapshot_payload(
         story = session.get(StoryRecord, decision.story_id)
         if story is None:
             continue
-        member_ids = [
-            row.news_item_id
-            for row in session.scalars(
-                select(StoryMemberRecord).where(StoryMemberRecord.story_id == story.id)
+        if (
+            primary_subject_only
+            and story.data.get("club_relevance", {}).get("in_scope") is not True
+        ):
+            continue
+        news_items = story_news_items(session, story.id, since=since, news_item_ids=news_item_ids)
+        if not news_items:
+            continue
+        member_ids = [item.id for item in news_items]
+        fact_ids = [
+            fact.id
+            for fact in story_facts(
+                session,
+                story.id,
+                news_item_ids=member_ids if news_item_ids is not None or since else None,
             )
         ]
-        news_items = (
-            list(session.scalars(select(NewsItemRecord).where(NewsItemRecord.id.in_(member_ids))))
-            if member_ids
-            else []
-        )
-        if since is not None:
-            in_window = any(
-                item.collected_at is not None and item.collected_at >= since for item in news_items
-            )
-            if not in_window:
-                continue
-        fact_ids = list(
-            session.scalars(select(FactRecord.id).where(FactRecord.story_id == story.id))
-        )
         items.append(
             {
                 "story_id": story.id,
@@ -97,6 +97,24 @@ def build_snapshot_payload(
                 "title": story.title,
                 "title_zh": story.title_zh,
                 "body_zh": story.body_zh,
+                "translation_status": story.edit_status,
+                "source_credits": [
+                    {
+                        "url": item.url,
+                        "platform": item.data.get("publisher_name", item.source_id),
+                        "author": item.author,
+                        "authors": item.data.get("authors", []),
+                        "section": item.data.get("article_section", item.category),
+                    }
+                    for item in news_items
+                ],
+                "club_relevance": story.data.get("club_relevance"),
+                "body_media": [
+                    {**image, "source_url": item.url}
+                    for item in news_items
+                    for image in item.data.get("body_media", [])
+                    if isinstance(image, dict)
+                ],
                 "latest_body": _latest_body(news_items),
                 "member_ids": member_ids,
                 "fact_ids": fact_ids,
@@ -112,6 +130,9 @@ def build_snapshot_payload(
         "business_date": business_date,
         "as_of": as_of.isoformat() if as_of is not None else None,
         "source_run_id": source_run_id,
+        "since": since.isoformat() if since is not None else None,
+        "news_item_ids": sorted(news_item_ids) if news_item_ids is not None else None,
+        "primary_subject_only": primary_subject_only,
         "items": items,
     }
 
@@ -158,6 +179,8 @@ def resolve_input_snapshot(
     input_run_id: str | None = None,
     source_run_id: str | None = None,
     authority_source_ids: set[str] | None = None,
+    news_item_ids: Collection[str] | None = None,
+    primary_subject_only: bool = False,
 ) -> InputSnapshotRecord:
     """解析 compose 输入: 显式快照 > 指定运行的最后快照 > 最新冻结。
 
@@ -169,8 +192,19 @@ def resolve_input_snapshot(
         snapshot = session.get(InputSnapshotRecord, input_snapshot_id)
         if snapshot is None:
             raise ValueError(f"input snapshot not found: {input_snapshot_id}")
+        if snapshot.club_id != club_id or snapshot.business_date != business_date:
+            raise ValueError("input snapshot scope does not match club/business_date")
         return snapshot
     if input_run_id:
+        run = session.get(JobRun, input_run_id)
+        bound_id = run.data.get("input_snapshot_id") if run is not None else None
+        if bound_id:
+            return resolve_input_snapshot(
+                session,
+                club_id=club_id,
+                business_date=business_date,
+                input_snapshot_id=str(bound_id),
+            )
         snapshot = session.scalar(
             select(InputSnapshotRecord)
             .where(InputSnapshotRecord.source_run_id == input_run_id)
@@ -178,6 +212,8 @@ def resolve_input_snapshot(
         )
         if snapshot is None:
             raise ValueError(f"no input snapshot for run: {input_run_id}")
+        if snapshot.club_id != club_id or snapshot.business_date != business_date:
+            raise ValueError("input run snapshot scope does not match club/business_date")
         return snapshot
 
     payload = build_snapshot_payload(
@@ -188,6 +224,8 @@ def resolve_input_snapshot(
         since=since,
         source_run_id=source_run_id,
         authority_source_ids=authority_source_ids,
+        news_item_ids=news_item_ids,
+        primary_subject_only=primary_subject_only,
     )
     content_hash = snapshot_content_hash(payload)
     existing = session.scalar(

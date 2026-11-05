@@ -55,9 +55,9 @@ def heartbeat_lock(session: Session, *, lock_key: str, ttl_seconds: int = 3600) 
     return True
 
 
-def release_lock(session: Session, *, lock_key: str) -> bool:
+def release_lock(session: Session, *, lock_key: str, run_id: str | None = None) -> bool:
     lock = session.scalar(select(JobLockRecord).where(JobLockRecord.lock_key == lock_key))
-    if lock is None:
+    if lock is None or (run_id is not None and lock.run_id != run_id):
         return False
     session.delete(lock)
     session.flush()

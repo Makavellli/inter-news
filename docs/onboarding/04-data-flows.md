@@ -62,8 +62,9 @@ Phase 17 规划链路：
 | --- | --- | --- | --- |
 | Channel Produce | EditionSpec、渠道 Profile、授权素材 | 公众号/音频/视频 Artifact | Provider/素材许可/QC |
 
-> 公众号草稿箱切片已实现（迁移 `0020` `publication_records`：模板渲染 Edition → 草稿箱，只进草稿箱不自动发布）；音频/视频 Artifact 与正式发布仍属 Phase 17 规划。
-| Review/Publish | Artifact | 审核与发布记录 | 人工闸门、幂等、失败审计 |
+| Review/Publish | Artifact | 审核与发布记录 | 人工闸门、远端防重复创建与恢复待收口 |
+
+> 公众号草稿与人工正式发布切片已有代码（迁移 `0020` `publication_records`、ADR-0020）；真实草稿上传/回读/复推已通过，手机复核待完成，真实正式发布未验收。音频/视频 Artifact 与全自动正式发布仍属 Phase 17 规划。时间窗、Story 重建、编辑范围和公众号补图的实际边界见 [运行机制与调整指南](09-system-operation-and-adjustment-guide.md)。
 
 ## 时间与重放
 

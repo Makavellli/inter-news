@@ -13,13 +13,48 @@ from club_news import __version__
 from club_news.storage.models import (
     AuditEventRecord,
     EditionRunRecord,
+    JobRun,
     OperationRequestRecord,
     PublicationRecord,
+    ReviewActionRecord,
+    StageRun,
+    StoryRecord,
 )
 from club_news.web.app import create_app
 from club_news.web.capabilities import OPERATIONS, STAGES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_wechat_stage_api_distinguishes_skip_receipt_and_legacy(tmp_config_dir: Path) -> None:
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    with app.state.service.session_factory() as session:
+        job = JobRun(club_id="inter", config_version="1", config_hash="test")
+        session.add(job)
+        session.flush()
+        for index, (status, stats) in enumerate(
+            [
+                ("skipped", {"skipped": "auto_push_disabled", "skip_reason": "自动推送已关闭"}),
+                ("success", {"draft_media_id": "draft-receipt"}),
+                ("success", {"seconds": 0.0}),
+                ("success", {"skipped": "dry_run"}),
+            ]
+        ):
+            session.add(
+                StageRun(
+                    job_run_id=job.id, stage="wechat", ordering=index, status=status, stats=stats
+                )
+            )
+        session.commit()
+        job_id = job.id
+    with TestClient(app) as client:
+        rows = client.get(f"/api/v1/runs/{job_id}").json()["stages"]
+    assert rows[0]["status"] == "skipped"
+    assert rows[0]["stats"]["skip_reason"] == "自动推送已关闭"
+    assert rows[1]["status"] == "success" and "display_status" not in rows[1]
+    assert rows[2]["display_status"] == "unverified"
+    assert rows[2]["status_note"]
+    assert rows[3]["display_status"] == "skipped"
 
 
 def test_console_publications_api(tmp_config_dir: Path) -> None:
@@ -245,3 +280,42 @@ def test_wechat_push_failure_persists_publication_audit(
     assert record is not None
     assert record.status == "failed"
     assert record.last_error is not None
+
+
+def test_web_review_change_module_and_reset(tmp_config_dir: Path) -> None:
+    """通过真实操作队列验证 Web 动作契约与恢复动作, 不直接调用领域方法。"""
+    app = create_app(config_dir=tmp_config_dir, start_worker=False, frontend_dir="missing")
+    with app.state.service.session_factory() as session:
+        story = StoryRecord(club_id="inter", title="Test editorial story")
+        session.add(story)
+        session.commit()
+        story_id = story.id
+    with TestClient(app) as client:
+        for action in ("change-module", "reset"):
+            response = client.post(
+                "/api/v1/operations",
+                headers={
+                    "Idempotency-Key": action,
+                    "X-Club-News-Actor": "tester",
+                    "X-Club-News-Role": "editor",
+                },
+                json={
+                    "operation_id": "editorial.review",
+                    "club_id": "inter",
+                    "business_date": "2026-08-13",
+                    "reason": "编辑纠偏",
+                    "parameters": {"story": story_id, "action": action, "module": "player_life"},
+                },
+            )
+            assert response.status_code == 202, response.text
+            operation_id = response.json()["id"]
+            app.state.service.execute_operation(operation_id)
+            detail = client.get(f"/api/v1/operations/{operation_id}").json()
+            assert detail["operation"]["status"] == "success", detail
+    with app.state.service.session_factory() as session:
+        reviews = list(
+            session.scalars(select(ReviewActionRecord).order_by(ReviewActionRecord.created_at))
+        )
+        assert [row.action for row in reviews] == ["change_module", "reset"]
+        assert reviews[0].module_id == "player_life"
+        assert all(row.operator == "tester" for row in reviews)

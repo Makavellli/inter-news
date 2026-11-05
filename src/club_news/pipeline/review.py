@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from club_news.storage.models import ReviewActionRecord
 
-ALLOWED_ACTIONS = ("pin", "boost", "demote", "hide", "change_module")
+ALLOWED_ACTIONS = ("pin", "boost", "demote", "hide", "change_module", "reset")
 
 
 def add_review_action(
