@@ -2,6 +2,8 @@
 
 处理链路、已确认编辑口径与执行边界的主说明见[采编到公众号草稿指南](../onboarding/09-system-operation-and-adjustment-guide.md)。本手册维护实际命令、失败处理和复核SOP。
 
+日常业务从运行目录的 `main` 启动；功能开发使用隔离 worktree，验证后合回 main。切换版本时重新构建前端、重启原服务，并记录 Git 提交号。分支职责、旧分支和具体命令见[分支管理说明](branch-workflow.md)。
+
 ## 事件重复与评论署名（2026-11-05）
 
 新稿默认启用`editorial.coverage`。run/report/compose应用入口在原始快照后执行语义选稿；显式旧快照或input-run重放保留原稿。已推同场战报的纯回顾排除，重要人物采访可单列，同一采访多家转述合并，独立评论/伤情/处罚/提名仍保留。

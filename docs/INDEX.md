@@ -76,6 +76,7 @@
 | --- | --- |
 | [templates/daily-evaluation.md](templates/daily-evaluation.md) | 日报人工评测 / Gold Set 模板 |
 | [../.github/pull_request_template.md](../.github/pull_request_template.md) | PR 模板（阶段一致性 + 验证清单） |
+| [operations/branch-workflow.md](operations/branch-workflow.md) | main 运行基线、短期分支、旧分支用途和合入验证流程 |
 
 ## 7. 领域与数据（onboarding 系列）
 

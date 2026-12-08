@@ -8,6 +8,8 @@
 
 > 文档入口：全部相关文档见 [docs/INDEX.md](docs/INDEX.md)。
 
+> 分支与运行基线：日常运行使用 `main`，功能、修复、文档和实验使用 `codex/` 下的短期分支。2026-12-08 已将现有开发结果合入本地 main；操作步骤与旧分支用途见[分支管理说明](docs/operations/branch-workflow.md)。
+
 > 采集到公众号草稿的处理环节、已确认规则及人工复核边界：[新闻采编到公众号草稿指南](docs/onboarding/09-system-operation-and-adjustment-guide.md)；[CodeGraph 核心调用图谱](docs/codegraph/README.md)（2026-10-04 已生成本地索引）。公众号以 v2 Demo 为视觉基准，当前使用 v4，完整差异和复核项见 [样式全量对比](docs/wechat-style-comparison.md)。手机视觉验收仍待完成。
 
 ## 核心原则
