@@ -28,7 +28,7 @@ from club_news.jobs.runner import run_pipeline
 from club_news.pipeline.classify import classify_stories
 from club_news.pipeline.clusterer import cluster_stories, update_story_lifecycle
 from club_news.pipeline.collector import collect_club, config_hash
-from club_news.pipeline.compose import compose_edition, render_edition_artifact
+from club_news.pipeline.compose import compose_edition, load_edition_spec, render_edition_artifact
 from club_news.pipeline.context import apply_context_override, build_editorial_contexts
 from club_news.pipeline.coverage import prepare_snapshot
 from club_news.pipeline.deduper import dedupe_club
@@ -55,6 +55,7 @@ from club_news.pipeline.reliability import compute_reliability_snapshots
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.review import add_review_action
 from club_news.pipeline.scorer import score_stories
+from club_news.pipeline.snapshot import snapshot_content_hash
 from club_news.pipeline.transfer import compute_probability, extract_transfer_claims, record_outcome
 from club_news.sources import build_default_registry
 from club_news.sources.http import HttpClient
@@ -98,11 +99,13 @@ from club_news.storage.models import (
     utcnow,
 )
 from club_news.web.capabilities import OPERATION_MAP, STAGE_MAP
+from club_news.wechat.client import WechatClient
 from club_news.wechat.publisher import (
     delete_edition_draft,
     publish_edition_draft,
     push_edition_draft,
 )
+from club_news.wechat.review import list_draft_reviews
 
 T = TypeVar("T")
 
@@ -251,12 +254,25 @@ class ConsoleService:
             source_runs = (
                 self._source_runs(session, latest_run.id) if latest_run is not None else []
             )
+            delivery_recovery = list(
+                session.scalars(
+                    select(OperationRequestRecord)
+                    .where(
+                        OperationRequestRecord.club_id == club_id,
+                        OperationRequestRecord.actor == "wechat-recovery",
+                        OperationRequestRecord.status.in_(("queued", "running", "failed")),
+                    )
+                    .order_by(OperationRequestRecord.requested_at.desc())
+                    .limit(20)
+                )
+            )
         return {
             "club_id": club_id,
             "business_date": business_date,
             "latest_run": serialize(latest_run),
             "stages": stages,
             "source_runs": source_runs,
+            "delivery_recovery": serialize(delivery_recovery),
             "contexts": serialize(contexts),
             "source_health": serialize(health),
             "quality": serialize(latest_quality),
@@ -303,6 +319,32 @@ class ConsoleService:
                 elif not row.stats.get("draft_media_id"):
                     item["display_status"] = "unverified"
                     item["status_note"] = "历史节点未记录草稿回执, 请核对公众号草稿推送记录"
+            if row.stage == "wechat" and row.status in ("failed", "skipped"):
+                run = session.get(JobRun, run_id)
+                edition_id = run.data.get("edition_id") if run else None
+                publication = (
+                    session.scalar(
+                        select(PublicationRecord).where(
+                            PublicationRecord.edition_id == edition_id,
+                            PublicationRecord.channel_id == "wechat",
+                        )
+                    )
+                    if edition_id
+                    else None
+                )
+                if (
+                    publication
+                    and publication.status in ("pushed", "publishing", "published")
+                    and publication.external_id
+                ):
+                    item["status_note"] = (
+                        "该版本后续已有草稿上传回执, 本次运行的失败或跳过记录保留; "
+                        "当前结果请看公众号草稿页"
+                    )
+                    item["current_delivery"] = {
+                        "status": publication.status,
+                        "updated_at": serialize(publication.updated_at),
+                    }
             result.append(item)
         return result
 
@@ -504,7 +546,9 @@ class ConsoleService:
             "reviews": serialize(reviews),
         }
 
-    def list_editions(self, club_id: str, business_date: str | None) -> list[dict[str, Any]]:
+    def list_editions(
+        self, club_id: str, business_date: str | None, *, include_wechat_review: bool = False
+    ) -> list[dict[str, Any]]:
         with self.session_factory() as session:
             filters = [EditionRunRecord.club_id == club_id]
             if business_date:
@@ -516,8 +560,13 @@ class ConsoleService:
                     .order_by(EditionRunRecord.created_at.desc())
                 )
             )
-        value = serialize(rows)
-        return list(value)
+            values: list[dict[str, Any]] = serialize(rows)
+            if include_wechat_review:
+                for value in values:
+                    reviews = list_draft_reviews(session, value["id"])
+                    value["wechat_review"] = reviews[0] if reviews else None
+                    value["wechat_review_history"] = reviews[1:]
+            return values
 
     def list_publications(self, club_id: str, business_date: str | None) -> list[dict[str, Any]]:
         """按俱乐部列出公众号草稿推送记录, 最新在前。"""
@@ -532,7 +581,13 @@ class ConsoleService:
                     .order_by(PublicationRecord.created_at.desc())
                 )
             )
-        return list(serialize(rows))
+        values: list[dict[str, Any]] = serialize(rows)
+        for value in values:
+            if value["status"] == "pushed" and not value["payload"].get(
+                "delivery_verification", {}
+            ).get("passed"):
+                value["display_status"] = "unverified"
+        return values
 
     def edition_detail(self, edition_id: str) -> dict[str, Any] | None:
         with self.session_factory() as session:
@@ -833,6 +888,41 @@ class ConsoleService:
             operation = session.get(OperationRequestRecord, operation_id)
             if operation is None or operation.status != "queued":
                 return
+            recovery = operation.result.get("recovery")
+            if recovery:
+                if (
+                    recovery.get("next_at")
+                    and datetime.fromisoformat(recovery["next_at"]) > utcnow()
+                ):
+                    return
+                if not self.bundle().wechat.recovery_enabled or recovery["attempts"] >= len(
+                    recovery["delays"]
+                ):
+                    operation.status = "failed"
+                    operation.error_message = "自动补推已关闭或次数已耗尽"
+                    operation.finished_at = utcnow()
+                    operation.result = {
+                        **operation.result,
+                        "recovery": {
+                            **recovery,
+                            "needs_attention": True,
+                            "next_at": None,
+                            "in_progress": False,
+                        },
+                    }
+                    self._append_event(
+                        session, operation.id, "attention_required", message=operation.error_message
+                    )
+                    session.commit()
+                    return
+                operation.result = {
+                    **operation.result,
+                    "recovery": {
+                        **recovery,
+                        "attempts": recovery["attempts"] + 1,
+                        "in_progress": True,
+                    },
+                }
             operation.status = "running"
             operation.started_at = utcnow()
             self._append_event(session, operation.id, "running", message="Worker 已开始执行")
@@ -843,9 +933,30 @@ class ConsoleService:
             with self.session_factory() as session:
                 operation = session.get(OperationRequestRecord, operation_id)
                 if operation is not None:
+                    if operation.status == "queued" and operation.result.get("recovery", {}).get(
+                        "next_at"
+                    ):
+                        self._append_event(
+                            session,
+                            operation.id,
+                            "retry_wait",
+                            message="暂时未完成, 已保存进度并安排下一次补推",
+                        )
+                        session.commit()
+                        return
                     operation.status = "failed"
                     operation.error_message = str(exc)
                     operation.finished_at = utcnow()
+                    if recovery := operation.result.get("recovery"):
+                        operation.result = {
+                            **operation.result,
+                            "recovery": {
+                                **recovery,
+                                "needs_attention": True,
+                                "next_at": None,
+                                "in_progress": False,
+                            },
+                        }
                     self._append_event(session, operation.id, "failed", message=str(exc))
                     self._audit(session, operation, result="failed", after={"error": str(exc)})
                     session.commit()
@@ -854,7 +965,12 @@ class ConsoleService:
             operation = session.get(OperationRequestRecord, operation_id)
             if operation is not None:
                 operation.status = "success"
-                operation.result = serialize(result)
+                operation.result = (
+                    {**operation.result, **serialize(result)}
+                    if operation.result.get("recovery")
+                    else serialize(result)
+                )
+                operation.error_message = None
                 operation.finished_at = utcnow()
                 self._append_event(
                     session, operation.id, "success", payload=serialize(result), message="执行完成"
@@ -878,13 +994,16 @@ class ConsoleService:
 
     def next_queued_operation(self) -> str | None:
         with self.session_factory() as session:
-            row = session.scalar(
+            rows = session.scalars(
                 select(OperationRequestRecord)
                 .where(OperationRequestRecord.status == "queued")
                 .order_by(OperationRequestRecord.requested_at)
-                .limit(1)
             )
-            return row.id if row else None
+            for row in rows:
+                next_at = row.result.get("recovery", {}).get("next_at")
+                if not next_at or datetime.fromisoformat(next_at) <= utcnow():
+                    return row.id
+            return None
 
     def _execute(self, request_id: str) -> Any:
         with self.session_factory() as session:
@@ -896,7 +1015,23 @@ class ConsoleService:
             club_id = operation.club_id or self.bundle().app.default_club
             business_date = operation.business_date
             actor = operation.actor
+            recovery = operation.result.get("recovery")
         bundle = self.bundle()
+        if recovery:
+            if (
+                Path(recovery["config_root"]).resolve() != self.config_dir.resolve()
+                or Path(recovery["outputs_root"]).resolve() != self.outputs_root.resolve()
+            ):
+                raise ValueError("自动补推的配置或输出目录与当前服务不一致")
+            with self.session_factory() as session:
+                if (
+                    snapshot_content_hash(load_edition_spec(session, params["edition_id"]))
+                    != recovery["edition_hash"]
+                ):
+                    raise ValueError("冻结稿件身份已变化, 拒绝自动补推")
+            with WechatClient(bundle.wechat) as client:
+                if client.account_fingerprint != recovery["account"]:
+                    raise ValueError("公众号账号已变化, 拒绝自动补推")
         if club_id is None:
             raise ValueError("club_id is required")
         date_value = (
@@ -1016,7 +1151,8 @@ class ConsoleService:
                     session,
                     club_id=club_id,
                     provider=build_polish_provider(
-                        bundle.ai, system_prompt=resolve_polish_system_prompt(bundle.prompts)
+                        bundle.ai.for_translation(),
+                        system_prompt=resolve_polish_system_prompt(bundle.prompts),
                     ),
                     target_language=bundle.ai.target_language,
                     club=next(club for club in bundle.clubs if club.id == club_id),
@@ -1291,7 +1427,7 @@ class ConsoleService:
                     preview=True,
                 )
             )
-        if op_id == "wechat.push":
+        if op_id in ("wechat.push", "wechat.review"):
             return serialize(
                 push_edition_draft(
                     session,
@@ -1301,7 +1437,8 @@ class ConsoleService:
                     outputs_root=self.outputs_root,
                     issue_no=params.get("issue_no"),
                     cover_image_url=params.get("cover_image_url"),
-                    preview=False,
+                    review_bundle=bundle,
+                    review_only=op_id == "wechat.review",
                 )
             )
         if op_id == "wechat.publish":

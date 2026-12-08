@@ -46,7 +46,6 @@ from club_news.storage.models import (
     InputSnapshotRecord,
     JobRun,
     JobStatus,
-    SourceRun,
     SourceStatus,
     StageStatus,
 )
@@ -59,6 +58,7 @@ from club_news.storage.repository import (
 )
 from club_news.wechat.client import WechatClient
 from club_news.wechat.publisher import push_edition_draft
+from club_news.wechat.review import DraftReviewBlocked
 
 STAGES = [
     "collect",
@@ -99,6 +99,7 @@ class StageSkip:
     code: str
     reason: str
     degraded: bool = False
+    review_artifact_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -326,6 +327,11 @@ def _run_stage(
                 "skipped": dispatch_result.code,
                 "skip_reason": dispatch_result.reason,
                 "degraded": dispatch_result.degraded,
+                **(
+                    {"review_artifact_id": dispatch_result.review_artifact_id}
+                    if dispatch_result.review_artifact_id
+                    else {}
+                ),
             },
         )
         return StageOutcome(
@@ -337,6 +343,11 @@ def _run_stage(
             degraded_reason=dispatch_result.reason if dispatch_result.degraded else None,
             skipped=dispatch_result.code,
             skip_reason=dispatch_result.reason,
+            stats=(
+                {"review_artifact_id": dispatch_result.review_artifact_id}
+                if dispatch_result.review_artifact_id
+                else None
+            ),
         )
     stats = {"seconds": round(time.monotonic() - started, 3)}
     if isinstance(dispatch_result, dict):
@@ -453,7 +464,7 @@ def _dispatch(
             club=next(club for club in bundle.clubs if club.id == club_id),
             primary_subject_only=bundle.editorial.primary_subject_only,
             provider=build_polish_provider(
-                bundle.ai,
+                bundle.ai.for_translation(),
                 system_prompt=resolve_polish_system_prompt(bundle.prompts),
             ),
         )
@@ -518,24 +529,6 @@ def _dispatch(
             client.close()
         run = session.get(JobRun, run_id)
         assert run is not None
-        health_run_id = str(run.data.get("collection_run_id", run_id))
-        failed_sources = list(
-            session.scalars(
-                select(SourceRun).where(
-                    SourceRun.job_run_id == health_run_id,
-                    SourceRun.status == SourceStatus.FAILED.value,
-                )
-            )
-        )
-        if failed_sources:
-            # 发布降级: 本次运行有信源采集失败时数据不完整, 自动推送跳过, 人工确认后再推。
-            failed_ids = ", ".join(sorted(run.source_id for run in failed_sources))
-            return StageSkip(
-                "source_collection_failed",
-                f"跳过公众号自动推送: 本次运行有 {len(failed_sources)} 个信源采集失败"
-                f"({failed_ids})",
-                degraded=True,
-            )
         edition_id = run.data.get("edition_id")
         bound_edition = session.get(EditionRunRecord, str(edition_id)) if edition_id else None
         if bound_edition is None:
@@ -547,18 +540,27 @@ def _dispatch(
             return StageSkip(
                 "scope_review_incomplete", "存在主体范围审核未完成的稿件", degraded=True
             )
-        if bundle.ai.provider != "mock" and coverage.get("untranslated_count", 0):
+        if bundle.ai.for_translation().provider != "mock" and coverage.get("untranslated_count", 0):
             return StageSkip("editing_incomplete", "存在中文编辑未完成的入选稿件", degraded=True)
         if coverage.get("selected_count") == 0:
             return StageSkip("no_publishable_news", "本次没有可推送的新闻")
         wechat_config_root = config_dir or Path(os.getenv("CLUB_NEWS_CONFIG_DIR", "config"))
-        return push_edition_draft(
-            session,
-            edition_id=bound_edition.id,
-            config=bundle.wechat,
-            config_root=wechat_config_root,
-            outputs_root=outputs_root,
-        )
+        try:
+            return push_edition_draft(
+                session,
+                edition_id=bound_edition.id,
+                config=bundle.wechat,
+                config_root=wechat_config_root,
+                outputs_root=outputs_root,
+                review_bundle=bundle,
+            )
+        except DraftReviewBlocked as exc:
+            return StageSkip(
+                f"draft_review_{exc.report['status']}",
+                str(exc),
+                degraded=True,
+                review_artifact_id=exc.report["artifact_id"],
+            )
     return None
 
 

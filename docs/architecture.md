@@ -1,8 +1,10 @@
 # 系统架构
 
+2026-12-05：草稿失败补偿复用 SQLite 操作队列和现有 Web Worker；共享推送入口保存不可变投递清单，原子抢占 draft/add，上传断连完整分页对账，两次缺失确认后才恢复上传；verifying→远端内容验收→pushed。审稿技术失败可使用已配置备用模型，过程和故障在控制台可见，无新服务及迁移。见[ADR-0027](adr/0027-wechat-delivery-recovery.md)。
+
 2026-11-05：新稿生成入口在冻结原始候选后执行事件语义选稿，对照已推草稿归并重复战报/采访并识别跨期重复；结果另存不可变快照，兼容日报与Edition共同消费。compose/render本身保持冻结输入的确定性。署名和身份进入编辑输入与快照；新策略及回放边界见[ADR-0025](adr/0025-event-coverage-and-byline.md)。
 
-2026-10-04 当前代码的分层、14 节点、时间窗/重建/恢复边界及调整入口见 [运行机制与调整指南](onboarding/09-system-operation-and-adjustment-guide.md)；实际静态调用关系见 [CodeGraph 图谱](codegraph/README.md)。公众号图片与元信息仍会从数据库补齐，区别于普通 Edition 纯渲染。
+截至2026-11-05，完整采编到草稿处理链、已确认规则及程序/语义/人工边界统一维护在[新闻采编到公众号草稿指南](onboarding/09-system-operation-and-adjustment-guide.md)；实际静态调用关系见[CodeGraph图谱](codegraph/README.md)。正文图集已冻结，单张图片、封面候选和部分时间/分类元信息仍回查数据库。
 
 公众号默认 v4 模板以原 v2 Demo 为视觉基准：`build_draft_article` 按 `wechat.typography` 配置生成两档文字，模板装饰由 `wechat/assets/` 提供，预览嵌入素材，推送时上传微信图床。装饰文件 hash 参与草稿指纹，上传失败会停止创建草稿；测试前缀仅用于草稿外部标题。完整差异、同内容对照及手机待验项见 [公众号样式全量对比](wechat-style-comparison.md)。
 
@@ -146,7 +148,7 @@ OpenAI 官方文档说明，桌面端 Scheduled tasks 访问本地项目时依�
 当前状态层级为 `JobRun → StageRun → SourceRun`，保存开始/结束、状态、计数和错误信息。下列策略中，单源隔离和独立 `collect` 的 all-failed/partial 汇总已实现；required Source 降级仍是目标策略，尚未完整进入 `run`：
 
 - 可选源失败：继续，Job 可为 `PARTIAL_SUCCESS`；
-- 必需权威源失败：目标为日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；`run` 的 all-failed（Job `FAILED` 终止）与 partial（Job `PARTIAL_SUCCESS` + 公众号自动推送降级跳过）传播已实现，required Source 配置仍缺失；
+- 必需权威源失败：目标为日报仅生成草稿并标记 `DEGRADED`，默认不允许自动发布；`run` 的 all-failed（Job `FAILED` 终止）与 partial（Job `PARTIAL_SUCCESS`，成功采集稿件继续审稿并自动上传草稿）传播已实现，required Source 配置仍缺失；
 - AI 失败：保留确定性中间产物，可重跑语义阶段；
 - Renderer 失败：不得回滚已采集事实，但 Job 未达到发布完成状态；
 - 锁过期：需检查前一运行心跳和输出完整性，不能简单覆盖。
@@ -175,7 +177,7 @@ Schema 只通过 Alembic 迁移演进（0001～0020），不使用 `create_all()
 
 ## 9.3 微信公众号草稿箱
 
-`config/wechat.yaml` 只引用密钥环境变量（`WECHAT_APP_ID`/`WECHAT_APP_SECRET`），模板路径指向 `wechat/` 下的梅阿查信使模板。`club-news wechat preview|push|list|get|delete` 把 Edition 确定性渲染为公众号图文草稿：封面走 `material/add_material` 素材上传，正文远程图走 `media/uploadimg` 转微信图床 URL（上传失败不中断整篇，保留原 URL 人工复核）；`draft/add` 返回 `media_id`，按 `(edition_id, channel_id)` 唯一写入 `publication_records`。同 Edition 的正文/元数据/封面选项与账号指纹相同则复用现有草稿；变化时拒绝覆盖旧记录。`draft/add` 前提交 `push_uncertain` 意图，成功后提交 `pushed`；远端成功但本地落库失败时保留意图，须人工核对，禁止自动重建。删除草稿后本地记 `deleted`。`run` 流水线在 `cards` 后新增 `wechat` 末节点，`auto_push: true` 时自动推送、未配置密钥时记为 SKIPPED 并记录原因（Job 不因此失败）。当前边界是“只进草稿箱、不自动群发”；未认证/个人主体账号拿不到 AppSecret 时，走 runbook 的人工搬运 SOP。
+`config/wechat.yaml` 只引用密钥环境变量（`WECHAT_APP_ID`/`WECHAT_APP_SECRET`），模板位于 `wechat/`。`wechat push` 对指定 Edition 审核并按冻结原文修订，再确定性渲染和上传封面/正文图片；正文图集或装饰素材上传失败不创建残缺草稿。上传前保存校验和命名的投递清单，按 `(edition_id, channel_id)` 原子抢占并提交 `push_uncertain`。取得远端 ID 后先记 `verifying`，回读标题、摘要、正文和图片身份/顺序一致才记 `pushed`；不一致或已知 ID 失效记 `verify_failed`，保留回执并告警。无 ID 的不确定投递完整分页对账，两次间隔查询均缺失才重传。同内容同账号复用回执；内容或账号变化拒绝覆盖。部分信源失败保留 `PARTIAL_SUCCESS`，成功采集稿件继续处理；全失败在 collect 后终止。修订检查点和有限补推任务均持久化，Web Worker常驻执行，见 ADR-0026/0027。
 `wechat publish` 与 Web `wechat.publish` 已实现人工发布，默认 `publish_mode: draft` 拒绝执行；`manual` 才放行。状态 `0` 解析及异步发布恢复已修复，真实正式发布仍未验收；详见 [项目进展](project-status.md)。
 
 ## 10. 演进边界

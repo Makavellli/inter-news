@@ -5,19 +5,29 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
-from club_news.config.models import WechatCardPolicy, WechatConfig, WechatTypography
+from club_news.config.models import ConfigBundle, WechatCardPolicy, WechatConfig, WechatTypography
 from club_news.pipeline.compose import load_edition_spec
-from club_news.storage.models import NewsItemRecord, PublicationRecord, StoryMemberRecord
+from club_news.pipeline.snapshot import snapshot_content_hash
+from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
+from club_news.storage.models import (
+    NewsItemRecord,
+    PublicationRecord,
+    StageArtifactRecord,
+    StoryMemberRecord,
+)
 from club_news.wechat.assets import (
     embed_preview_assets,
     load_template_assets,
@@ -25,7 +35,26 @@ from club_news.wechat.assets import (
 )
 from club_news.wechat.card import build_card_metadata
 from club_news.wechat.client import WechatApiError, WechatClient
-from club_news.wechat.renderer import render_body_html, render_wechat_draft_html
+from club_news.wechat.delivery import (
+    DeliveryPending,
+    reconcile_uncertain,
+    save_manifest,
+    verify_receipt,
+)
+from club_news.wechat.recovery import complete_recovery, schedule_recovery
+from club_news.wechat.renderer import body_media_layout, render_body_html, render_wechat_draft_html
+from club_news.wechat.review import (
+    CONFIRM_PROMPT_ID,
+    COPYEDIT_PROMPT_ID,
+    PROMPT_ID,
+    DraftReviewBlocked,
+    finalize_confirmed_repairs,
+    latest_draft_review,
+    review_draft,
+)
+from club_news.wechat.review import (
+    CONTRACT_VERSION as REVIEW_CONTRACT_VERSION,
+)
 from club_news.wechat.sanitize import sanitize_wechat_html
 
 
@@ -118,6 +147,96 @@ def push_edition_draft(
     issue_no: str | None = None,
     cover_image_url: str | None = None,
     preview: bool = False,
+    review_bundle: ConfigBundle | None = None,
+    review_only: bool = False,
+) -> dict[str, Any]:
+    """所有入口共用恢复队列, 预览及单独审稿不触发投递或补偿。"""
+    arguments: dict[str, Any] = dict(
+        edition_id=edition_id,
+        config=config,
+        config_root=config_root,
+        outputs_root=outputs_root,
+        issue_no=issue_no,
+        cover_image_url=cover_image_url,
+        preview=preview,
+        review_bundle=review_bundle,
+        review_only=review_only,
+    )
+    if preview or review_only:
+        return _push_edition_draft_once(session, client=client, **arguments)
+    own_client = client is None
+    client = client or WechatClient(config)
+    spec = load_edition_spec(session, edition_id)
+    binding = {
+        "edition_hash": snapshot_content_hash(spec),
+        "account": client.account_fingerprint,
+        "config_hash": snapshot_content_hash(
+            {
+                "wechat": config.model_dump(mode="json"),
+                "issue_no": issue_no,
+                "cover_image_url": cover_image_url,
+                "ai": review_bundle.ai.model_dump(mode="json") if review_bundle else None,
+                "prompts": {
+                    key: review_bundle.prompts[key].model_dump(mode="json")
+                    for key in (PROMPT_ID, CONFIRM_PROMPT_ID, COPYEDIT_PROMPT_ID)
+                    if review_bundle and key in review_bundle.prompts
+                },
+            }
+        ),
+    }
+    try:
+        schedule_recovery(
+            session,
+            edition_id=edition_id,
+            club_id=str(spec["club_id"]),
+            business_date=str(spec["business_date"]),
+            config=config,
+            config_root=config_root,
+            outputs_root=outputs_root,
+            binding=binding,
+            issue_no=issue_no,
+            cover_image_url=cover_image_url,
+            error=None,
+            active_timeout_seconds=review_bundle.app.job.max_runtime_minutes * 60
+            if review_bundle
+            else 3600,
+        )
+        result = _push_edition_draft_once(session, client=client, **arguments)
+        complete_recovery(session, edition_id, result, binding)
+        return result
+    except Exception as exc:
+        schedule_recovery(
+            session,
+            edition_id=edition_id,
+            club_id=str(spec["club_id"]),
+            business_date=str(spec["business_date"]),
+            config=config,
+            config_root=config_root,
+            outputs_root=outputs_root,
+            binding=binding,
+            issue_no=issue_no,
+            cover_image_url=cover_image_url,
+            error=exc,
+        )
+        raise
+    finally:
+        if own_client:
+            client.close()
+
+
+def _push_edition_draft_once(
+    session: Session,
+    *,
+    edition_id: str,
+    config: WechatConfig,
+    config_root: Path,
+    outputs_root: Path,
+    client: WechatClient | None = None,
+    issue_no: str | None = None,
+    cover_image_url: str | None = None,
+    preview: bool = False,
+    review_bundle: ConfigBundle | None = None,
+    review_only: bool = False,
 ) -> dict[str, Any]:
     """把指定 Edition 渲染为公众号草稿并推送到草稿箱。"""
     spec = load_edition_spec(session, edition_id)
@@ -159,41 +278,60 @@ def push_edition_draft(
             if enriched["image_url"]:
                 cover_candidates.append(enriched["image_url"])
 
-    article, html_text = build_draft_article(
-        spec,
-        issue_title=config.issue_title,
-        issue_date=issue_date,
-        issue_no=resolved_issue_no,
-        issue_intro=config.issue_intro,
-        template_text=template_text,
-        article_images=article_images,
-        article_meta=article_meta,
-        typography=config.typography,
-        card_policy=config.card,
-        draft_title_prefix=config.draft_title_prefix,
-        digest_fallback=config.defaults.digest,
-    )
-    _apply_defaults(article, config)
+    card_overrides: dict[str, str] = {}
+    card_basis: dict[str, str] = {}
+
+    def render() -> tuple[dict[str, Any], str]:
+        result, markup = build_draft_article(
+            spec,
+            issue_title=config.issue_title,
+            issue_date=issue_date,
+            issue_no=resolved_issue_no,
+            issue_intro=config.issue_intro,
+            template_text=template_text,
+            article_images=article_images,
+            article_meta=article_meta,
+            typography=config.typography,
+            card_policy=config.card,
+            draft_title_prefix=config.draft_title_prefix,
+            digest_fallback=config.defaults.digest,
+        )
+        _apply_defaults(result, config)
+        for field in ("title", "digest"):
+            if field in card_basis and card_basis[field] != result[field]:
+                card_overrides.pop(field, None)
+            card_basis[field] = result[field]
+        result.update(card_overrides)
+        result["content"] = sanitize_wechat_html(markup)
+        return result, markup
+
+    article, html_text = render()
     assets = load_template_assets(html_text, template_path)
-    # API 与人工安全预览使用同一 CSS 子集, 不把浏览器专用样式交给微信隐式裁剪。
-    article["content"] = sanitize_wechat_html(html_text)
-    # 指纹包含正文与全部发布选项, 上传返回的随机 media_id 不参与。
-    content_hash = hashlib.sha256(
-        json.dumps(
-            {
-                "article": article,
-                "covers": cover_candidates,
-                "inline": config.upload_inline_images,
-                **(
-                    {"template_assets": {asset.reference: asset.content_hash for asset in assets}}
-                    if assets
-                    else {}
-                ),
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-        ).encode("utf-8")
-    ).hexdigest()
+
+    def fingerprint(candidate: dict[str, Any]) -> str:
+        # 上传返回的随机 media_id 不参与指纹。
+        return hashlib.sha256(
+            json.dumps(
+                {
+                    "article": candidate,
+                    "covers": cover_candidates,
+                    "inline": config.upload_inline_images,
+                    **(
+                        {
+                            "template_assets": {
+                                asset.reference: asset.content_hash for asset in assets
+                            }
+                        }
+                        if assets
+                        else {}
+                    ),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+
+    input_content_hash = content_hash = fingerprint(article)
     output_dir = outputs_root / business_date / str(spec["club_id"]) / "wechat"
     output_dir.mkdir(parents=True, exist_ok=True)
     preview_path = output_dir / f"{edition_id}.html"
@@ -202,7 +340,36 @@ def push_edition_draft(
     safe_path = output_dir / f"{edition_id}.wechat-safe.html"
     safe_path.write_text(embed_preview_assets(article["content"], assets), encoding="utf-8")
 
+    record = session.scalar(
+        select(PublicationRecord).where(
+            PublicationRecord.edition_id == edition_id,
+            PublicationRecord.channel_id == "wechat",
+        )
+    )
     if preview:
+        if (
+            record is not None
+            and record.status == "pushed"
+            and record.payload.get("input_content_hash") == input_content_hash
+            and (reviewed_path := Path(record.payload["preview_path"])).is_file()
+        ):
+            reviewed_safe = reviewed_path.with_suffix(".wechat-safe.html")
+            return {
+                "edition_id": edition_id,
+                "preview": True,
+                "content_hash": record.payload["content_hash"],
+                "title": record.payload["title"],
+                "digest": record.payload["digest"],
+                "preview_path": str(reviewed_path),
+                "preview_safe_path": str(reviewed_safe),
+                "article": _redact_article(
+                    {
+                        "title": record.payload["title"],
+                        "digest": record.payload["digest"],
+                        "content": reviewed_safe.read_text(encoding="utf-8"),
+                    }
+                ),
+            }
         return {
             "edition_id": edition_id,
             "preview": True,
@@ -214,36 +381,70 @@ def push_edition_draft(
             "article": _redact_article(article),
         }
 
+    def run_review(bundle: ConfigBundle, *, force: bool = False) -> dict[str, Any]:
+        return review_draft(
+            session,
+            spec=spec,
+            article=article,
+            content_hash=content_hash,
+            output_dir=output_dir,
+            ai=bundle.ai,
+            prompt=bundle.prompts.get(PROMPT_ID),
+            confirm_prompt=bundle.prompts.get(CONFIRM_PROMPT_ID),
+            copyedit_prompt=bundle.prompts.get(COPYEDIT_PROMPT_ID),
+            force=force,
+        )
+
+    if review_only:
+        if review_bundle is None:
+            raise ValueError("审稿操作缺少模型配置")
+        return run_review(review_bundle, force=True)
+
     club_id = str(spec["club_id"])
     own_client = client is None
     if client is None:
         client = WechatClient(config)
     submitted = False
-    record = session.scalar(
-        select(PublicationRecord).where(
-            PublicationRecord.edition_id == edition_id,
-            PublicationRecord.channel_id == "wechat",
-        )
-    )
     try:
         if not client.configured:
             raise RuntimeError("未配置微信公众号密钥, 无法推送草稿")
+        if record is not None and record.status in ("push_uncertain", "verifying", "verify_failed"):
+            if (
+                record.payload.get("account_fingerprint") != client.account_fingerprint
+                or record.payload.get("input_content_hash", record.payload.get("content_hash"))
+                != input_content_hash
+            ):
+                raise RuntimeError("待核对草稿的内容或账号已变化, 拒绝自动补推")
+            if record.external_id:
+                verify_receipt(session, record, client, output_dir)
+            else:
+                reconcile_uncertain(
+                    session, record, client, output_dir, config.reconciliation_grace_seconds
+                )
         if record is not None and record.status not in ("failed", "deleted"):
             if (
                 record.status == "pushed"
                 and record.external_id
-                and record.payload.get("content_hash") == content_hash
+                and record.payload.get("input_content_hash", record.payload.get("content_hash"))
+                == input_content_hash
                 and record.payload.get("account_fingerprint") == client.account_fingerprint
             ):
+                if record.payload.get("delivery"):
+                    verify_receipt(session, record, client, output_dir)
                 return {
                     "edition_id": edition_id,
                     "preview": False,
                     "draft_media_id": record.external_id,
-                    "content_hash": content_hash,
-                    "title": article["title"],
-                    "digest": article["digest"],
-                    "preview_path": str(preview_path),
+                    "content_hash": record.payload["content_hash"],
+                    "title": record.payload.get("title", article["title"]),
+                    "digest": record.payload.get("digest", article["digest"]),
+                    "preview_path": record.payload.get("preview_path", str(preview_path)),
                     "reused": True,
+                    **{
+                        key: record.payload[key]
+                        for key in ("review_artifact_id", "review_status", "copyedit_count")
+                        if key in record.payload
+                    },
                 }
             raise RuntimeError(
                 "已有草稿/发布记录, 拒绝重复创建: 内容或账号变化请先核对并删除旧草稿; "
@@ -251,6 +452,211 @@ def push_edition_draft(
             )
         if record is not None and record.external_id:
             raise RuntimeError("失败记录仍有远端草稿 ID, 请先核对旧草稿, 拒绝重复创建")
+        review = None
+        applied_edits: list[dict[str, Any]] = []
+        review_artifact_ids: list[str] = []
+        reviewed_spec_path: Path | None = None
+        if review_bundle is not None and review_bundle.ai.wechat_review != "off":
+            checkpoint_key = snapshot_content_hash(
+                {
+                    "input": input_content_hash,
+                    "account": client.account_fingerprint,
+                }
+            )
+            settings_hash = snapshot_content_hash(
+                {
+                    "contract": REVIEW_CONTRACT_VERSION,
+                    "ai": review_bundle.ai.model_dump(mode="json"),
+                    "prompts": {
+                        key: review_bundle.prompts[key].model_dump(mode="json")
+                        for key in (PROMPT_ID, CONFIRM_PROMPT_ID, COPYEDIT_PROMPT_ID)
+                        if key in review_bundle.prompts
+                    },
+                }
+            )
+            checkpoint = _load_review_checkpoint(session, edition_id, checkpoint_key, output_dir)
+            if checkpoint:
+                spec = checkpoint["edition"]
+                card_basis.clear()
+                card_overrides.update(checkpoint["card_overrides"])
+                article, restored_html = render()
+                content_hash = fingerprint(article)
+                if content_hash != checkpoint["content_hash"]:
+                    raise ValueError("修订检查点与当前渲染不一致, 拒绝继续")
+                applied_edits = checkpoint["applied_edits"]
+                review_artifact_ids = checkpoint["review_artifact_ids"]
+                preview_path = Path(checkpoint["preview_path"])
+                safe_path = Path(checkpoint["preview_safe_path"])
+                reviewed_spec_path = (
+                    Path(checkpoint["reviewed_spec_path"])
+                    if checkpoint.get("reviewed_spec_path")
+                    else None
+                )
+                preview_path.write_text(
+                    embed_preview_assets(restored_html, assets), encoding="utf-8"
+                )
+                safe_path.write_text(
+                    embed_preview_assets(article["content"], assets), encoding="utf-8"
+                )
+                if reviewed_spec_path:
+                    reviewed_spec_path.write_text(
+                        json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
+                newer = latest_draft_review(session, edition_id)
+                superseded = (
+                    newer is not None
+                    and newer["content_hash"] == content_hash
+                    and newer["artifact_id"] != checkpoint["review"]["artifact_id"]
+                    and newer["reviewed_at"] > checkpoint["review"]["reviewed_at"]
+                )
+                if (
+                    checkpoint["completed"]
+                    and checkpoint["settings_hash"] == settings_hash
+                    and not superseded
+                ):
+                    review = checkpoint["review"]
+            seen_hashes = {content_hash}
+            round_base = max((e["round"] for e in applied_edits), default=0)
+            # 整期复审后, 已经独立确认的末轮修订可以直接收口, 不再触发轮次误拦截。
+            for repair_round in range(0 if review else 4):
+                review = run_review(review_bundle)
+                if review["artifact_id"] not in review_artifact_ids:
+                    review_artifact_ids.append(review["artifact_id"])
+                if (
+                    review_bundle.ai.wechat_review != "auto_edit"
+                    or review["status"] == "failed"
+                    or not review.get("edits")
+                ):
+                    break
+                close_after_repairs = review["status"] != "blocked" or repair_round == 3
+                if repair_round == 3:
+                    covered = {(e["item_id"], e["location"], e["before"]) for e in review["edits"]}
+                    if any(
+                        i["severity"] == "block"
+                        and (i["item_id"], i["location"], i["excerpt"]) not in covered
+                        for i in review["issues"]
+                    ):
+                        raise DraftReviewBlocked(review)
+                items = [item for module in spec["modules"] for item in module["items"]]
+                card_prepared = False
+                for edit in sorted(review["edits"], key=lambda entry: entry["item_id"] == "card"):
+                    if edit["item_id"] == "card":
+                        if not card_prepared:
+                            render()
+                            card_prepared = True
+                        field = {"share_title": "title", "digest": "digest"}[edit["location"]]
+                        target = card_overrides
+                        original = card_overrides.get(field, article[field])
+                    else:
+                        field = edit["location"]
+                        target = items[int(edit["item_id"]) - 1]
+                        original = target[field] or ""
+                    if original.count(edit["before"]) != 1:
+                        raise ValueError("审稿修订无法在对应字段唯一定位")
+                    replacement = original.replace(edit["before"], edit["after"], 1)
+                    if field == "body":
+                        media: list[dict[str, str]] = next(
+                            (
+                                (module.get("render_hints", {}).get("body_media") or {}).get(
+                                    target["story_id"], []
+                                )
+                                for module in spec["modules"]
+                                if target in module["items"]
+                            ),
+                            [],
+                        )
+                        if media and body_media_layout(original, media) != body_media_layout(
+                            replacement, media
+                        ):
+                            raise ValueError("组合修订会改变图片顺序或段落位置")
+                    target[field] = replacement
+                    applied_edits.append(
+                        {
+                            **edit,
+                            "round": round_base + repair_round + 1,
+                            "review_artifact_id": review["artifact_id"],
+                        }
+                    )
+                article, refined_html = render()
+                content_hash = fingerprint(article)
+                if content_hash in seen_hashes:
+                    raise RuntimeError("自动修订出现循环, 已保存审核记录, 停止上传")
+                seen_hashes.add(content_hash)
+                preview_path = output_dir / f"{edition_id}.{content_hash[:12]}.reviewed.html"
+                safe_path = (
+                    output_dir / f"{edition_id}.{content_hash[:12]}.reviewed.wechat-safe.html"
+                )
+                preview_path.write_text(
+                    embed_preview_assets(refined_html, assets), encoding="utf-8"
+                )
+                safe_path.write_text(
+                    embed_preview_assets(article["content"], assets), encoding="utf-8"
+                )
+                reviewed_spec_path = output_dir / f"{edition_id}.{content_hash[:12]}.reviewed.json"
+                reviewed_spec_path.write_text(
+                    json.dumps(
+                        {
+                            "edition": spec,
+                            "card_overrides": card_overrides,
+                            "applied_edits": applied_edits,
+                            "review_artifact_ids": review_artifact_ids,
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+                if close_after_repairs:
+                    review = finalize_confirmed_repairs(session, review, content_hash, output_dir)
+                    review_artifact_ids.append(review["artifact_id"])
+                _save_review_checkpoint(
+                    session,
+                    edition_id,
+                    checkpoint_key,
+                    output_dir,
+                    {
+                        "edition": spec,
+                        "card_overrides": card_overrides,
+                        "applied_edits": applied_edits,
+                        "review_artifact_ids": review_artifact_ids,
+                        "content_hash": content_hash,
+                        "settings_hash": settings_hash,
+                        "preview_path": str(preview_path),
+                        "preview_safe_path": str(safe_path),
+                        "reviewed_spec_path": str(reviewed_spec_path),
+                        "review": review,
+                        "completed": close_after_repairs,
+                    },
+                )
+                if close_after_repairs:
+                    break
+            assert review is not None
+            if review_bundle.ai.wechat_review in ("enforce", "auto_edit") and review["status"] in (
+                "blocked",
+                "failed",
+            ):
+                raise DraftReviewBlocked(review)
+            _save_review_checkpoint(
+                session,
+                edition_id,
+                checkpoint_key,
+                output_dir,
+                {
+                    "edition": spec,
+                    "card_overrides": card_overrides,
+                    "applied_edits": applied_edits,
+                    "review_artifact_ids": review_artifact_ids,
+                    "content_hash": content_hash,
+                    "settings_hash": settings_hash,
+                    "preview_path": str(preview_path),
+                    "preview_safe_path": str(safe_path),
+                    "reviewed_spec_path": str(reviewed_spec_path) if reviewed_spec_path else None,
+                    "review": review,
+                    "completed": True,
+                },
+            )
         cover_media_id = _resolve_cover_media_id(client, cover_candidates)
         if not cover_media_id:
             raise RuntimeError("没有可用的封面图片, 请配置 --cover-image-url 或确保 Edition 有配图")
@@ -268,24 +674,22 @@ def push_edition_draft(
         article["thumb_media_id"] = cover_media_id
         payload = _publication_payload(article, content_hash, preview_path)
         payload["account_fingerprint"] = client.account_fingerprint
-        # 在非幂等的 draft/add 前持久化意图。进程/连接中断时拒绝自动再创建。
-        record = session.scalar(
-            select(PublicationRecord).where(
-                PublicationRecord.edition_id == edition_id,
-                PublicationRecord.channel_id == "wechat",
-            )
-        )
-        if record is not None and record.status not in ("failed", "deleted"):
-            raise RuntimeError("另一操作已有推送意图, 拒绝重复创建")
-        _record_publication(
-            session,
-            club_id=club_id,
-            business_date=business_date,
-            edition_id=edition_id,
-            channel_id="wechat",
-            status="push_uncertain",
-            payload=payload,
-        )
+        if content_hash != input_content_hash:
+            payload["input_content_hash"] = input_content_hash
+        if review:
+            payload["review_artifact_id"] = review["artifact_id"]
+            payload["review_status"] = review["status"]
+            payload["copyedit_count"] = len(applied_edits)
+            payload["applied_edits"] = applied_edits
+            payload["review_artifact_ids"] = review_artifact_ids
+            payload["verification_method"] = review.get("verification_method", "whole_review")
+            if reviewed_spec_path:
+                payload["reviewed_spec_path"] = str(reviewed_spec_path)
+        payload["delivery"] = save_manifest(output_dir, edition_id, article)
+        # 原子抢占非幂等 draft/add, CLI 与补推队列并发时也只有一个发送者。
+        if not _claim_submission(session, club_id, business_date, edition_id, payload):
+            session.expire_all()
+            raise DeliveryPending("该稿件已有投递请求, 将先核对远端结果")
         session.commit()
         submitted = True
         media_id = client.add_draft(article)
@@ -297,8 +701,9 @@ def push_edition_draft(
         )
         assert record is not None
         record.external_id = media_id
-        _update_publication(record, status="pushed", payload_merge=payload)
+        _update_publication(record, status="verifying", payload_merge=payload)
         session.commit()
+        verify_receipt(session, record, client, output_dir)
         return {
             "edition_id": edition_id,
             "preview": False,
@@ -308,7 +713,18 @@ def push_edition_draft(
             "digest": article["digest"],
             "preview_path": str(preview_path),
             "reused": False,
+            **(
+                {
+                    "review_artifact_id": review["artifact_id"],
+                    "review_status": review["status"],
+                    "copyedit_count": len(applied_edits),
+                }
+                if review
+                else {}
+            ),
         }
+    except DraftReviewBlocked:
+        raise
     except Exception as exc:
         if submitted:
             # 已持久化的不确定记录不能被失败重试覆盖; 先查草稿箱再人工处理。
@@ -321,9 +737,22 @@ def push_edition_draft(
                     )
                 )
                 if rejected is not None:
+                    if rejected.external_id:
+                        raise
                     _update_publication(rejected, status="failed", error=str(exc))
                     session.commit()
-        elif record is None or (record.status in ("failed", "deleted") and not record.external_id):
+        else:
+            record = session.scalar(
+                select(PublicationRecord)
+                .where(
+                    PublicationRecord.edition_id == edition_id,
+                    PublicationRecord.channel_id == "wechat",
+                )
+                .execution_options(populate_existing=True)
+            )
+        if not submitted and (
+            record is None or (record.status in ("failed", "deleted") and not record.external_id)
+        ):
             _record_publication(
                 session,
                 club_id=club_id,
@@ -338,6 +767,96 @@ def push_edition_draft(
     finally:
         if own_client:
             client.close()
+
+
+def _claim_submission(
+    session: Session, club_id: str, business_date: str, edition_id: str, payload: dict[str, Any]
+) -> bool:
+    statement = (
+        sqlite_insert(PublicationRecord)
+        .values(
+            club_id=club_id,
+            business_date=business_date,
+            edition_id=edition_id,
+            channel_id="wechat",
+            status="push_uncertain",
+            payload=payload,
+            attempt_count=1,
+        )
+        .on_conflict_do_update(
+            index_elements=["edition_id", "channel_id"],
+            set_={
+                "status": "push_uncertain",
+                "payload": payload,
+                "last_error": None,
+                "attempt_count": PublicationRecord.attempt_count + 1,
+            },
+            where=PublicationRecord.status.in_(("failed", "deleted"))
+            & PublicationRecord.external_id.is_(None),
+        )
+    )
+    return cast(CursorResult[Any], session.execute(statement)).rowcount == 1
+
+
+def _load_review_checkpoint(
+    session: Session,
+    edition_id: str,
+    binding: str,
+    output_dir: Path,
+) -> dict[str, Any] | None:
+    row = session.scalar(
+        select(StageArtifactRecord)
+        .where(
+            StageArtifactRecord.artifact_type == "wechat_checkpoint",
+            StageArtifactRecord.scope_key == edition_id,
+            StageArtifactRecord.config_hash == binding,
+        )
+        .order_by(StageArtifactRecord.created_at.desc(), StageArtifactRecord.id.desc())
+        .limit(1)
+    )
+    if row is None:
+        return None
+    path = Path(row.storage_ref or "").resolve()
+    if path.parent != output_dir.resolve():
+        raise ValueError("修订检查点路径不合法")
+    state: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    if (
+        snapshot_content_hash(state) != row.content_hash
+        or state["edition"]["edition_id"] != edition_id
+    ):
+        raise ValueError("修订检查点内容校验失败")
+    return state
+
+
+def _save_review_checkpoint(
+    session: Session,
+    edition_id: str,
+    binding: str,
+    output_dir: Path,
+    state: dict[str, Any],
+) -> None:
+    content_hash = snapshot_content_hash(state)
+    path = output_dir / f"{edition_id}.{content_hash[:16]}.checkpoint.json"
+    if not path.is_file():
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=output_dir, suffix=".tmp", delete=False
+        ) as stream:
+            json.dump(state, stream, ensure_ascii=False, indent=2)
+            temp_path = Path(stream.name)
+        temp_path.replace(path)
+    row = record_artifact(
+        session,
+        artifact_type="wechat_checkpoint",
+        scope_key=edition_id,
+        content_hash=content_hash,
+        config_hash=binding,
+        storage_ref=str(path.resolve()),
+    )
+    for review_id in state["review_artifact_ids"]:
+        add_artifact_input(
+            session, output_artifact_id=row.id, input_artifact_id=review_id, role="review_progress"
+        )
+    session.commit()
 
 
 def delete_edition_draft(

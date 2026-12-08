@@ -2,17 +2,19 @@
 
 ## 数据路径
 
+截至2026-11-05的完整数据选择、版本和公众号边界见[采编到公众号草稿指南](09-system-operation-and-adjustment-guide.md)。事件选稿发生在report内部，独立旧快照重放不自动套用新选稿。
+
 | 阶段 | 输入 | 输出 | 质量控制 |
 | --- | --- | --- | --- |
-| Collect | SourceConfig、时间窗 | RetrievedArtifact | timeout、限流、响应限制 |
-| Normalize | 原始响应 | NewsItem | URL/时间/文本规则版本 |
+| Collect | SourceConfig、时间窗 | NewsItem、RetrievedArtifact、实际输入ID集合 | timeout、限流、响应限制、原文修订 |
+| Normalize | NewsItem | 规范URL/正文/时间及hash | URL/时间/文本规则版本 |
 | Deduplicate | NewsItem | 唯一文章/重复关系 | 精确键与疑似重复分开 |
 | Provenance | 文章与记者字典 | ProvenanceEdge | 证据片段、未知不猜 |
-| Cluster | 文章、实体、出处 | Story | 人工 fixture、AI 只复核 |
+| Cluster | 当前原文与出处 | Story及成员 | 保守规则聚类，不等同跨期刊物选稿 |
 | Facts | Story 材料 | Fact/Evidence/Conflict | JSON Schema、无来源为零 |
 | Decision | Fact、Story | 发布层级与解释 | Confidence/Importance 分离 |
 | Edit | 选中 Story、Fact、原始材料 | 中文标题与正文 | 不得超出材料与 Fact |
-| Report | 中文编辑 Story、Decision | DailyReport | Schema 校验、链接完整性、按采集时间窗过滤并按发布时间倒序 |
+| Report | 本次候选快照、已推稿历史 | 选稿结果快照、Edition及兼容日报 | 主体/时间窗/归并/历史引用校验，未完成编辑不放行自动草稿 |
 | Render | DailyReport | JSON/MD/HTML/Card | HTML 转义、manifest/hash |
 
 Phase 11/12 已实现链路：

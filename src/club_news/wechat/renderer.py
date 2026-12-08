@@ -78,16 +78,35 @@ def render_body_html(
     return "".join(parts)
 
 
+def body_media_layout(body: str, media: list[dict[str, str]]) -> list[tuple[int, str]]:
+    """对照实际渲染后的图片身份和前置段落数, 不限制图片之后的正文分段。"""
+    paragraphs = 0
+    layout: list[tuple[int, str]] = []
+    for token in re.findall(r"<p\b|<img\b[^>]*>", render_body_html(body, media=media)):
+        if token == "<p":
+            paragraphs += 1
+        else:
+            layout.append((paragraphs, token))
+    return layout
+
+
 def _body_image_html(image: dict[str, str]) -> str:
     url = image.get("url", "")
     if not url.startswith("https://"):
         raise ValueError("正文配图只允许HTTPS URL")
-    label = image.get("anchor_text", "")
+    caption = image.get("caption", "").strip()
+    label = caption or image.get("anchor_text", "")
+    caption_html = (
+        '<p style="margin:6px 0 0;font-size:13px;line-height:1.5;color:#586274;">'
+        f"{_escape(caption)}</p>"
+        if caption
+        else ""
+    )
     return (
         '<section style="margin:16px 0 18px;">'
         f'<img src="{_escape(url)}" alt="{_escape(label)}" '
         'style="width:100%;height:auto;display:block;border-radius:10px;" />'
-        "</section>"
+        f"{caption_html}</section>"
     )
 
 

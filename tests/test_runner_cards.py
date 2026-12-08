@@ -284,13 +284,13 @@ def test_run_pipeline_stops_when_all_sources_fail(
         assert {run.status for run in failed_runs} == {SourceStatus.FAILED.value}
 
 
-def test_run_pipeline_partial_source_failure_degrades_and_skips_wechat_push(
+def test_run_pipeline_partial_source_failure_degrades_and_pushes_collected_news(
     tmp_config_dir: Path,
     tmp_db_url: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """部分信源失败: Job 记 PARTIAL_SUCCESS, wechat 自动推送因数据不完整而降级跳过。"""
+    """部分信源失败保留降级记录, 已采集稿件继续上传。"""
     upgrade_to_head(tmp_db_url)
     bundle = load_config(tmp_config_dir).model_copy(update={"wechat": WechatConfig(auto_push=True)})
     session_factory = create_session_factory(create_engine(tmp_db_url))
@@ -303,6 +303,13 @@ def test_run_pipeline_partial_source_failure_degrades_and_skips_wechat_push(
     # 配置密钥以越过"未配置静默跳过"分支, 验证失败信源触发的发布降级
     monkeypatch.setenv("WECHAT_APP_ID", "test-app")
     monkeypatch.setenv("WECHAT_APP_SECRET", "test-secret")
+    pushed: list[str] = []
+
+    def push(*args: object, **kwargs: object) -> dict[str, str]:
+        pushed.append(str(kwargs["edition_id"]))
+        return {"draft_media_id": "test-draft"}
+
+    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", push)
 
     result = run_pipeline(
         bundle=bundle,
@@ -325,11 +332,9 @@ def test_run_pipeline_partial_source_failure_degrades_and_skips_wechat_push(
     assert "1/2 个信源采集失败" in collect_outcome.degraded_reason
     wechat_outcome = outcomes["wechat"]
     assert wechat_outcome.ok is True
-    assert wechat_outcome.degraded is True
-    assert wechat_outcome.degraded_reason is not None
-    assert "跳过公众号自动推送" in wechat_outcome.degraded_reason
-    assert "fcinternews" in wechat_outcome.degraded_reason
-    assert wechat_outcome.skipped == "source_collection_failed"
+    assert wechat_outcome.degraded is False
+    assert wechat_outcome.skipped is None
+    assert len(pushed) == 1
 
     with session_factory() as session:
         job = session.get(JobRun, result.job_run_id)
@@ -341,7 +346,7 @@ def test_run_pipeline_partial_source_failure_degrades_and_skips_wechat_push(
                 StageRun.job_run_id == result.job_run_id, StageRun.stage == "wechat"
             )
         )
-        assert stage is not None and stage.status == StageStatus.SKIPPED.value
+        assert stage is not None and stage.status == StageStatus.SUCCESS.value
 
 
 def test_run_pipeline_wechat_records_skip_without_credentials(

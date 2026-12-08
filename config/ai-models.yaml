@@ -1,0 +1,15 @@
+schema_version: 1
+status: draft
+connections:
+  Gemini Pro 审稿:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: GEMINI_API_KEY
+    model: gemini-3.8-flash
+    timeout_seconds: 120.0
+    temperature: 0.3
+    max_tokens: 24576
+default_max_tokens: 16384
+translation_connection: null
+review_connection: null
+review_fallback_connection: Gemini Pro 审稿
+wechat_review: auto_edit

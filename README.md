@@ -1,12 +1,14 @@
 # Inter News
 
+公众号支持按冻结原文自动审稿、修订后上传，翻译、主审稿和备用审稿可在「配置中心 → 模型 API」分别配置。上传断连会对账，回读标题、摘要、正文及图片一致后才显示送达；有限次数自动补推依赖 Web Worker 常驻。详见[审稿与模型配置](docs/adr/0026-wechat-draft-review.md)和[投递恢复](docs/adr/0027-wechat-delivery-recovery.md)。
+
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
 > 当前状态：`0.11.0 / Phase 1～16 + 本地 Web 管理控制台已实现`。原有 44 个 CLI 叶子能力和 14 节点流水线均已映射到控制台，并新增微信公众号草稿箱接入（`club-news wechat preview|push|list|get|delete|publish`，流水线自动推草稿、正式发布仅人工触发）与编辑策略校准（`club-news calibrate collect|propose`，LLM 提案、不自动改权重）；Phase 10 的 7～14 天影子运行（人工评测与观察）仍待执行，达标后才能进入 MVP 1.0；Phase 17 其余多渠道能力仍为规划。2026-10-03 已修复草稿防重复创建、dry-run 输出隔离及人工发布状态/恢复；真实账号联调与剩余执行任务见 [项目进展](docs/project-status.md)。
 
 > 文档入口：全部相关文档见 [docs/INDEX.md](docs/INDEX.md)。
 
-> 整体运行与调整入口：[新闻系统运行机制与调整指南](docs/onboarding/09-system-operation-and-adjustment-guide.md)；[CodeGraph 核心调用图谱](docs/codegraph/README.md)（2026-10-04 已生成本地索引）。公众号以 v2 Demo 为视觉基准，当前使用 v4，完整差异和复核项见 [样式全量对比](docs/wechat-style-comparison.md)。手机视觉验收仍待完成。
+> 采集到公众号草稿的处理环节、已确认规则及人工复核边界：[新闻采编到公众号草稿指南](docs/onboarding/09-system-operation-and-adjustment-guide.md)；[CodeGraph 核心调用图谱](docs/codegraph/README.md)（2026-10-04 已生成本地索引）。公众号以 v2 Demo 为视觉基准，当前使用 v4，完整差异和复核项见 [样式全量对比](docs/wechat-style-comparison.md)。手机视觉验收仍待完成。
 
 ## 核心原则
 
@@ -45,7 +47,7 @@
 
 2026-10-30已修复采集与草稿内容不一致：本次输入绑定、保守聚类、媒体限定评分、综合版全栏目及逐条覆盖审计，见[ADR-0021](docs/adr/0021-content-selection-consistency.md)。
 
-- 完整 `run` 已传播 all-failed（Job `FAILED`、终止）和 partial（`PARTIAL_SUCCESS`、禁止本次自动推草稿）；续跑已绑定原采集健康度和确切Edition；required Source仍待收口。
+- 完整 `run` 已传播 all-failed（Job `FAILED`、终止）和 partial（`PARTIAL_SUCCESS`、保留失败原因并继续审稿和上传成功采集稿件）；续跑已绑定原采集健康度和确切Edition；required Source仍待收口。
 - `run --dry-run` 回滚数据库，产物隔离到 `outputs/dry-run/<run-id>/` 并跳过全部微信请求；仍会调用采集 HTTP 与配置的编辑模型。纯本地公众号预览使用 `wechat preview`。
 - `report` 为兼容入口：旧 `daily_reports` 继续可读，同时产出默认 Edition 与模板渲染；`cards` 尚无独立 CLI，`report` 与 `cards` 阶段仍会重复渲染卡片。
 - Phase 13 的排序权重是待校准初值，需影子运行标注集批准后才作为正式编辑策略；Phase 14 的 Claim 抽取以确定性规则为主（英文优先、意语部分支持），LLM 辅助抽取待迭代；Phase 15 可靠度需积累 Claim Outcome 样本后才产生输出；Phase 16 的赛程/征召数据当前靠确定性录入、尚未接第三方 Provider；Phase 17 多渠道生产仍为规划。
@@ -101,6 +103,7 @@ Windows 启动 WebUI：双击根目录 [start-webui.cmd](start-webui.cmd)，自�
 | `club-news experiment run/list/decide/report [--write-back]` | A/B 权重实验、对比报告与胜者写回（自我进化） |
 | `club-news wechat preview <edition-id>` | 渲染 Edition 为公众号草稿 HTML（不请求微信） |
 | `club-news wechat push <edition-id>` | 推送公众号草稿箱（只进草稿箱、不自动发布） |
+| `club-news wechat review <edition-id>` | 运行大模型定稿审稿，保存问题和原文依据 |
 | `club-news wechat list/get/delete` | 查看/删除公众号草稿 |
 | `club-news wechat publish <edition-id>` | 人工正式图文发布（默认 draft 闸门拒绝；状态/恢复已修，真实正式发布待验收；不等同于订阅者消息群发） |
 | `club-news calibrate collect [--club inter]` | 采集人工纠偏信号与待观察名宿/媒体言论（确定性） |

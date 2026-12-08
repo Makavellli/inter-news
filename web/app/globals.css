@@ -41,3 +41,160 @@
 .editorial-actions select{padding:8px;border:1px solid #dfe6f1;border-radius:8px;max-width:180px}
 .editorial-explanation details{margin-top:16px}
 .editorial-explanation li{margin:8px 0;line-height:1.6}
+
+.review-edition {
+  border-bottom: 1px solid #e0e5ed;
+  padding-bottom: .65rem;
+}
+
+.review-edition > p,
+.review-details {
+  margin: .35rem .8rem;
+}
+
+.review-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .35rem 0;
+}
+
+.review-details article {
+  border-left: 2px solid #c6d0dd;
+  padding: .35rem .8rem;
+  margin-top: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.review-details blockquote {
+  margin: .5rem 0;
+  color: #3b4759;
+}
+
+.model-settings {
+  display: grid;
+  gap: 24px;
+}
+
+.model-settings h3 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.model-section-heading,
+.model-connection-summary,
+.model-connection-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.model-connections {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+.model-connections li,
+.model-editor {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.model-connections li { display: grid; gap: 10px; align-content: start; }
+.model-connection-summary small,
+.model-task-row small,
+.model-current { display: block; color: var(--muted); margin-top: 5px; }
+
+.model-credential,
+.model-uses span {
+  font-size: 11px;
+  border-radius: 6px;
+  background: #edf2f9;
+  color: #24466c;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.model-credential { color: #755010; background: #fff3d9; }
+.model-credential.ready { color: #186346; background: #e6f5ed; }
+.model-uses { display: flex; flex-wrap: wrap; gap: 6px; }
+.model-endpoint { overflow-wrap: anywhere; color: var(--muted); }
+.model-connection-footer button { padding: 5px 10px; }
+.model-default-output, .model-default-output label { display: grid; gap: 6px; }
+.model-default-output label { font-size: 12px; }
+.model-default-output label small { color: var(--muted); }
+.model-default-output input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: #fafcff;
+}
+.model-default-output button { justify-self: start; }
+
+.model-task-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 1fr);
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.model-task-row label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); }
+.model-task-row select {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--ink);
+}
+.model-current { font-size: 12px; }
+.model-tasks > .action-bar,
+.model-editor > .action-bar { margin-top: 14px; }
+.model-settings .action-bar { flex-wrap: wrap; }
+.model-settings button:disabled { opacity: .55; cursor: default; }
+
+.model-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #164769;
+  background: #eef6fc;
+}
+.model-feedback.error { color: #992b3f; background: #fceff1; }
+.model-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .model-task-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+.config-other summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.config-other .config-nav {
+  padding: 4px 0 0;
+}

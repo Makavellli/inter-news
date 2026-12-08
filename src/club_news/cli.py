@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import json
 import os
+import subprocess
+import sys
 import webbrowser
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -250,6 +252,7 @@ def web_cmd(
         bool, typer.Option("--open/--no-open", help="启动后打开浏览器。")
     ] = True,
     config_dir: Annotated[str | None, typer.Option("--config-dir", help="配置文件目录。")] = None,
+    serve: Annotated[bool, typer.Option("--serve", hidden=True)] = False,
 ) -> None:
     """启动本地 UI 管理控制台。"""
     if host not in {"127.0.0.1", "localhost", "::1"}:
@@ -259,17 +262,68 @@ def web_cmd(
             err=True,
         )
         raise typer.Exit(code=2)
-    os.environ["CLUB_NEWS_CONFIG_DIR"] = str(_resolve_config_dir(config_dir))
     try:
         import uvicorn
     except ImportError as exc:
         typer.secho("缺少 Web 运行依赖, 请先执行 uv sync --dev", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
-    url = f"http://{host}:{port}"
-    if open_browser:
-        webbrowser.open(url)
-    typer.secho(f"管理控制台: {url}", fg=typer.colors.GREEN)
-    uvicorn.run("club_news.web.app:create_app", host=host, port=port, reload=False, factory=True)
+    restart_exit_code = 75
+    if not serve:
+        address = f"[{host}]" if host == "::1" else host
+        url = f"http://{address}:{port}"
+        if open_browser:
+            webbrowser.open(url)
+        typer.secho(f"管理控制台: {url}", fg=typer.colors.GREEN)
+        command = [
+            sys.executable,
+            "-m",
+            "club_news",
+            "web",
+            "--serve",
+            "--no-open",
+            "--host",
+            host,
+            "--port",
+            str(port),
+        ]
+        if config_dir is not None:
+            command.extend(["--config-dir", config_dir])
+        try:
+            while (
+                exit_code := subprocess.run(command, check=False).returncode
+            ) == restart_exit_code:
+                typer.echo("正在重启 Web 服务…")
+        except KeyboardInterrupt:
+            return
+        if exit_code:
+            raise typer.Exit(code=exit_code)
+        return
+
+    from club_news.web.app import create_app
+
+    dotenv_path = Path.cwd() / ".env"
+    load_dotenv(dotenv_path if dotenv_path.is_file() else None)
+    restarting = False
+
+    def request_restart() -> None:
+        nonlocal restarting
+        restarting = True
+        server.should_exit = True
+
+    server = uvicorn.Server(
+        uvicorn.Config(
+            create_app(config_dir=_resolve_config_dir(config_dir), request_restart=request_restart),
+            host=host,
+            port=port,
+            proxy_headers=False,
+            timeout_graceful_shutdown=5,
+        )
+    )
+    server.run()
+    if restarting:
+        raise typer.Exit(code=restart_exit_code)
+    if not server.started:
+        raise typer.Exit(code=1)
 
 
 def _version_callback(value: bool) -> None:
@@ -287,7 +341,9 @@ def main(
     ] = None,
 ) -> None:
     """Configure structured logging and show help when no subcommand is given."""
-    load_dotenv()
+    # Web 服务子进程每次启动单独读取 .env。
+    if ctx.invoked_subcommand != "web":
+        load_dotenv()
     configure_logging()
     if ctx.invoked_subcommand is None:
         typer.echo(ctx.get_help())
@@ -1107,7 +1163,7 @@ def edit_cmd(
         upgrade_to_head(database_url)
         session_factory = create_session_factory(create_engine(database_url))
         provider = build_polish_provider(
-            bundle.ai,
+            bundle.ai.for_translation(),
             system_prompt=resolve_polish_system_prompt(bundle.prompts),
         )
         with session_factory() as session:
@@ -1146,7 +1202,7 @@ def edit_cmd(
         raise typer.Exit(code=2) from exc
     typer.secho(
         f"[OK] 编辑完成: 处理 {summary.edited} 个 Story, 失败 {summary.failed} 篇 "
-        f"(provider={bundle.ai.provider})",
+        f"(provider={bundle.ai.for_translation().provider})",
         fg=typer.colors.GREEN,
     )
     for detail in summary.failure_details[:8]:
@@ -2310,6 +2366,41 @@ def wechat_preview_cmd(
     typer.echo(f"  内容 hash: {result['content_hash']}")
 
 
+@wechat_app.command("review")
+def wechat_review_cmd(
+    edition_id: Annotated[str, typer.Argument(help="Edition ID。")],
+    issue_no: Annotated[str | None, typer.Option("--issue-no")] = None,
+    cover_image_url: Annotated[str | None, typer.Option("--cover-image-url")] = None,
+    config_dir: Annotated[str | None, typer.Option("--config-dir")] = None,
+) -> None:
+    """对公众号定稿运行审稿模型并保存结果。"""
+    try:
+        root = _wechat_config_root(config_dir)
+        bundle = load_config(root)
+        database_url = database_url_from_config(bundle.app)
+        upgrade_to_head(database_url)
+        session_factory = create_session_factory(create_engine(database_url))
+        with session_factory() as session:
+            result = push_edition_draft(
+                session,
+                edition_id=edition_id,
+                config=bundle.wechat,
+                config_root=root,
+                outputs_root=_wechat_outputs_root(bundle, None),
+                issue_no=issue_no,
+                cover_image_url=cover_image_url,
+                review_bundle=bundle,
+                review_only=True,
+            )
+            session.commit()
+    except Exception as exc:
+        typer.secho(f"wechat review 失败: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    if result["status"] in ("blocked", "failed"):
+        raise typer.Exit(code=2)
+
+
 @wechat_app.command("push")
 def wechat_push_cmd(
     edition_id: Annotated[str, typer.Argument(help="Edition ID。")],
@@ -2340,6 +2431,7 @@ def wechat_push_cmd(
                     issue_no=issue_no,
                     cover_image_url=cover_image_url,
                     preview=False,
+                    review_bundle=bundle,
                 )
             except Exception:
                 # 失败审计(publication_records.status=failed)必须在回滚前落库

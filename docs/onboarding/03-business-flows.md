@@ -2,17 +2,19 @@
 
 ## 当前主流程（已实现）
 
+完整规则及确定性/语义/人工边界见[采编到公众号草稿指南](09-system-operation-and-adjustment-guide.md)。本页只保留业务主路径。
+
 1. 外部调度触发 `run --club inter`。
 2. 载入配置、记录版本/hash，获得 Job lock。
 3. 按 Source 采集，单源独立记录成功/失败。
 4. 标准化并精确去重。
 5. 识别 publisher、origin、reporter 和转载关系。
-6. 聚合 Story，计算与昨日相比的 Delta。
+6. 保守聚合Story并维护生命周期；跨期重复判断在report内事件选稿执行，不能假定重建的Story ID稳定。
 7. 抽取 Fact，绑定支持/反驳 Evidence，保留冲突。
 8. 分别计算 Confidence 和 Importance，再执行 Classification、Editorial Context 与 Rank。
 9. 对选中 Story 执行受 Fact 约束的中文编辑。
-10. 生成兼容 DailyReport 与默认 Edition/RenderArtifact，渲染 Markdown/HTML/卡片，写 execution report，释放锁。
-11. （`config/wechat.yaml` 的 `auto_push: true` 且已配置密钥时）`wechat` 末节点把默认 Edition 推送为公众号草稿，写 `publication_records`；未配置密钥时记为 SKIPPED 并记录原因（Job 不因此失败）。
+10. report内部冻结本次候选，对照已推草稿进行事件选稿与必要的归并润色；另存选稿快照，生成默认Edition，兼容日报消费同一结果，再渲染Markdown/HTML/卡片。
+11. wechat检查auto_push、凭据、原采集健康度、审核/编辑完整性及本次绑定Edition；通过后上传草稿并保存publication_records回执。跳过留原因，流程结束写执行报告并释放锁。远端内容回读及手机复核属于后续操作规程，不是每次push内置的自动验收。
 
 `compose` 已能用 `--input-snapshot/--as-of/--input-run` 固定上游输入；更早的 collect～edit 阶段仍只有部分 Artifact 覆盖，历史 StageRun 不得用当前数据库状态反推原输入。
 

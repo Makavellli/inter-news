@@ -1,8 +1,10 @@
 # 系统参数与自我进化机制说明
 
+2026-12-05：`ai-models.yaml.review_fallback_connection` 指定备用审稿连接，null关闭、`$default`使用默认API。`wechat.recovery_enabled` 默认true；`recovery_delays_seconds` 默认[60,180,600]，表示失败后的三次补推等待秒数；`reconciliation_grace_seconds` 默认60。次数和等待时间持久化，Web Worker执行，接口权限/白名单问题不会被重试绕过。
+
 2026-11-05：`editorial.coverage`控制事件选稿开关、历史天数、Prompt、体裁栏目映射和新进展保护词；当前启用、回看7天，综合Profile v4、polish v6。仅新稿生效，显式旧快照重放保持原内容。选稿计划与历史依据另存快照，详见[ADR-0025](adr/0025-event-coverage-and-byline.md)。
 
-> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-10-30（版本 0.11.0，迁移 0020）。
+> 面向“想了解系统怎么运转、规则在哪、能不能自动进化”的读者。更新日期 2026-11-05（版本 0.11.0，迁移 0020）。
 
 ## 1. 一句话总览
 
@@ -25,7 +27,8 @@
 | `config/editorial.yaml` | 编辑策略 | primary_subject_only、Profile、require_all_modules、模块容量（null不限、0禁用）、分类映射、模板主题 | compose/render |
 | `config/prompts.yaml` | Prompt 注册表 | `polish.zh.v1`、`coverage.plan.v1`、`calibration.propose.v1` | edit/事件选稿/校准 |
 | `config/coverage.yaml`（可选） | 事件选稿 | 开关、历史天数、体裁栏目与新进展保护词；合入 editorial.coverage | 新稿生成入口 |
-| `config/ai.yaml` | AI 后端 | provider、模型(deepseek-chat)、温度、max_tokens、key 环境变量 | edit |
+| `config/ai.yaml` | 默认 AI 后端 | provider、模型(deepseek-chat)、温度、max_tokens、key 环境变量 | edit、事件选稿、校准、公众号审稿 |
+| `config/ai-models.yaml` | 模型连接与任务分配 | 连接复用、翻译/主审稿/备用审稿各自选模、输出预算、审核模式 | edit、归并稿写作、wechat |
 | `config/transfers.yaml` | 转会 | Claim 关键词、阶段映射、概率模型(阶段基准/来源加成/冲突惩罚) | transfer |
 | `config/reliability.yaml` | 可靠度 | 先验 α/β、窗口、最小样本、Outcome 权重 | reliability |
 | `config/match.yaml` | 比赛 | 开球前后窗口、pre/matchday/post 权重 | context(match 信号) |

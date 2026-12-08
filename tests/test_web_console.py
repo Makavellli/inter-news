@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -24,6 +25,121 @@ from club_news.web.app import create_app
 from club_news.web.capabilities import OPERATIONS, STAGES
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_backup_assignment_is_saved_and_older_clients_do_not_clear_it(tmp_config_dir: Path) -> None:
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    endpoint = "/api/v1/config/models"
+    primary = {
+        "model": "primary",
+        "base_url": "https://example.com/v1",
+        "api_key_env": "QC_API_KEY",
+    }
+    backup = {**primary, "model": "backup", "api_key_env": "BACKUP_API_KEY"}
+    with TestClient(app, base_url="http://127.0.0.1:8787", client=("127.0.0.1", 12345)) as client:
+        current = client.get(endpoint).json()
+        settings = {
+            "version": current["version"],
+            "connections": {"主审": primary, "备用": backup},
+            "review_connection": "主审",
+            "review_fallback_connection": "备用",
+            "wechat_review": "auto_edit",
+        }
+        response = client.post(endpoint, json=settings)
+        assert response.status_code == 200, response.text
+        assert response.json()["review_fallback_connection"] == "备用"
+        settings.pop("review_fallback_connection")
+        settings["version"] = response.json()["version"]
+        response = client.post(endpoint, json=settings)
+        assert (
+            response.status_code == 200 and response.json()["review_fallback_connection"] == "备用"
+        )
+        settings["version"] = response.json()["version"]
+        settings["review_fallback_connection"] = "主审"
+        assert client.post(endpoint, json=settings).status_code == 400
+
+
+def test_model_output_limits_and_default_override(tmp_config_dir: Path) -> None:
+    base = tmp_config_dir / "ai.yaml"
+    current = yaml.safe_load(base.read_text(encoding="utf-8"))
+    current.update(
+        provider="openai_compat",
+        openai_compat={
+            "model": "deepseek-chat",
+            "base_url": "https://api.deepseek.com",
+            "api_key_env": "DEEPSEEK_API_KEY",
+            "max_tokens": 8192,
+        },
+    )
+    base.write_text(yaml.safe_dump(current), encoding="utf-8")
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    endpoint = "/api/v1/config/models"
+    gemini = {
+        "model": "gemini-4-hydrogen",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "api_key_env": "GEMINI_API_KEY",
+        "max_tokens": 65536,
+    }
+    with TestClient(app, base_url="http://127.0.0.1:8787", client=("127.0.0.1", 12345)) as client:
+        initial = client.get(endpoint).json()
+        assert initial["default_max_tokens"] == 8192
+        assert initial["default_token_limits"]["output_tokens"] == 393216
+        settings = {
+            "version": initial["version"],
+            "connections": {"Gemini": gemini},
+            "review_connection": "Gemini",
+            "wechat_review": "enforce",
+            "default_max_tokens": 16384,
+        }
+        response = client.post(endpoint, json=settings)
+        assert response.status_code == 200, response.text
+        assert response.json()["default_max_tokens"] == 16384
+        bundle = app.state.service.bundle()
+        translation = bundle.ai.for_translation().openai_compat
+        review = bundle.ai.for_wechat_review()
+        assert translation is not None and translation.max_tokens == 16384
+        assert review is not None and review.max_tokens == 65536
+
+        settings.pop("default_max_tokens")
+        settings["version"] = response.json()["version"]
+        assert client.post(endpoint, json=settings).json()["default_max_tokens"] == 16384
+        too_high = {**settings, "connections": {"Gemini": {**gemini, "max_tokens": 500000}}}
+        assert client.post(endpoint, json=too_high).status_code == 422
+        reset = client.post(endpoint, json={**settings, "default_max_tokens": None})
+        assert reset.status_code == 200
+        assert reset.json()["default_max_tokens"] == 8192
+
+
+def test_web_restart_is_local_and_waits_for_idle_worker(
+    tmp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    restarted: list[bool] = []
+    app = create_app(
+        config_dir=tmp_config_dir,
+        start_worker=False,
+        request_restart=lambda: restarted.append(True),
+    )
+    restart_path = "/api/v1/runtime/restart"
+    with TestClient(app, base_url="http://127.0.0.1:8787", client=("127.0.0.1", 12345)) as client:
+        health = client.get("/api/v1/health").json()
+        assert health["restart_available"] is True
+        assert (
+            client.post(restart_path, headers={"Origin": "https://other.example"}).status_code
+            == 403
+        )
+        assert (
+            client.post(restart_path, headers={"X-Club-News-Role": "config_admin"}).status_code
+            == 403
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(app.state.worker, "pause_if_idle", lambda: False)
+            assert client.post(restart_path).status_code == 409
+        assert restarted == []
+        accepted = client.post(restart_path)
+        assert accepted.status_code == 202
+        assert accepted.json()["instance_id"] == health["instance_id"]
+        assert client.post(restart_path).status_code == 202
+        assert restarted == [True]
 
 
 def test_wechat_stage_api_distinguishes_skip_receipt_and_legacy(tmp_config_dir: Path) -> None:
@@ -55,6 +171,50 @@ def test_wechat_stage_api_distinguishes_skip_receipt_and_legacy(tmp_config_dir: 
     assert rows[2]["display_status"] == "unverified"
     assert rows[2]["status_note"]
     assert rows[3]["display_status"] == "skipped"
+
+
+@pytest.mark.parametrize("matching_edition", [True, False])
+def test_failed_run_shows_later_delivery_without_rewriting_history(
+    tmp_config_dir: Path,
+    matching_edition: bool,
+) -> None:
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    with app.state.service.session_factory() as session:
+        job = JobRun(
+            club_id="inter",
+            config_version="1",
+            config_hash="test",
+            status="failed",
+            data={"edition_id": "bound-edition"},
+        )
+        session.add(job)
+        session.flush()
+        session.add(
+            StageRun(
+                job_run_id=job.id, stage="wechat", status="failed", error_message="旧的轮次中断"
+            )
+        )
+        session.add(
+            PublicationRecord(
+                club_id="inter",
+                business_date="2026-12-02",
+                edition_id="bound-edition" if matching_edition else "other-edition",
+                channel_id="wechat",
+                status="pushed",
+                external_id="later-receipt",
+            )
+        )
+        session.commit()
+        job_id = job.id
+    with TestClient(app) as client:
+        detail = client.get(f"/api/v1/runs/{job_id}").json()
+    assert detail["run"]["status"] == "failed"
+    stage = detail["stages"][0]
+    assert stage["status"] == "failed" and stage["error_message"] == "旧的轮次中断"
+    if matching_edition:
+        assert stage["current_delivery"]["status"] == "pushed" and stage["status_note"]
+    else:
+        assert "current_delivery" not in stage
 
 
 def test_console_publications_api(tmp_config_dir: Path) -> None:
@@ -89,7 +249,7 @@ def test_console_publications_api(tmp_config_dir: Path) -> None:
 
 
 def test_capability_catalog_covers_existing_cli_surface() -> None:
-    assert len(OPERATIONS) == 49
+    assert len(OPERATIONS) == 50
     assert len(STAGES) == 14
     assert len({item.id for item in OPERATIONS}) == len(OPERATIONS)
     assert [stage.id for stage in STAGES] == [
@@ -122,7 +282,7 @@ def test_console_read_api_and_static_spa(tmp_config_dir: Path) -> None:
         meta = client.get("/api/v1/meta")
         assert meta.status_code == 200, meta.text
         assert meta.json()["database_revision"] == "0020"
-        assert len(meta.json()["operations"]) == 49
+        assert len(meta.json()["operations"]) == 50
         assert len(meta.json()["stages"]) == 14
 
         config = client.get("/api/v1/config")
@@ -319,3 +479,62 @@ def test_web_review_change_module_and_reset(tmp_config_dir: Path) -> None:
         assert [row.action for row in reviews] == ["change_module", "reset"]
         assert reviews[0].module_id == "player_life"
         assert all(row.operator == "tester" for row in reviews)
+
+
+def test_model_settings_separate_routes_and_guard_write(
+    tmp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(config_dir=tmp_config_dir, start_worker=False)
+    config_path = "/api/v1/config/models"
+    sample = {
+        "base_url": "https://example.com/v1",
+        "model": "audit-model",
+        "api_key_env": "AUDIT_API_KEY",
+    }
+    monkeypatch.setenv("AUDIT_API_KEY", "must-not-appear")
+    tested: list[str] = []
+    monkeypatch.setattr(
+        "club_news.web.app.test_model_connection",
+        lambda connection: tested.append(connection.model),
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8787", client=("127.0.0.1", 12345)) as client:
+        current = client.get(config_path).json()
+        assert "auto_edit" in current["available_review_modes"]
+        settings = {
+            "version": current["version"],
+            "connections": {"audit": sample},
+            "translation_connection": None,
+            "review_connection": "audit",
+            "wechat_review": "auto_edit",
+        }
+        assert (
+            client.post(
+                config_path, json=settings, headers={"Origin": "https://foreign.example"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                config_path, json=settings, headers={"X-Club-News-Role": "editor"}
+            ).status_code
+            == 403
+        )
+        assert client.post(f"{config_path}/test", json=sample).status_code == 200
+        assert tested == ["audit-model"]
+        saved = client.post(config_path, json=settings)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["credentials"] == {"audit": True}
+        assert "must-not-appear" not in saved.text
+        assert client.post(config_path, json=settings).status_code == 409
+        settings["version"] = saved.json()["version"]
+        other_host = {**sample, "base_url": "https://another.example/v1"}
+        assert client.post(f"{config_path}/test", json=other_host).status_code == 400
+    bundle = app.state.service.bundle()
+    assert bundle.ai.wechat_review == "auto_edit"
+    assert bundle.ai.for_translation().provider == "mock"
+    assert bundle.ai.for_wechat_review().model == "audit-model"
+    with app.state.service.session_factory() as session:
+        audit = session.scalar(
+            select(AuditEventRecord).where(AuditEventRecord.action == "config.ai.update")
+        )
+        assert audit and audit.after["review_connection"] == "audit"

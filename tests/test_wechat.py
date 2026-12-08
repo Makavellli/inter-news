@@ -97,6 +97,12 @@ class _FakeClient:
         self.added: list[dict[str, Any]] = []
         self.cover_uploads = 0
 
+    def __enter__(self) -> _FakeClient:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
     def upload_thumb_image(
         self, content: bytes, filename: str, content_type: str | None = None
     ) -> SimpleNamespace:
@@ -106,6 +112,20 @@ class _FakeClient:
     def add_draft(self, article: dict[str, Any]) -> str:
         self.added.append(article)
         return "draft-media-1"
+
+    def get_draft(self, media_id: str) -> dict[str, Any]:
+        assert media_id == "draft-media-1"
+        return {"news_item": [self.added[-1]]}
+
+    def list_drafts(
+        self, *, offset: int = 0, count: int = 20, no_content: int = 1
+    ) -> dict[str, Any]:
+        items = (
+            [{"media_id": "draft-media-1", "content": {"news_item": [self.added[-1]]}}]
+            if self.added
+            else []
+        )
+        return {"total_count": len(items), "item": items[offset : offset + count]}
 
     def close(self) -> None:
         pass
@@ -485,7 +505,7 @@ def test_push_rejects_changed_draft_without_overwriting_audit(
     assert len(fake.added) == 1 and fake.cover_uploads == 1
 
 
-def test_push_unknown_result_persists_and_blocks_retry(
+def test_push_unknown_result_reconciles_without_duplicate_creation(
     tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     factory = _session_factory(tmp_db_url)
@@ -515,15 +535,15 @@ def test_push_unknown_result_persists_and_blocks_retry(
     with factory() as session:
         record = session.scalar(select(PublicationRecord))
         assert record is not None and record.status == "push_uncertain"
-        with pytest.raises(RuntimeError, match="push_uncertain"):
-            push_edition_draft(
-                session,
-                edition_id=edition_id,
-                config=config,
-                config_root=tmp_path,
-                outputs_root=tmp_path,
-                client=cast(WechatClient, fake),
-            )
+        result = push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+        assert result["reused"] and record.status == "pushed"
     assert len(fake.added) == 1
 
 
@@ -564,7 +584,7 @@ def test_delete_updates_publication_and_allows_new_push(
     assert len(fake.added) == 2
 
 
-def test_remote_draft_success_local_commit_failure_blocks_retry(
+def test_remote_draft_success_local_commit_failure_reconciles_receipt(
     tmp_db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     factory = _session_factory(tmp_db_url)
@@ -578,12 +598,13 @@ def test_remote_draft_success_local_commit_failure_blocks_retry(
     config = _base_config(cover_image_url="https://example.com/c.jpg")
     with factory() as session:
         original_commit = session.commit
-        commits = 0
+        failed = False
 
         def fail_result_commit() -> None:
-            nonlocal commits
-            commits += 1
-            if commits == 2:
+            nonlocal failed
+            record = session.scalar(select(PublicationRecord))
+            if not failed and record is not None and record.external_id:
+                failed = True
                 raise RuntimeError("local commit failed")
             original_commit()
 
@@ -600,15 +621,15 @@ def test_remote_draft_success_local_commit_failure_blocks_retry(
     with factory() as session:
         record = session.scalar(select(PublicationRecord))
         assert record is not None and record.status == "push_uncertain"
-        with pytest.raises(RuntimeError, match="拒绝重复创建"):
-            push_edition_draft(
-                session,
-                edition_id=edition_id,
-                config=config,
-                config_root=tmp_path,
-                outputs_root=tmp_path,
-                client=cast(WechatClient, fake),
-            )
+        result = push_edition_draft(
+            session,
+            edition_id=edition_id,
+            config=config,
+            config_root=tmp_path,
+            outputs_root=tmp_path,
+            client=cast(WechatClient, fake),
+        )
+        assert result["reused"] and record.status == "pushed"
     assert len(fake.added) == 1
 
 

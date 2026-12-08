@@ -7,7 +7,8 @@ references without reaching out to the network.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
@@ -298,6 +299,27 @@ class CodexAIConfig(BaseModel):
     model: str | None = None
 
 
+class ModelTokenLimits(TypedDict):
+    context_tokens: int
+    output_tokens: int
+
+
+DEFAULT_OUTPUT_TOKEN_LIMIT = 32_768
+_DEEPSEEK_FLASH_LIMITS: ModelTokenLimits = {"context_tokens": 1_048_576, "output_tokens": 393_216}
+MODEL_TOKEN_LIMITS: dict[str, dict[str, ModelTokenLimits]] = {
+    "generativelanguage.googleapis.com": {
+        "gemini-4-hydrogen": {"context_tokens": 1_048_576, "output_tokens": 65_536},
+    },
+    "api.deepseek.com": {
+        # 当前项目使用的旧别名实测由官方端点路由到 deepseek-flash。
+        "deepseek-chat": _DEEPSEEK_FLASH_LIMITS,
+        "deepseek-flash": _DEEPSEEK_FLASH_LIMITS,
+        "deepseek-v4-flash": _DEEPSEEK_FLASH_LIMITS,
+        "deepseek-v4-pro": _DEEPSEEK_FLASH_LIMITS,
+    },
+}
+
+
 class OpenAICompatAIConfig(BaseModel):
     """OpenAI 兼容 API 后端配置(DeepSeek/Kimi/OpenAI 等)。"""
 
@@ -308,7 +330,20 @@ class OpenAICompatAIConfig(BaseModel):
     model: str = Field(min_length=1)
     timeout_seconds: float = Field(default=60.0, ge=1, le=600)
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
-    max_tokens: int = Field(default=2048, ge=64, le=32768)
+    max_tokens: int = Field(default=2048, ge=64)
+
+    @property
+    def token_limits(self) -> ModelTokenLimits | None:
+        host = urlsplit(self.base_url).hostname or ""
+        return MODEL_TOKEN_LIMITS.get(host, {}).get(self.model)
+
+    @model_validator(mode="after")
+    def _validate_output_tokens(self) -> OpenAICompatAIConfig:
+        limits = self.token_limits
+        maximum = limits["output_tokens"] if limits else DEFAULT_OUTPUT_TOKEN_LIMIT
+        if self.max_tokens > maximum:
+            raise ValueError(f"{self.model} 的请求输出上限不能超过 {maximum} token")
+        return self
 
 
 class PromptConfig(BaseModel):
@@ -576,6 +611,9 @@ class ReliabilityRules(BaseModel):
     outcome_weights: dict[str, float | None] = Field(default_factory=dict)
 
 
+WechatReviewMode = Literal["off", "observe", "enforce", "auto_edit"]
+
+
 class AIConfig(BaseModel):
     """中文润色/语义能力后端选择。"""
 
@@ -585,6 +623,53 @@ class AIConfig(BaseModel):
     target_language: str = Field(default="zh-CN", min_length=1)
     codex: CodexAIConfig = Field(default_factory=CodexAIConfig)
     openai_compat: OpenAICompatAIConfig | None = None
+    default_max_tokens: int | None = Field(default=None, ge=64)
+    connections: dict[str, OpenAICompatAIConfig] = Field(default_factory=dict)
+    translation_connection: str | None = None
+    review_connection: str | None = None
+    review_fallback_connection: str | None = None
+    wechat_review: WechatReviewMode = "off"
+
+    @model_validator(mode="after")
+    def _validate_connections(self) -> AIConfig:
+        if self.default_max_tokens is not None:
+            if self.provider != "openai_compat" or self.openai_compat is None:
+                raise ValueError("仅可为默认 OpenAI 兼容模型配置输出上限")
+            self.openai_compat = OpenAICompatAIConfig.model_validate(
+                {**self.openai_compat.model_dump(), "max_tokens": self.default_max_tokens}
+            )
+        for name in (self.translation_connection, self.review_connection):
+            if name is not None and name not in self.connections:
+                raise ValueError(f"未知模型连接: {name}")
+        fallback = self.review_fallback_connection
+        if fallback == "$default":
+            if self.provider != "openai_compat" or self.openai_compat is None:
+                raise ValueError("备用审稿默认模型必须是 OpenAI 兼容 API")
+        elif fallback is not None and fallback not in self.connections:
+            raise ValueError(f"未知备用审稿连接: {fallback}")
+        if fallback is not None and self.for_wechat_review() == self.for_review_fallback():
+            raise ValueError("备用审稿模型须与主审稿连接不同")
+        return self
+
+    def for_translation(self) -> AIConfig:
+        if self.translation_connection is None:
+            return self
+        return self.model_copy(
+            update={
+                "provider": "openai_compat",
+                "openai_compat": self.connections[self.translation_connection],
+            }
+        )
+
+    def for_wechat_review(self) -> OpenAICompatAIConfig | None:
+        if self.review_connection is not None:
+            return self.connections[self.review_connection]
+        return self.openai_compat if self.provider == "openai_compat" else None
+
+    def for_review_fallback(self) -> OpenAICompatAIConfig | None:
+        if self.review_fallback_connection == "$default":
+            return self.openai_compat
+        return self.connections.get(self.review_fallback_connection or "")
 
 
 class WechatArticleDefaults(BaseModel):
@@ -645,6 +730,17 @@ class WechatConfig(BaseModel):
     upload_inline_images: bool = True
     cover_image_url: str | None = None
     auto_push: bool = False
+    recovery_enabled: bool = True
+    recovery_delays_seconds: list[int] = Field(default_factory=lambda: [60, 180, 600], max_length=5)
+    reconciliation_grace_seconds: int = Field(default=60, ge=1, le=3600)
+
+    @field_validator("recovery_delays_seconds")
+    @classmethod
+    def _validate_recovery_delays(cls, values: list[int]) -> list[int]:
+        if not values or any(value < 1 or value > 86400 for value in values):
+            raise ValueError("补推间隔须为 1 到 86400 秒, 至少配置一次")
+        return values
+
     # 正式发布闸门: draft=只允许推草稿(wechat publish 拒绝执行); manual=允许人工触发正式发布。
     # 不提供全自动群发模式, 见 ADR-0020。
     publish_mode: Literal["draft", "manual"] = "draft"

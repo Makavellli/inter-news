@@ -321,6 +321,20 @@ OPERATIONS: tuple[OperationCapability, ...] = (
         parameters=[_p("edition_id", "Edition ID", required=True), _p("issue_no", "刊号")],
     ),
     _cap(
+        "wechat.review",
+        "club-news wechat review",
+        "运行公众号审稿",
+        "审核 Edition, 并保存问题、依据和改法",
+        "wechat",
+        network=True,
+        permission="editor",
+        parameters=[
+            _p("edition_id", "Edition ID", required=True),
+            _p("issue_no", "刊号"),
+            _p("cover_image_url", "封面图 URL"),
+        ],
+    ),
+    _cap(
         "wechat.push",
         "club-news wechat push",
         "推送公众号草稿",

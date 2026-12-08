@@ -52,6 +52,15 @@ CONFIG_FILES: dict[str, str] = {
     "match": "match.yaml",
     "wechat": "wechat.yaml",
 }
+AI_MODELS_FILE = "ai-models.yaml"
+AI_MODEL_FIELDS = {
+    "connections",
+    "translation_connection",
+    "review_connection",
+    "review_fallback_connection",
+    "wechat_review",
+    "default_max_tokens",
+}
 
 
 class ConfigLoadError(Exception):
@@ -127,6 +136,20 @@ def load_config(config_dir: str | Path = "config") -> ConfigBundle:
         if "coverage" in loaded["editorial"]:
             raise ConfigLoadError("coverage policy must have a single configuration source")
         loaded["editorial"]["coverage"] = _strip_meta(coverage_data)
+
+    ai_models_path = root / AI_MODELS_FILE
+    if set(loaded["ai"]) & AI_MODEL_FIELDS:
+        raise ConfigLoadError("模型任务设置请写入 ai-models.yaml")
+    if ai_models_path.is_file():
+        task_data = _load_yaml_file(ai_models_path)
+        if task_data.get("schema_version") != version:
+            raise ConfigLoadError(f"{ai_models_path}: schema_version mismatch")
+        task_config = _strip_meta(task_data)
+        if set(task_config) - AI_MODEL_FIELDS:
+            raise ConfigLoadError(
+                "ai-models.yaml 仅接受默认输出上限、连接、任务分配和公众号审稿模式"
+            )
+        loaded["ai"].update(task_config)
 
     try:
         return ConfigBundle(

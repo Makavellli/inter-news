@@ -10,6 +10,7 @@ import pytest
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.jobs.runner import run_pipeline
 from club_news.pipeline.coverage import apply_summary_guard, previous_coverage, validate_plan
+from club_news.pipeline.snapshot import build_snapshot_payload
 from club_news.sources.registry import SourceRegistry
 from club_news.storage.models import InputSnapshotRecord, JobRun, PublicationRecord
 from tests.test_runner_cards import NOW, REPORT_DATE, FakeAdapter, _prepare
@@ -26,7 +27,7 @@ def test_optional_coverage_configuration_preserves_old_configs(tmp_config_dir: P
 
 
 @pytest.mark.parametrize(
-    "fault", ["missing", "duplicate", "invented", "no_history", "fake_history", "merge_comment"]
+    "fault", ["missing", "duplicate", "invented", "no_history", "fake_history", "merge_repeat"]
 )
 def test_bad_plan_cannot_silently_lose_news(fault: str) -> None:
     groups: list[dict[str, Any]] = [
@@ -44,9 +45,29 @@ def test_bad_plan_cannot_silently_lose_news(fault: str) -> None:
     elif fault == "fake_history":
         groups[0].update(kind="repeat", previous_refs=["future"])
     else:
-        groups = [{"story_ids": ["a", "b"], "kind": "commentary", "reason": "不应合并"}]
+        groups = [
+            {
+                "story_ids": ["a", "b"],
+                "kind": "repeat",
+                "reason": "不应整组排除",
+                "previous_refs": ["previous"],
+            }
+        ]
     with pytest.raises(ValueError):
         validate_plan({"groups": groups}, {"a", "b"}, {"previous"})
+
+
+@pytest.mark.parametrize("kind", ["commentary", "update", "other"])
+def test_independent_group_keeps_each_story_separate(kind: str) -> None:
+    plan = validate_plan(
+        {"groups": [{"story_ids": ["a", "b"], "kind": kind, "reason": "模型错误合组"}]},
+        {"a", "b"},
+        set(),
+    )
+    assert [(group.kind, group.story_ids) for group in plan.groups] == [
+        (kind, ["a"]),
+        (kind, ["b"]),
+    ]
 
 
 def test_repeat_keeps_new_progress_and_important_interview() -> None:
@@ -119,7 +140,21 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
     bundle.editorial.coverage.enabled = True
     bundle.prompts["coverage.plan.v1"] = load_config(repo_config_dir).prompts["coverage.plan.v1"]
 
+    raw_body = "原文证据" * 45_001
+    planned_items: list[dict[str, Any]] = []
+    planning_prompts: list[str] = []
+
+    def build_large_snapshot(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        payload: dict[str, Any] = build_snapshot_payload(*args, **kwargs)
+        payload["items"][0]["latest_body"] = raw_body
+        return payload
+
     def plan(config: object, prompt: str, request: dict[str, Any]) -> dict[str, Any]:
+        assert len(json.dumps(request, ensure_ascii=False)) <= 180_000
+        planned_items[:] = request["current"]
+        planning_prompts.append(prompt)
+        if len(planning_prompts) == 1:
+            return {"groups": []}
         return {
             "groups": [
                 {
@@ -131,6 +166,7 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
             ]
         }
 
+    monkeypatch.setattr("club_news.pipeline.snapshot.build_snapshot_payload", build_large_snapshot)
     monkeypatch.setattr("club_news.pipeline.coverage.generate_coverage_plan", plan)
     result = run_pipeline(
         bundle=bundle,
@@ -142,13 +178,20 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
         registry=registry,
     )
     assert result.status.value == "success", result.stages
+    assert len(planning_prompts) == 2
+    assert "事件选稿必须完整覆盖本期ID" in planning_prompts[1]
     with factory() as session:
         job = session.get(JobRun, result.job_run_id)
         assert job is not None
         snapshot = session.get(InputSnapshotRecord, job.data["input_snapshot_id"])
         assert snapshot is not None
         assert len(snapshot.payload["items"]) == 1
-        assert len(snapshot.payload["coverage"]["candidates"]) == 2
+        candidates = snapshot.payload["coverage"]["candidates"]
+        assert len(candidates) == 2
+        assert candidates[0]["latest_body"] == raw_body
+        assert {item["story_id"]: item["body_zh"] for item in planned_items} == {
+            item["story_id"]: item["body_zh"] for item in candidates
+        }
         merged = snapshot.payload["items"][0]
         assert len(merged["source_refs"]) == len(merged["member_ids"]) == 2
         assert merged["confidence"] == min(

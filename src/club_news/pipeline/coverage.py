@@ -4,13 +4,14 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
 from club_news.ai.coverage import generate_coverage_plan
 from club_news.ai.factory import build_polish_provider
 from club_news.ai.polish import PolishProvider, resolve_polish_system_prompt
+from club_news.config.loader import AI_MODEL_FIELDS
 from club_news.config.models import ConfigBundle
 from club_news.pipeline.rank import _active_reviews, latest_rank_rules
 from club_news.pipeline.snapshot import resolve_input_snapshot, snapshot_content_hash
@@ -64,14 +65,25 @@ def validate_plan(
     ids = [story_id for group in plan.groups for story_id in group.story_ids]
     if set(ids) != current_ids or len(ids) != len(set(ids)):
         raise ValueError("事件选稿必须完整覆盖本期ID且不得重复或虚构ID")
+    groups: list[CoverageGroup] = []
     for group in plan.groups:
         if not set(group.previous_refs) <= history_refs:
             raise ValueError("事件选稿引用了未提供的历史稿")
-        if group.kind == "repeat" and not group.previous_refs:
-            raise ValueError("跨期排除必须引用实际已推草稿")
-        if group.kind in {"commentary", "update", "other", "repeat"} and len(group.story_ids) != 1:
-            raise ValueError("独立评论、新进展和其他新闻不能强行归并")
-    return plan
+        if group.kind == "repeat" and (len(group.story_ids) != 1 or not group.previous_refs):
+            raise ValueError("跨期排除必须逐篇单列并引用实际已推草稿")
+        if group.kind in {"commentary", "update", "other"} and len(group.story_ids) > 1:
+            groups.extend(
+                group.model_copy(
+                    update={
+                        "story_ids": [story_id],
+                        "reason": "独立稿件按规则逐篇保留; 模型分组依据: " + group.reason,
+                    }
+                )
+                for story_id in group.story_ids
+            )
+        else:
+            groups.append(group)
+    return CoveragePlan(groups=groups)
 
 
 def apply_summary_guard(plan: CoveragePlan) -> CoveragePlan:
@@ -175,7 +187,7 @@ def curate_snapshot(
             )
         )
         entries = [e for e in entries if e["story_id"] in allowed]
-    if bundle.ai.provider != "mock" and any(
+    if bundle.ai.for_translation().provider != "mock" and any(
         not entry.get("title_zh")
         or not entry.get("body_zh")
         or entry.get("translation_status", "translated") != "translated"
@@ -190,7 +202,20 @@ def curate_snapshot(
         history_days=policy.history_days,
         as_of=snapshot.as_of,
     )
-    request = {"current": entries, "history": history}
+    # 选稿只比较编辑稿与历史刊物。完整原文、图片和证据仍留在快照中供合写与审计。
+    planning_fields = (
+        "story_id",
+        "title",
+        "title_zh",
+        "body_zh",
+        "published_at",
+        "source_refs",
+        "source_credits",
+    )
+    request = {
+        "current": [{key: entry.get(key) for key in planning_fields} for entry in entries],
+        "history": history,
+    }
     protected = {
         review.story_id
         for review in _active_reviews(session, snapshot.club_id, snapshot.business_date)
@@ -204,7 +229,16 @@ def curate_snapshot(
             "history": history,
             "prompt": prompt.model_dump(mode="json"),
             "policy": policy.model_dump(),
-            "ai": bundle.ai.model_dump(mode="json"),
+            "ai": bundle.ai.model_dump(mode="json", exclude=AI_MODEL_FIELDS),
+            **(
+                {
+                    "translation": bundle.ai.connections[
+                        bundle.ai.translation_connection
+                    ].model_dump(mode="json")
+                }
+                if bundle.ai.translation_connection
+                else {}
+            ),
         }
     )
     cached = session.scalar(
@@ -215,16 +249,26 @@ def curate_snapshot(
     )
     if cached is not None:
         return cached
-    value = (
-        (
-            planner(request)
-            if planner
-            else generate_coverage_plan(bundle.ai, prompt.system_prompt, request)
-        )
-        if entries
-        else {"groups": []}
-    )
-    plan = validate_plan(value, {item["story_id"] for item in entries}, {h["ref"] for h in history})
+    current_ids = {entry["story_id"] for entry in entries}
+    history_refs = {entry["ref"] for entry in history}
+    if not entries:
+        plan = CoveragePlan(groups=[])
+    elif planner is not None:
+        plan = validate_plan(planner(request), current_ids, history_refs)
+    else:
+        value = generate_coverage_plan(bundle.ai, prompt.system_prompt, request)
+        try:
+            plan = validate_plan(value, current_ids, history_refs)
+        except ValueError as error:
+            feedback = (
+                "输出字段不符合 JSON 结构" if isinstance(error, ValidationError) else str(error)
+            )
+            retry_prompt = (
+                f"{prompt.system_prompt}\n\n上次校验失败: {feedback}。"
+                "请重新给出完整计划, 逐组检查 story_ids 数量及全部 ID 的唯一归属。"
+            )
+            value = generate_coverage_plan(bundle.ai, retry_prompt, request)
+            plan = validate_plan(value, current_ids, history_refs)
     plan = apply_summary_guard(plan)
     by_id = {entry["story_id"]: entry for entry in entries}
     history_urls = {ref["url"] for item in history for ref in item["sources"]}
@@ -284,7 +328,8 @@ def curate_snapshot(
             if len(raw) != len(member_ids):
                 raise ValueError("归并稿缺少冻结原文, 拒绝猜测补写")
             provider = polisher or build_polish_provider(
-                bundle.ai, system_prompt=resolve_polish_system_prompt(bundle.prompts)
+                bundle.ai.for_translation(),
+                system_prompt=resolve_polish_system_prompt(bundle.prompts),
             )
             kind = (
                 "赛后综述: 结果、关键过程与主要回应"

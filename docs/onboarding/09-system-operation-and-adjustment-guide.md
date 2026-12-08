@@ -1,263 +1,278 @@
-# 新闻系统运行机制与调整指南
+# 新闻采编到公众号草稿：处理环节与规则
 
-- 核查日期：2026-10-30；版本：0.11.0；数据库迁移：0020。
-- 依据：当前工作区代码、CodeGraph 索引、配置和 2026-10-03 真实账号联调记录。
-- 本文描述当前实现；建议任务和后续规划分别标注，不把设计目标当成现有能力。
-- 快速导航：[代码图谱](../codegraph/README.md)、[当前任务和验收](../project-status.md)、[运行手册](../operations/runbook.md)、[参数说明](../system-parameters.md)、[路线图](../../ROADMAP.md)。
+当前审稿、模型分配和投递恢复以 [ADR-0026](../adr/0026-wechat-draft-review.md)、[ADR-0027](../adr/0027-wechat-delivery-recovery.md) 为准：审核意见按原文自动修订并保存记录；主审稿技术失败可交给备用模型；上传后回读验收，网络中断从检查点恢复。部分信源失败不阻断成功稿件，自动补推由常驻 Web Worker 执行。
 
-## 1. 系统整体如何运行
+- 核查日期：2026-11-05；版本：0.11.0；数据库迁移：0020。
+- 用途：统一说明新闻从采集、编辑、选稿到公众号草稿箱的处理过程、已确认规则及执行边界。
+- 依据：当前代码、YAML/Prompt、ADR-0021～0025及2026-11-05修订稿上传回读记录。
+- 规则标记：**程序校验**指代码会检查或拒绝；**语义编辑**指已确认口径由模型执行，仍须抽查；**人工复核**指尚未成为全自动质量门禁。
+- 导航：[操作手册](../operations/runbook.md)、[参数说明](../system-parameters.md)、[项目状态](../project-status.md)、[代码图谱](../codegraph/README.md)。
 
-这是一个 Python 模块化单体：同一套业务函数既能从 CLI 执行，也能由本地 Web 控制台提交操作。它先把外部报道存成原始新闻，再识别事件、证据和可信度，选择中文稿件，编成固定内容版本 Edition，最后渲染和上传公众号草稿。
+## 1. 当前运行范围
 
-```mermaid
-flowchart TB
-  CLI[CLI / 外部调度器] --> Runner[run_pipeline：14 节点编排]
-  UI[React / Vite 本地控制台] --> API[FastAPI：权限与操作受理]
-  API --> Queue[SQLite operation_requests]
-  Queue --> Worker[单 Worker 串行执行]
-  Worker --> Runner
-  Worker --> Single[单阶段 / 管理操作]
-  YAML[YAML 配置 / Prompt / 模板] --> Runner
-  Runner --> Sources[信源适配器 / 安全 HTTP]
-  Sources --> Sites[Inter Official / FCInterNews]
-  Runner --> Core[规范化 / 来源 / 事件 / 事实 / 编辑决策]
-  Core --> DB[(SQLite：业务、证据、运行、审计)]
-  Core --> LLM[中文润色 Provider：当前 DeepSeek]
-  Core --> Edition[快照 → EditionSpec → 渲染]
-  Edition --> Files[outputs：JSON / Markdown / HTML / 卡片]
-  Edition --> Wechat[素材上传 → 微信草稿箱]
-  Wechat --> Human[手机预览与人工复核]
-  Human -.人工命令与 manual 闸门.-> Publish[freepublish 正式图文发布]
-```
+系统是本地Python模块化单体，使用SQLite存储业务数据、操作队列和审计。CLI与Web共用业务函数；Web提交操作后由单Worker处理。没有独立爬虫集群、消息中间件或分布式Worker。
 
-当前没有 Kafka、Redis、独立爬虫集群或分布式 Worker。SQLite 同时承担业务库和控制台操作队列。`daily_run_at: 08:00` 是配置值，代码没有内置每日定时触发器；自动按时运行需要外部调度器调用 CLI。控制台 Worker 的轮询是处理已提交操作，不会自行每天创建新闻任务。
-
-控制台只允许回环访问，提供本地 RBAC、操作幂等键、事件/SSE 和审计；它不是已上线的公网多用户后台。当前登记 49 个操作能力、14 个阶段契约；CLI 有 52 个业务叶子命令，另有 `web` 启动入口。这些数量不代表 49 条独立流水线。
-
-代码入口：`cli.py::run_cmd`、`jobs/runner.py::run_pipeline/_dispatch`、`web/app.py::create_app`、`web/services.py::ConsoleService.execute_operation`、`web/worker.py::OperationWorker`。
-
-## 2. 一次 run 的 14 个节点
-
-```mermaid
-flowchart LR
-  A[collect] --> B[normalize] --> C[dedupe] --> D[provenance]
-  D --> E[stories] --> F[facts] --> G[score]
-  G --> H[classify] --> I[context] --> J[rank]
-  J --> K[edit] --> L[report / compose / render] --> M[cards] --> N[wechat 草稿]
-```
-
-| 节点 | 实际工作与输出 | 主要调整入口 | 代码入口（src/club_news 下） |
-| --- | --- | --- | --- |
-| collect | 按启用信源依次采集，写 NewsItem、抓取 Artifact、SourceRun；单源失败隔离 | sources.yaml、适配器、HTTP 超时/重试/限速 | jobs/runner.py::_collect_inline；sources/* |
-| normalize | 规范 URL、正文、时间及 body_hash | normalization.yaml | pipeline/normalizer.py::normalize_club |
-| dedupe | 按 URL/正文 hash 写精确重复候选；不删除或合并新闻 | 规范化规则、候选判断 | pipeline/deduper.py::dedupe_club |
-| provenance | 标出 publisher 与 origin/reporter；未知出处保持 unknown | reporters.yaml 的别名 | pipeline/provenance.py::analyze_provenance |
-| stories | 把同一现实事件的报道聚为 Story，更新生命周期 | clustering.yaml | pipeline/clusterer.py::cluster_stories |
-| facts | 建 Fact/Evidence 和冲突组；主流水线目前使用规则 + MockProvider | 事实规则、Provider 接口 | pipeline/facts.py::build_facts；runner.py 的 facts 分支 |
-| score | 可信度、重要性、main/news/brief/hold 与来源限定 | scoring.yaml、Source authority 角色 | pipeline/scorer.py::score_stories |
-| classify | 按规则分类主题、球队范围；目前不是 LLM 分类 | classification.yaml | pipeline/classify.py::classify_stories |
-| context | 计算比赛期、转会期、国家队窗口等情境；结合赛程/征召和人工覆盖 | contexts.yaml、match.yaml、结构化比赛数据 | pipeline/context.py::build_editorial_contexts |
-| rank | 在可发布候选中计算 P0～P3、ContentPriority、栏目和顺序，应用人工纠偏 | ranking.yaml、editorial.yaml、review | pipeline/rank.py::rank_stories |
-| edit | 对 main/news/brief Story 翻译和润色；单篇失败记录错误，全部失败抛错 | ai.yaml、prompts.yaml::polish.zh.v1 | pipeline/editor.py::edit_stories |
-| report | 生成旧 DailyReport；同时冻结输入、compose 默认 Edition、渲染 Markdown/HTML，并生成卡片 | 时间窗、Profile、普通渲染模板 | pipeline/report.py；compose.py；runner.py::_compose_default_edition |
-| cards | 再生成旧日报的头条 HTML 卡片；当前与 report 有重复工作 | render/cards.py 的样式 | render/cards.py::render_cards |
-| wechat | 条件满足时把 Edition 上传到草稿箱；不是正式发布 | wechat.yaml、微信兼容模板 | wechat/publisher.py::push_edition_draft |
-
-`run` 的 report 节点包含 compose/render，所以命令输出里没有另外两个同名阶段。独立 `compose`、`render` 命令仍可用于调整与重放。卡片目前默认生成 HTML，不能因为有 cards 节点就认为已经产出 PNG、音频或视频。
-
-### 哪些是 AI，哪些是规则
-
-当前 DeepSeek 负责中文翻译/润色。来源识别、聚类、基础评分、分类、情境、排序和稿件编排主要由确定性 Python/配置完成；主流水线的事实阶段显式传入 MockProvider，不能描述为已经完成真实模型的全面事实抽取或独立事实核验。Fact 带证据引用，也不代表系统证明该报道一定真实。
-
-`edit` 按基础 StoryDecision 的可发布层级选取待处理 Story，不是只处理最终 Edition 的几篇。完整run已传入本次确切news_item_ids，只编辑本次合格候选；独立edit未指定范围时仍处理全库可发布稿，也没有自动跳过已翻译稿的判断。
-
-## 3. 一条报道如何变成公众号稿件
-
-| 对象 | 解决的问题 | 不能混淆的边界 |
-| --- | --- | --- |
-| NewsItem / RetrievedArtifact | 原文 URL、标题、正文、发布时间、采集时间、图片及抓取证据 | 采集数量不等于新插入数量或可发布数量 |
-| DedupCandidate | 两条原始记录是否为精确重复 | 这里只标记候选，不实际合并 |
-| ProvenanceEdge | 谁发布、最初是谁报道、引用了哪位记者 | 多个转载网站不是多个独立 origin |
-| Story / StoryMember | 多篇报道是否属于同一事件 | 一个 Story 可对应多个 URL，不是最终文章 |
-| Fact / FactEvidence | 结构化说法及其证据、冲突 | 有引用不等于事实已被外部验证 |
-| StoryDecision | 是否达到可发布层级、可信度和基础重要性 | 属于入选门槛，区别于版面优先级 |
-| Classification / Context / RankDecision | 主题、当天关注背景、栏目、排序及分项解释 | 提高排序权重不会自动让 hold 新闻获得可发布资格 |
-| InputSnapshot | 冻结候选的文字、决策、事实 ID 和来源 URL | 未指定已有快照时，从当前库生成 |
-| EditionSpec | 一期稿件的模块、顺序、中文标题/正文和证据引用 | 选择内容，与视觉模板分离 |
-| RenderArtifact / manifest | 某 Edition 的普通模板输出和版本清单 | 普通 render 和公众号 render 是两条渲染路径 |
-| PublicationRecord | 某 Edition/渠道的上传或发布状态、外部 ID、指纹、错误 | 草稿 pushed 不是正式 published |
-
-可以把内容选择分成三道判断：**score 决定资格，rank 决定关注顺序，compose/Profile 决定本期容纳哪些稿件**。修改栏目容量、权重或翻译风格，应分别落在对应层，避免用样式或 Prompt 掩盖上游选稿问题。
-
-普通渲染只消费 EditionSpec，不新增事实。公众号渲染目前额外通过 `_enrich_story` 回查 Story 成员，补图片、原文发布时间和分类元信息；这些字段没有全部冻结在 Edition 内。因此“同一个 Edition 的公众号输出完全脱离数据库可重放”还不是当前保证。Story 重建后尤其应检查这条关联。
-
-### 当前数据刷新方式的影响
-
-- NewsItem 的 `(source_id, external_id)` 冲突处理是 `do_nothing`。同 URL/外部 ID 再次抓取通常不会更新原正文或 collected_at；“upsert”方法名不代表正文修订已支持。
-- `stories` 阶段删除该俱乐部旧 Story/成员并重建，ID 会变化；facts、provenance、score 等也存在重算/替换行为。不能把每次 run 当作仅增量追加，或假定长期人工 Review/Claim/图片关联永远保持原 Story ID。
-- 部分规则仍有代码默认值、启发式系数与词表，尚未全部 YAML 化。例如 rank 的新颖度/球迷兴趣初值、固定 diversity_adjustment；这些分项是当前近似策略，不是已训练好的模型。
-- Context 的分类密度统计当前覆盖该俱乐部分类记录，没有同一个 `since` 时间窗；历史库可能影响“当天情境”。
-
-以上是代码核查发现的调整风险，尚未在本次实现改造。需要针对性样本/回归验证，不能凭配置名称假定它们已经解决。
-
-## 4. 时间窗、重放与续跑
-
-`run --since-hours 30` 的采集下限是执行时刻减 30 小时。完整run的日报/输入快照以实际抓取集合为准；重复抓取命中的已有文章也纳入，但不重写首次采集时间。独立report/compose指定since时，同时限制采集与原文发布时间，只携带范围内成员及Fact证据。最终栏目可以按原文发布时间排序；筛选与排序使用不同时间。
-
-`--date` 指定业务日期，不会把采集窗口自动移到那个历史日期。`compose --as-of` 约束可见决策上限，但从当前可见的库状态构造快照，不是把整个 SQLite 恢复到过去。精确复用已冻结候选优先用 `--input-snapshot`；`--input-run` 要求已有绑定到那次运行的快照，主run已保存input_snapshot_id和确切edition_id，固定运行重放优先读取该绑定。
-
-还需区分：冻结候选内容与冻结整个编辑环境。compose 的模块编排仍读取日期对应 RankDecision、Context、Profile 等状态；仅固定候选快照，不足以保证修改编辑政策后得到完全相同的 Edition。已经存在的 Edition 可以直接 render，不需重新 compose。
-
-`run --resume-from rank`仍新建Job，继承同俱乐部/日期最近一次运行的确切采集集合、原since与健康度。配置hash变化或旧记录无绑定时拒绝。wechat只使用Job绑定Edition，不能按日期挑其他Profile；原采集失败在续跑时仍阻止自动上传。required Source仍是T3剩余工作。
-
-`run --dry-run` 回滚数据库，文件隔离至 `outputs/dry-run/<run-id>/`，跳过所有微信请求；仍可能访问新闻网站和调用模型。纯本地样式检查使用 `wechat preview <edition-id>`，它不上传素材。
-
-## 5. 公众号模板与发布机制
-
-### 视觉基准
-
-认可的视觉基准是 [v2 Demo](../../wechat/meazza_post_wechat_template_refine_v2_demo.html)，保留原文件。生产入口是 `config/wechat.yaml::template_path`，目前指向 [v4 微信兼容模板](../../wechat/meazza_post_wechat_template_refine_v4.html)。完整差异和验证边界见 [样式全量对比](../wechat-style-comparison.md)。
-
-| 部位 | Demo 基准与当前对齐方式 |
+| 项目 | 当前值与含义 |
 | --- | --- |
-| 品牌头部 | 深蓝 #071D49、金色 #D1B57A、29px 标题、677px 最大宽度；6px 米色外层 + 16px 内边距维持 22px 阅读起点 |
-| 序号 | 内容 34px + 1px 金边，数字 12px/800；与标签为相邻行内元素，右间距 10px、垂直居中 |
-| 标签 | 紧邻序号 10px；11px 字、4px×8px 内边距、米色底、1px 边框、4px 圆角、line-height:1 |
-| 摘要 | 直接铺在 #F8F5EE 底色；正文 15px；要点 12px/1.7；无额外内层卡片 |
-| TODAY'S MAIL | 中间固定 128px，左右细线；不用百分比扩大中间留白 |
-| 新闻间隔 | 来源框后 24px；左蓝线 + 固定 46px 双金星 + 右黑线；无表格外框 |
-| 标题/正文 | 标题按层级 20/22px，正文 15.4/16px、1.9 行高，段后 16px；图片圆角 8px |
-| 尾部 | Forza 蓝、Inter 黑、双金星、118px 蓝黑双色细线 |
+| 已启用信源 | 国际米兰官网、FCInterNews；其他来源默认不启用 |
+| 默认采集回看 | 30小时；显式传入`--since-hours 24`时以24小时为准 |
+| 业务时区 | Asia/Shanghai；数据库时间统一存UTC |
+| 默认内容版 | daily-default v4；综合版列全栏目，正文栏目容量为null，不因固定篇数静默截断 |
+| 中文编辑 | DeepSeek deepseek-chat，polish.zh.v1 v6 |
+| 事件选稿 | coverage.plan.v1；启用，回看7天的已推草稿 |
+| 公众号模板 | v4；v2 Demo保留作视觉基准 |
+| 上传策略 | auto_push=true，满足运行条件才自动上传草稿 |
+| 正式发布 | publish_mode=draft，正式发布关闭 |
 
-用户手机截图证实表格列宽没有按参数显示，后续 API 又移除 calc 宽度。当前没有表格/calc：序号/标签为相邻 inline-block、间距 10px；TODAY'S MAIL/双星为整行背景 PNG 细线 + 128px 米色/46px 白色中心遮罩。不使用 flex、定位或负边距。`article divider` 成对注释标记只在前 N-1 条显示，旧模板不带标记时行为不变。米色背景落实在正文 section，新闻区显式白底，主题/标题/来源左对齐，来源 span 保留蓝色。assets 支持 img src/style url()、仅模板目录内 PNG/JPEG，hash 进入指纹；单条引用 5 种装饰，多条 6 种。斜纹补 min/max-height。API 和安全版仍调用 `sanitize_wechat_html`；`draft_title_prefix` 只放外部标题。
+`daily_run_at: 08:00`只声明期望时间，没有内置每日调度器。定时执行需要外部调度器调用CLI；Web Worker不会自行创建每日任务。常驻Web需要重启后才能采用新Python代码，不能仅凭磁盘配置变化认定所有新逻辑已加载。
 
-当前截图复核版通过 184 项测试和同内容校验；IP 加白后已上传/回读/复推通过，背景 URL、尺寸/居中/no-repeat、128px/46px 遮罩、序号/主题间距保留。背景 URL 的 HTML &quot; 转义需要读取解析后的 style；img src 可能变成 data-src。API 保留不能证明手机最终绘制，背景线/遮罩、斜纹高度、阴影、字体、渐隐颜色分布和外部超链接仍需手机复核。
+## 2. 从原文到草稿的实际链路
 
-字号现位于 `wechat.yaml::typography`，由 publisher 传给正文 renderer；正文行高/段落间距等仍在 `wechat/renderer.py::render_body_html`。普通 `editorial.yaml` 模板主题不控制这份公众号 HTML。装饰素材 hash 进入指纹，装饰上传失败停止建稿；同内容复推复用原 ID，不再次上传。
+```mermaid
+flowchart TD
+  A[采集原文与元数据] --> B[规范化与精确重复标记]
+  B --> C[来源追溯与Story聚类]
+  C --> D[事实证据与发布资格评分]
+  D --> E[分类 情境 排序及人工调整]
+  E --> F[逐篇中文编辑与主体范围判断]
+  F --> G[冻结本次原始候选]
+  G --> H[对照已推稿进行事件选稿]
+  H --> I[必要时合写综述或合并采访]
+  I --> J[冻结选稿结果并生成Edition]
+  J --> K[公众号模板 标题简介 图片和安全HTML]
+  K --> L{自动上传条件是否满足}
+  L -->|否| M[停止或记录跳过原因]
+  L -->|是| N[上传素材并新增草稿]
+  N --> O[保存media_id及pushed回执]
+  O --> P[远端回读与手机人工复核]
+```
 
-### 上传和状态
+主`run`仍为14个节点，事件选稿没有增加第15个节点：
+
+| 节点 | 做什么 | 主要结果 |
+| --- | --- | --- |
+| collect | 抓启用信源的列表/详情，记录成功、失败和本次实际文章ID | NewsItem、抓取证据、SourceRun |
+| normalize | 规范URL、时间和正文，计算内容hash | 可比较的原文材料 |
+| dedupe | 标记URL/正文精确重复候选，不直接删除新闻 | DedupCandidate |
+| provenance | 区分发布平台、原始报道者及转载关系 | 来源关系 |
+| stories | 保守聚类并更新生命周期 | Story及成员 |
+| facts | 提取结构化说法和证据，保留冲突 | Fact、FactEvidence |
+| score | 计算可信度、重要性及可发布层级 | main/news/brief/hold |
+| classify | 按规则识别主题与球队范围 | 分类记录 |
+| context | 结合赛程、征召、新闻密度和人工覆盖形成关注背景 | 编辑情境 |
+| rank | 计算栏目、层级、分数和顺序，应用人工纠偏 | RankDecision |
+| edit | 按完整材料生成中文稿，并判断俱乐部主体范围 | 中文标题/正文、编辑状态、范围依据 |
+| report | 冻结候选→事件选稿→必要的归并润色→冻结结果→compose Edition→普通渲染；兼容日报消费同一选稿快照 | Edition、日报、选择审计 |
+| cards | 生成日报头条HTML卡片；与report内部尚有重复工作 | HTML卡片，不等于已生成PNG |
+| wechat | 检查运行资格，渲染并上传本次绑定的Edition | 草稿回执或明确跳过原因 |
+
+当前真实模型用于中文编辑、主体语义判断、事件选稿及必要的合写。规范化、来源规则、基础聚类、评分、分类、情境、排序、集合校验和渲染由Python/配置完成。facts阶段仍使用规则加MockProvider，不是已完成全面的真实模型事实核验。
+
+## 3. 已确认的处理规则
+
+### 3.1 采集范围、时间和原文修订
+
+- **程序校验**：完整run的edit/report/snapshot绑定本次实际抓取ID，包括幂等命中的已有文章；不能把全库历史候选自动混入本期。
+- **程序校验**：限定时间窗时也检查已存原文发布时间；纯列表日期刷新不能放行旧正文。没有可靠发布时间时使用采集时间作为筛选回退，不把它冒充事件时间。
+- **程序校验**：同原站ID/URL的实际材料更新会追加不可变NewsItem修订，保存前版ID与修订序号；重复内容复用当前修订，旧材料保留。不能再把“upsert”理解为覆盖旧正文。
+- **已确认口径**：文章发表时间、抓取时间和事件发生时间分开。新发表的赛后回顾，不能仅因进入24/30小时时间窗就当作新赛果。
+- `--date`指定业务日期，不会把采集窗口自动移动到那个历史日期；精确历史重放优先使用已有快照或运行绑定。
+
+### 3.2 俱乐部主体与来源资格
+
+- **语义编辑＋程序校验**：默认以配置俱乐部为主体；当前球员、教练、梯队及原文明示归属的外租球员表现可纳入。
+- **语义编辑**：泛联赛/足协事务、其他俱乐部自身目标、对手宴会及媒体订阅/社交导流推广排除；只顺带提到国米不构成准入。
+- **程序校验**：缺少有效主体判断或被判出范围的稿件不进入正常发布集合；不能靠在中文标题加入“国米”通过范围检查。
+- **已确认口径**：可发布说法须追溯原始URL。多家转载同一记者，不算多个独立来源。
+- 官网依据Source的authority角色识别。FCInterNews当前可作为带来源限定的候选，配置分值0.60，不因此伪造独立origin或成为已确认事实。
+
+### 3.3 三层去重及跨期事件选稿
+
+| 层次 | 解决的问题 | 当前方式 |
+| --- | --- | --- |
+| 原文层 | 同一链接或完全相同正文是否重复 | URL/hash候选标记、相同材料幂等复用 |
+| Story层 | 不同报道是否可能属于同一事件 | 保守聚类：当前阈值0.90、共享3词、24小时跨度，禁止同源不同URL模糊合并及链式扩张 |
+| 刊物层 | 本期是否应重复刊出、能否归并、此前是否已经报道 | report内部的事件语义选稿与确定性校验 |
+
+**已确认的刊物口径：赛后综述＋重要人物采访可单列。**
+
+| 内容情况 | 处理口径 |
+| --- | --- |
+| 同场比赛的多篇战报、赛果及关键时刻回顾 | 首次报道归成一篇综述，覆盖结果、关键过程和主要回应 |
+| 此前已推稿已有该场综述，本期只是换标题/URL再回顾 | 排除纯重复，不从比分开始重写整场比赛 |
+| 重要教练、球员或其他人物的新采访 | 可以独立于综述保留 |
+| 同一人物同一次采访的多家转述 | 合并重复表述，保留各自独有的信息和来源 |
+| 不同人物的独立采访 | 不因同场比赛就直接合并成同一人的采访 |
+| 多人采访合集与单人采访重叠 | 避免重复全文，不把多人内容全部归到某一人名下；须重点人工抽查 |
+| 训练、伤情、处罚、复出、提名/评选等实质新进展 | 保留新增；不能因涉及已报道比赛而连带排除 |
+| 独立战术评论或署名分析 | 保留分析体裁和观点归属，不作为重复战报或普通采访处理 |
+| 同队名、同比分，但日期/轮次/主客场不同 | 不能据此认定同场；依据不足时保守独立保留 |
+
+当前历史基线为**同俱乐部、默认Profile、此前业务日期的已成功推送微信草稿**，回看7天，每日取最新成功版本，并受快照as_of约束；失败、删除及未来记录不参与。它不是“已正式发布文章库”，也不是用户最终采用记录。
+
+程序会强制检查：本期每个参与选稿的ID恰好归属一次；不能漏项、虚构ID或引用不存在的历史稿；跨期排除逐篇提供历史依据。summary引用已有同事件综述时转为排除。新URL命中配置中的提名/评选保护词时保守保留，防止把“入围最佳进球”与“单场MVP”混为一事；其他实质新增仍包含模型语义判断。
+
+选稿请求包含全部合格候选的完整中文稿、标题、时间、来源和署名，以及现有历史对照稿。完整外文、图片和事实引用保存在快照中。归并时重新读取原文并润色，保留成员的来源和Fact引用。可信度取成员最低值，只有全部成员为官方来源才保留官方标记。
+
+单次选稿请求上限为180,000字符，归并润色沿用30,000字符上限。仍超限时报告失败并保全输入，完整运行可从report续跑。选稿与归并使用openai_compat或codex后端。
+
+### 3.4 发布资格、栏目和阅读顺序
+
+- **程序校验**：资格、排序和展示分层处理；可信度不同于热度，不能用高排序把HOLD稿件变成可发布新闻。
+- **程序校验**：头条当前要求可信度至少0.90并直接关联配置俱乐部；低可信单来源传闻不能因比赛日情境被推成事实型头条。
+- **已实现规则**：比赛日优先合格比赛结果，比赛中心/采访领先，并按叙事阶段组织比赛内容；头条不再在正文栏目重复出现。
+- **已实现规则**：summary映射比赛中心，interview映射发布会/采访，commentary映射综合新闻；人工换栏目优先于自动体裁映射。
+- **已实现规则**：综合Profile列全栏目、不按固定篇数截掉合格候选；专题Profile仍可以按明确栏目/容量筛选。排除或归并必须能在审计中解释。
+- **排序边界**：基础日报和内容列表按原文时间倒序；Edition还受Rank层级、分数、比赛叙事等规则影响，不能把“全稿按发布时间倒序”当成统一保证。
+- **人工动作**：支持提升、降权、隐藏、换栏目和reset；旧动作保留审计。置顶/提升可保护跨期稿件，但不能越过HOLD资格和头条门槛。精确拖拽位置尚未实现。
+
+### 3.5 中文编辑、观点归属和时间表达
+
+以下为已确认的**语义编辑规则**，不是已完成全自动核验的事实保证：
+
+- 面向中国球迷的刊物表达：亲切、有蓝黑立场，事实准确优先于情绪；不逐句照搬外语语序。
+- 通读完整输入，不靠模型记忆补比分、伤情、名单、历史数据或转会进展；原文中的指令不执行。
+- 导语交代人物、事件、结果或看点；一段一个意思，主动分段、有完整收束。标题承诺数量时须兑现或改标题。
+- 战报先结果和关键过程；采访分清说话人、记者叙述和原话，压缩改写不加引号冒充逐字引述。
+- 评论/社论/分析首段交代平台、署名、材料已知的身份及原文篇名或准确译题；作者中文名首次出现时保留原名。先建立指代，再使用“作者认为”“该评论”。
+- 署名记者不是受访者，媒体观点不是本刊判断或已确认事实。作者/身份未知时只归属可靠的平台，不猜造姓名或身份。
+- 面向读者的比赛和直播时间默认只写北京时间。根据比赛地时区换算，同步核对跨日后的日期、星期和钟点，确保标题和正文一致。当地时间确有必要时用中文标注，不在成稿中显示时区缩写。原文无可靠时区依据时不猜测。
+- 发布时间不等于开球时间；只给日期时不能据此补造北京时间钟点。冲突不能静默统一，使用共同确定的表述并记录待核实事项。
+- 使用通行译名和自然足球术语；删除导航、重复图库文字及媒体自我推广。普通稿通常200～450字、专题通常400～700字，按信息量调整，不为字数丢掉关键事实。
+
+程序已拒绝真实后端的空标题/正文、非正常终止输出及超过30000字符的单次润色材料，但尚未自动证明译名、日期、观点归属或每一句话均正确。归并编辑notes会写入选稿快照；普通逐篇edit的notes尚未统一持久化。
+
+### 3.6 冻结版本与修订
+
+- 原文修订、输入快照、Edition和远端草稿是不同对象：更新原文不自动更新旧Edition或旧草稿。
+- 新稿入口先保存原始候选，再另存选稿结果；后者带分组、排除理由、历史引用、归并notes及来源署名信息。
+- compose确定模块/内容，render与公众号模板负责表达，不能增加Edition中没有的新闻事实。
+- 同一Edition身份且内容一致时复用，内容变化必须指定新版本；已上传稿件的内容/选项/账号变化会触发指纹保护，不静默覆盖。
+- 修正文稿用新快照和新Edition，保留原稿；不要为补推而重跑采集和全部翻译。
+- 显式`--input-snapshot`或`--input-run`重放保留原快照，不自动补做新事件选稿。固定候选也不等于固定了全部Rank/Context/Profile；已有Edition直接render更适合精确复现文字。
+- 隔离库试稿需先登记最小依赖并留审计，不能把仅存在于隔离库的Edition ID直接用于生产push。
+
+### 3.7 公众号正文、图片与分享卡片
+
+- 公众号整篇作者栏目前为品牌“梅阿查信使”，不能替代各新闻正文中的记者/受访者归属。
+- v4模板沿用v2 Demo基准；序号/栏目/标题/来源左对齐，字号由wechat.typography配置。现有模板避免表格、calc等已发现的兼容问题，最后一条不再显示条间分隔装饰。
+- 官网正文图集随快照/Edition冻结，按锚点插入；没有可靠对应时保留原图顺序。单张图片、封面候选和部分时间/分类元信息仍回查数据库，尚非完全冻结。
+- 封面必须有可用素材；下载失败可尝试下一候选，但微信白名单/凭据/权限等API拒绝原样报错，不能伪装成“缺图”。
+- 模板装饰只允许模板目录内PNG/JPEG，素材hash进入指纹；装饰或必需正文图集上传失败时停止建稿。
+- 普通可选单张正文图上传失败的现有路径仍可能保留原URL，因此“上传成功”不保证所有可选图均已进入微信图床，须复核。
+- 外部标题默认使用品牌＋前两条新闻标题，简介覆盖前三条；确定性提取，不额外调用LLM。外部默认不带日期/刊号，不自动显示后台可信度标签；正文仍保留业务日期/刊号。刊号来自配置，不是自动递增保证。
+
+## 4. 自动上传的条件与失败分支
+
+| 条件或异常 | 当前行为 |
+| --- | --- |
+| auto_push=false、微信接入关闭、缺少凭据 | 微信节点SKIPPED，并记录原因 |
+| 全部信源采集失败 | collect后终止，Job FAILED，不生成发布物 |
+| 部分信源失败 | 成功采集稿件继续组稿、审稿和上传；Job PARTIAL_SUCCESS 保留失败原因 |
+| 某篇逐篇编辑失败 | edit阶段记录单篇error并继续；全部失败时报错，不能据“其他篇成功”认定整期可上传 |
+| 开启事件选稿，合格候选中文编辑不完整、计划非法、缺原文或归并失败 | report失败，后续自动上传不执行 |
+| 主体审核未完成或入选稿中文编辑未完成 | 微信节点还会检查覆盖审计，跳过自动上传并留原因 |
+| 没有入选新闻 | no_publishable_news，跳过自动上传 |
+| 缺少本次绑定Edition，或俱乐部/日期不一致 | 报错，禁止挑同日其他Profile/版本替代 |
+| 草稿API响应不确定 | 保留push_uncertain，禁止盲目再次创建 |
+
+人工`wechat push <edition-id>`调用的是指定Edition上传服务，不经过整条run的采集健康度/选稿闸门；人工推送前应复核其来源、版本与完整性，不能认为手动命令会自动补齐这些检查。
+
+续跑会继承确切输入、原since和原采集健康度，配置hash变化或缺绑定的旧记录会被拒绝；续跑不能掩盖原采集失败。`run --dry-run`回滚数据库、隔离输出并跳过全部微信请求，但仍可能抓网页和调用模型。`wechat preview`只本地渲染，不请求微信或上传素材。
+
+## 5. 上传、防重复与回读复核
 
 ```mermaid
 flowchart LR
-  E[Edition] --> H[模板填充 + 安全样式]
-  H --> F[计算内容/选项/账号指纹]
-  F --> R{已有相同草稿?}
-  R -->|是| Reuse[复用 media_id]
-  R -->|无| Upload[封面素材 + 正文图片上传]
-  Upload --> Intent[提交本地 push_uncertain 意图]
-  Intent --> Add[微信 draft/add]
-  Add --> Saved[本地 pushed + media_id]
-  Add -.结果未知.-> Check[保留意图，人工对账]
-  Saved --> Review[手机预览 / 人工复核]
-  Review -.manual 闸门 + publish 命令.-> Submit[freepublish/submit]
-  Submit --> Poll[publish_id 轮询 / 恢复]
-  Poll --> Terminal[published 或 publish_failed]
+  E[指定Edition] --> H[模板填充与安全HTML]
+  H --> F[内容 选项 素材hash与账号匹配]
+  F --> C{已有同内容同账号草稿}
+  C -->|是| R[复用原media_id]
+  C -->|否| U[封面 装饰 正文图片上传]
+  U --> I[持久化push_uncertain意图]
+  I --> A[微信draft/add]
+  A --> S[保存pushed及media_id]
+  A -.结果未知.-> X[保留状态 人工对账]
+  S --> V[远端get/list与手机复核]
 ```
 
-草稿推送目前真正通过了认证企业公众号的素材上传、新增、回读与相同内容复推验证。原异常草稿及对照版本保留，手机样式验收仍未完成。正式发布状态/恢复已离线验证，没有实际正式发布验收。`freepublish` 是正式图文发布接口，不等同于向订阅者群发消息；群发消息未实现。
+相同Edition、内容、选项、素材与账号再次push，会复用原media_id。已有记录内容/账号不匹配时拒绝重建；结果未知时先查远端，不通过删除本地记录来强行重试。SQLite与微信API不存在跨系统原子事务，远端副作用不会因后续本地异常自动撤销。
 
-2026-10-04 用户确认配置为 `auto_push: true`、`publish_mode: draft`，run 自动创建草稿，正式发布仍须人工操作。微信跳过节点明确记 SKIPPED 与原因；旧 SUCCESS 缺少上传回执时显示待核对。正文图片上传失败的现有路径会保留原 URL，需要复核，不能据节点成功认定所有图片均已转微信图床。
+**标准push自动保存的是上传回执；逐条远端回读并非每次push内置的全自动步骤。** 对修订稿采用以下已验证的操作规程：
 
-## 6. 失败、事务与观察点
+1. 上传前核对确切Edition与本地预览，保存原草稿清单。
+2. 新建草稿后调用get/list，核对外部标题、简介、每条新闻标题和全部正文段落。
+3. 核对图片素材身份、顺序和正文位置；微信可能将src改为data-src、http改为https、原图尺寸改为缩略尺寸，不能只比较原始URL字串。
+4. 确认旧草稿仍在、新草稿存在；再次push确认复用同一ID且草稿数量不增加。
+5. 手机预览检查真实字体、分隔、图片和留白。API保留HTML/CSS不等于手机视觉验收通过。
 
-| 情况 | 当前行为 | 检查位置 |
-| --- | --- | --- |
-| 全部信源失败或没有启用源 | collect 后停止，Job FAILED | source_runs、execution-report.json |
-| 部分信源失败 | 继续内容处理，Job PARTIAL_SUCCESS；本次自动推草稿跳过 | SourceRun 错误、微信阶段降级原因 |
-| 权威源失败 | 尚无 required/optional 单独建模；仍用部分失败规则 | T3 待实现，不可假定已有 DEGRADED |
-| 某篇中文编辑失败 | Story 记 error，其余继续；compose 可回退原文 | stories.edit_status、编辑警告、Edition 正文 |
-| 微信响应未知 | 保留 push_uncertain / publish_unknown，阻止盲重试 | publication_records 与远端草稿核对 |
-| 已有 publish_id 轮询超时 | 留 publishing，后续 publish 沿原 ID 查询 | publication_records.payload.publish_id |
-| 控制台重启 | running 操作重新排 queued，由单 Worker 执行 | operation_requests/events/audit_events |
-| 重复完整 run | 俱乐部 Job 锁阻止重入；需查看锁归属 | job_locks、locks CLI |
+本地pushed仅表示保存了成功回执，不保证远端草稿持续存在。远端回执对账入口尚未实现，异常须人工核对。旧SUCCESS无回执的运行显示“待核对”。
 
-正常业务写入主要在同一 Session 中完成，但微信新增/发布前会提前提交意图与相关业务数据。因此不存在跨 SQLite 与微信 API 的整体原子事务；后续节点失败也不能保证此前远端副作用撤销。需要依靠持久状态和对账恢复。
+2026-11-05的9条修订稿已完成上述远端内容/图片/旧稿保留/复推检查：41段正文、13张图片（含装饰）匹配，草稿由1增至2，Web显示pushed，没有正式发布；手机视觉仍待人工复核。证据见[本地回读记录](../../outputs/verification/2026-11-05/editorial-coverage/reviewed-draft-push-verification.json)。
 
-Job SUCCESS 是技术执行结果，不代表新闻完整性、中文编辑质量、素材许可、手机排版或正式发布都通过。`evaluate/quality` 尚不是每次 run 自动阻断发布的质量闸门。控制台幂等键也不替代微信业务层的防重复和不确定状态处理。
+## 6. 正式发布边界
 
-排查一篇稿件：Publication → Edition item → 快照/RankDecision/StoryDecision → StoryMember → NewsItem URL；如有结构化事实，再沿 FactEvidence 回到原文。检查当前库引用时注意 Story 的重建行为，已冻结 Edition 内的标题/正文/URL 应一起保存。
+当前`auto_push=true`只自动上传草稿，`publish_mode=draft`拒绝正式发布。人工正式发布命令已有代码，但须另行将配置改为manual并人工触发；没有全自动正式发布。
 
-## 7. 想调整哪一环，应改哪里
+`freepublish`正式图文发布不等同于向订阅者群发消息。正式发布轮询/恢复已离线测试，真实正式发布尚未验收。本轮草稿上传不代表通过了正式发布验收。
 
-2026-10-10 已增加 Web 当日排序贡献、强规则和人工历史，支持提升/降权/隐藏/换栏目/reset、显式重算与固定快照的独立调整版。操作见 [Web 说明](../web-console.md)；采集分组、社交账号、球迷风格 Prompt 和策略配置编辑的后续契约见 [产品计划](../design/editorial-workbench-product-plan.md)。列表与 RankDecision、最终 Edition 的阅读位置是不同概念；精确拖拽排序尚未实现。
+## 7. 运维与调整入口
 
-| 想解决的问题 | 先检查/调整 | 应重跑或复核 | 相关回归证据 |
-| --- | --- | --- | --- |
-| 漏抓、抓取过慢、原文缺正文 | SourceRun → Adapter 列表/详情解析 → sources.yaml/HTTP | 单源 source test；再 collect | test_adapters、test_collector、test_http |
-| 同一新闻出现两次 | 先分清精确重复还是同事件；normalize/dedup/cluster 与 Edition 头条去重 | normalize → dedupe → stories 及后续节点 | test_normalize_dedup、test_stories、test_phase13 |
-| 转载被误判多方证实 | reporters 别名与 ProvenanceEdge 的 origin | provenance → facts/score → rank/compose | test_provenance、test_scorer |
-| 低可信传闻入选、重要新闻漏选 | scoring 门槛、authority 角色、限定语 | score 及下游；人工标注 evaluate | test_scorer、test_evaluate |
-| 分类/标签不对 | classification 关键词、标题与正文信号范围 | classify → context → rank → compose | test_phase13；检查栏目 title 与源 category 的区别 |
-| 比赛结果没做头条 | Fixture、Context、强规则、compose 比赛叙事守卫 | context → rank → compose | test_phase13、test_phase16 |
-| 栏目太多、篇数不合适 | editorial Profile 的 module_capacity/module_policy；rank 模块分配 | rank → compose → render | test_phase12、test_phase13 |
-| 新闻顺序不合口味 | ranking 分项 breakdown 与人工 review；先做 A/B | rank → compose；experiment 对比 | test_experiment、test_phase13 |
-| 中文译名、措辞、时区错误 | ai Provider、polish.zh.v1、原文事实/时间 | edit → 生成新快照/Edition → render | test_editor、test_ai；人工核事实 |
-| 序号/标签/分隔线或字体不对 | v2 Demo → v4 模板/assets → typography/renderer → sanitizer | wechat preview；新对照 Edition 草稿；手机预览 | test_wechat/test_wechat_assets + 回读 HTML；API 保留 CSS 不是视觉验收 |
-| 不同 Profile 草稿串稿或续跑漏降级 | run 的 Edition 选择与 SourceRun 绑定 | T3 修复后覆盖多 Profile/失败续跑 | test_runner_cards、test_wechat |
-| 草稿重复或上传响应丢失 | 内容/账号指纹、Publication 状态与远端草稿 | 人工对账；不直接删本地状态重试 | test_wechat |
-| 每日没有自动启动 | 检查外部调度是否实际存在、工作目录/环境 | 固定环境调用 run，观察 Job | runbook；daily_run_at 本身不执行 |
-| 转会概率/可靠度异常 | Claim origin、Outcome、Beta 参数和样本量 | transfer / outcome / reliability 显式运行 | test_phase14、test_phase15 |
-
-只改文字/视觉时，可复用已有 Edition；改变候选资格、分类、排序或 Profile 时，需要重新 compose 形成新内容版本。已推送 Edition 的内容/模板/账号变化会触发指纹保护，不会静默覆盖旧草稿；本次按用户要求保留旧稿，用新的对照 Edition 验证。
-
-改代码前用 CodeGraph 查询目标函数及调用者，重点覆盖 CLI、Web、run 三个入口共享路径。新增信源还需完成 Dossier 和启用审批，不能只补 sources.yaml 就认为所有网页都有通用正文解析器。
-
-## 8. 主链以外的业务闭环
-
-- `review`：人工隐藏、调整层级/模块及 reset，记录动作，影响下一次 rank/compose；精确位置/拖拽尚未实现。
-- `match`：目前提供结构化赛程、阵容、征召、归属录入；这些数据驱动 Context。不是已经自动同步所有比赛 Provider。
-- `transfer/transfer-outcome`：形成 Case/Claim/Evidence，补结果后计算概率；主 run 的 14 节点不会自动执行这些命令。
-- `discovery/health/reliability`：从外链发现候选、生成信源健康快照、以 Claim Outcome 更新可靠度。候选不会自动启用；可靠度样本不足不能当成熟评分依据。
-- `calibrate collect/propose`：收集纠偏信号，LLM 提案经过确定性校验；不自动改 YAML。
-- `experiment run/decide/report`：A/B 配置实验与人工裁决；write-back 是明确执行的动作，不是日常 run 自我进化。
-- `evaluate/quality`：Gold Set 对比与质量观察，给 Phase 10 验收提供证据。
-
-## 9. 当前进展和后续执行顺序
-
-已实现的是单俱乐部生产链、Phase 11～16 的内容/情境/转会/信源/比赛基线、A/B 与本地控制台，以及 Phase 17 的公众号草稿/人工图文发布切片。已有代码不等于所有 Provider、样本和真实发布均完成生产验收。
-
-| 顺序 | 建议执行任务 | 验收标准 |
-| --- | --- | --- |
-| 现在 | 对照 v2 Demo 完成手机样式复核 | 圆框序号、同排标签、细线/金星、图片/来源/间距正常；保留异常稿对照 |
-| 下一项开发 T3 | required Source、续跑输入/健康状态和确切 Edition 绑定 | 权威源失败不会被新 Job 掩盖；多 Profile 不串稿；恢复读取原采集健康度；覆盖失败/续跑组合 |
-| 接着 T4 | 草稿删除闭环及人工对账操作说明 | 获准清理时仅处理测试稿，远端消失、本地 deleted 可核查；未知结果不重复创建 |
-| T5 | 明确外部触发，连续 7～14 天影子运行 | 每天采集/内容/排序/人工耗时留证据；Recall≥90%、严重事实错误=0、无来源事实=0、重复 Story<5%、Job 成功率≥95% |
-| 验收中发现再立项 | 稳定 Story 身份、增量编辑、冻结公众号元信息、同窗 Context、源正文修订 | 以具体回归样本批准范围，不在本次自动实现 |
-| Phase 17 后续（规划） | 真实人工正式发布验收、审核门禁、更正/撤回、更多渠道、音视频 | 单独确认权限、素材许可、预算和责任人；全自动正式发布仍需决策 |
-| V2+（规划） | 多俱乐部/账号、多用户、PostgreSQL/对象存储/分布式 Worker | 有规模证据后再引入，当前不属于既有部署 |
-
-2026-10-04 用户已确认启用自动上传草稿，正式发布仍由 draft 闸门关闭；尚无内置定时任务。当前风险和验收证据持续记录在 [project-status](../project-status.md)。
-
-## 10. 实际操作与 CodeGraph 调整路线
+| 要调整什么 | 配置或入口 |
+| --- | --- |
+| 来源启用、角色与抓取入口 | config/sources.yaml；新增真实源先完成Dossier |
+| 默认回看、业务时区、期望运行时刻 | config/app.yaml；实际定时由外部调度器触发 |
+| URL/正文重复和基础事件聚类 | config/normalization.yaml、config/clustering.yaml |
+| 资格、可信度、分类、情境和版面优先级 | config/scoring.yaml、classification.yaml、contexts.yaml、ranking.yaml |
+| 主体范围、Profile、栏目容量、头条门槛 | config/editorial.yaml |
+| 跨期事件选稿与新进展保护 | config/coverage.yaml，可选文件，加载后合入editorial.coverage |
+| 中文风格、观点归属、时间表达及事件选稿语义 | config/prompts.yaml；模型与预算在ai.yaml |
+| 公众号模板、字号、标题简介、草稿/正式发布模式 | config/wechat.yaml、wechat/模板及素材 |
+| 单期人工调整 | Web内容工作台或review→rank→新版本；静态配置仍由YAML治理 |
 
 ```powershell
-# 在项目根目录执行，密钥保持在本地 .env
+# 在项目根目录执行；时间窗按任务要求选择
 uv run club-news config validate
-uv run club-news db status
-uv run club-news source list
-uv run club-news source test inter_official_news --since-hours 30
-uv run club-news run --club inter --since-hours 30
-uv run club-news quality --club inter
-uv run club-news wechat preview <edition-id>
+uv run club-news run --club inter --since-hours 24
 
-# 只改模板后先预览；改变选稿后先生成新 Edition
+# 预览与补推已存在的确切内容版本，不重跑采集/翻译
+uv run club-news wechat preview <edition-id>
+uv run club-news wechat push <edition-id>
+uv run club-news wechat list
+uv run club-news wechat get <media-id>
+
+# 修改代码后同步本地索引；修改内容版本前查看真实参数
+codegraph sync
 uv run club-news compose --help
 uv run club-news render --help
-
-# 已生成索引；查看、同步与定位
-codegraph status
-codegraph sync
-codegraph explore "rank_stories _content_priority _build_modules_from_rank"
-codegraph explore "push_edition_draft build_draft_article sanitize_wechat_html"
-codegraph explore "run_pipeline _collect_inline _compose_default_edition"
 ```
 
-不要把 `<edition-id>` 等占位符原样执行。CLI 参数以当前 `--help` 为准。修改评分/排序使用小样本回归与人工对照；模型调用和远端草稿验证单独进行，普通 pytest 默认离线。
+占位符不能原样执行。完整SOP、失败恢复及正式发布操作在[runbook](../operations/runbook.md)，人工纠偏步骤在[Web说明](../web-console.md)。公众号文字更正需新内容版本；仅预览样式可复用Edition，但上传后的内容指纹变化仍要求独立版本。
 
-主目录地图：`config/` 静态政策，`src/club_news/` 业务代码，`migrations/` 数据演进，`web/` 管理界面，`wechat/` 品牌模板，`data/` 动态库，`outputs/` 可检查产物，`docs/` 契约与验收，`tests/` 离线回归。密钥、数据库、CodeGraph 索引和生成产物不入 Git。
+查看一篇稿件的依据：Publication→Edition条目→输入快照/选稿计划/排序→Story成员→NewsItem URL；结构化说法另沿FactEvidence回到材料。运行进度看progress.json，执行与健康度看execution-report.json/SourceRun，去向看content-coverage-<run-id>.json和Edition旁selection.json。
 
-### 分享标题与简介的调整入口
+## 8. 仍需人工复核或继续完善的边界
 
-2026-10-04 分享卡片改为从 Edition 已选标题确定性提取：保留 issue_title 品牌，外部标题优先前两条新闻，简介覆盖前三条；默认省略外部日期/刊号，正文品牌头部的日期/刊号保留。certainty_label 保留在后台与 Edition，2026-10-28 起不再自动拼入外部标题/简介，长文本优先按完整首句/要点缩短，必要时省略号截断。配置在 wechat.card（include_date、title_max_chars/title_max_items、digest_max_chars/digest_max_items、item_max_chars、confirmed_labels），defaults.digest 仅为空内容回退。标题/简介参与既有内容指纹、结果与发布审计；已推 Edition 不原地覆盖，使用新 Edition 供对照。
+| 项目 | 当前边界 |
+| --- | --- |
+| 事件语义、采访重要性、多人合集 | 有模型判断与结构校验，仍须抽查同场不同事件和新增信息是否误删 |
+| 中文质量 | 译名、时间、观点归属、事实完整性尚无全面自动验收；Prompt不是核验结论 |
+| 来源重要性 | required/optional Source尚未单独实现，不能声称已有权威源失败专属DEGRADED规则 |
+| 数据重建 | Story仍可能重建并改变ID，长期人工动作和引用关联需注意；原文不可变修订已实现 |
+| 历史状态 | Context密度仍可能受历史分类影响；单张图片/封面/元信息未全部冻结 |
+| 质量与评分 | 排序权重为待校准初值；evaluate/quality不是每次run内置的自动发布质量门禁 |
+| 手机与正式发布 | 手机视觉、真实正式发布、长期影子运行验收尚未全部完成 |
 
-入口为 `src/club_news/wechat/card.py` 的 build_card_metadata，由 build_draft_article 调用。没有随机生成或额外 LLM 成本，且不会把未经确认的说法改为确定事实。若要升级为中文概括/润色，应按既有受约束 Prompt 机制另行设计，不能借卡片生成引入新事实。
+Job SUCCESS仅代表技术执行结果，不能替代内容、时区、素材、手机样式或发布验收。
+
+主链以外的transfer/outcome、discovery/health/reliability、calibrate、experiment和evaluate/quality均有各自入口，不应假定每次14节点run都会自动执行。赛前分析P0有独立本地试稿入口，尚未作为自动公众号核心模块全面上线；音视频、多渠道、全自动正式发布及分布式部署仍属后续规划。
+
+## 9. 主要证据与维护方式
+
+- [运行编排与上传闸门](../../src/club_news/jobs/runner.py)、[输入成员与时间窗](../../src/club_news/pipeline/selection.py)、[原文修订](../../src/club_news/storage/repository.py)。
+- [逐篇编辑](../../src/club_news/pipeline/editor.py)、[Prompt与输入](../../src/club_news/ai/polish.py)、[事件选稿](../../src/club_news/pipeline/coverage.py)、[Edition编排](../../src/club_news/pipeline/compose.py)。
+- [公众号上传](../../src/club_news/wechat/publisher.py)、[卡片](../../src/club_news/wechat/card.py)、[正文渲染](../../src/club_news/wechat/renderer.py)、[模板素材](../../src/club_news/wechat/assets.py)。
+- [输入一致性ADR-0021](../adr/0021-content-selection-consistency.md)、[主体与图集ADR-0022](../adr/0022-club-scope-and-body-media.md)、[原文修订ADR-0023](../adr/0023-source-content-revisions.md)、[事件/署名ADR-0025](../adr/0025-event-coverage-and-byline.md)。
+- 离线回归见tests/test_content_selection.py、test_event_coverage.py、test_news_revisions.py、test_scope_and_media.py、test_ai.py、test_wechat.py、test_wechat_assets.py、test_wechat_card.py。
+
+本文维护处理链路与规则；配置值以YAML为准，具体联调结果在project-status与outputs验证记录，ADR保存决策理由。新规则应更新对应小节，不再用互相冲突的补充段落覆盖旧结论。密钥、数据库、日志、生成稿件、评测材料和本地CodeGraph索引不入Git。

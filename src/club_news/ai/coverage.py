@@ -16,8 +16,8 @@ def generate_coverage_plan(
 ) -> dict[str, Any]:
     """完整传入候选稿和历史稿, 不静默截断; 失败不降级为重复外发。"""
     text = json.dumps(payload, ensure_ascii=False)
-    if len(text) > 180000:
-        raise ValueError("事件选稿材料超过180000字符, 请缩小输入范围, 未静默截断")
+    if len(text) > 180_000:
+        raise ValueError(f"事件选稿请求为 {len(text):,} 字符, 超过 180,000 字符上限, 未截断材料")
     if config.provider == "openai_compat":
         from openai import OpenAI
 

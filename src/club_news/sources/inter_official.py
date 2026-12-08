@@ -22,6 +22,7 @@ NEXT_DATA_RE = re.compile(
     r'<script id="__NEXT_DATA__" type="application/json"[^>]*>(.*?)</script>',
     re.DOTALL,
 )
+MAX_CAROUSEL_PHOTOS = 3
 
 
 class InterOfficialSourceAdapter(SourceAdapter):
@@ -89,7 +90,7 @@ class InterOfficialSourceAdapter(SourceAdapter):
                     detail_props = detail_data.get("props", {}).get("pageProps", {}) or {}
                     page = detail_props.get("page", {}) or {}
                     if isinstance(detail_props, dict) and isinstance(page, dict):
-                        content = detail_props.get("totalText") or page.get("totalText") or None
+                        content = extract_article_text(detail_props, page)
                         body_media = extract_body_media(detail_props)
                         detail_published_raw = page.get("date")
                         detail_published_at = parse_datetime(detail_published_raw)
@@ -151,20 +152,67 @@ def header_image(value: Any) -> str | None:
     return None
 
 
+def extract_article_text(props: dict[str, Any], page: dict[str, Any]) -> str | None:
+    """从结构化正文取文本, 相册描述单独保留为素材依据。"""
+    fallback = props.get("totalText") or page.get("totalText") or None
+    components = [item for item in props.get("components") or [] if isinstance(item, dict)]
+    galleries = [item for item in components if _is_photo_carousel(item)]
+    if not galleries:
+        return fallback
+    if all(
+        item.get("__typename") in {"TextComponent", "SingleImageComponent"}
+        or _is_photo_carousel(item)
+        for item in components
+    ):
+        blocks = [
+            _rich_text(node).strip()
+            for item in components
+            if item.get("__typename") == "TextComponent"
+            for node in (item.get("text") or {}).get("json", {}).get("content", [])
+            if isinstance(node, dict)
+        ]
+        if any(blocks):
+            return "\n\n".join(block for block in blocks if block)
+    # 未知正文组件可能有文字, 保留原汇总文本, 精确移除已识别的相册描述串。
+    if isinstance(fallback, str):
+        for gallery in galleries:
+            descriptions = [
+                item["description"]
+                for item in gallery.get("images") or []
+                if isinstance(item, dict)
+                and isinstance(item.get("description"), str)
+                and item["description"].strip()
+            ]
+            if descriptions:
+                fallback = fallback.replace(",".join(descriptions), "")
+        return fallback.strip() or None
+    return str(fallback) if fallback else None
+
+
+def _is_photo_carousel(component: dict[str, Any]) -> bool:
+    return component.get("__typename") == "CarouselComponent" and component.get("type") == "Images"
+
+
 def extract_body_media(props: dict[str, Any]) -> list[dict[str, str]]:
     """只读正文组件, 保留图文顺序; 不扫描相关推荐、广告或站点导航图片。"""
     media: list[dict[str, str]] = []
     heading = ""
     seen: set[str] = set()
+    carousel_descriptions: set[str] = set()
+    carousel_count = 0
     for component in props.get("components") or []:
         if not isinstance(component, dict):
             continue
         if component.get("__typename") == "TextComponent":
             paragraphs = (component.get("text") or {}).get("json", {}).get("content", [])
             heading = _rich_text(paragraphs[0]) if paragraphs else ""
-        if component.get("__typename") not in {"SingleImageComponent", "TextComponent"}:
+        carousel = _is_photo_carousel(component)
+        if not carousel and component.get("__typename") not in {
+            "SingleImageComponent",
+            "TextComponent",
+        }:
             continue
-        images = component.get("image") or []
+        images = component.get("images" if carousel else "image") or []
         if isinstance(images, dict):
             images = [images]
         for asset in images:
@@ -176,12 +224,32 @@ def extract_body_media(props: dict[str, Any]) -> list[dict[str, str]]:
             parsed = urlsplit(url)
             if parsed.scheme != "https" or not parsed.hostname:
                 continue
+            description = str(asset.get("description") or "").strip()
+            if carousel and (
+                carousel_count >= MAX_CAROUSEL_PHOTOS
+                or (description and description in carousel_descriptions)
+            ):
+                continue
             anchor_date = ""
             match = re.search(r"\b\d{1,2} [A-Za-z]+ \d{4}\b", heading)
             if match:
                 with suppress(ValueError):
                     anchor_date = datetime.strptime(match.group(), "%d %B %Y").date().isoformat()
-            media.append({"url": url, "anchor_text": heading, "anchor_date": anchor_date})
+            image = {"url": url, "anchor_text": heading, "anchor_date": anchor_date}
+            if carousel:
+                # 保留说明作依据, 只从明确的训练图注中取画面人物。
+                if description:
+                    image["source_caption"] = description
+                    carousel_descriptions.add(description)
+                    subject = re.search(
+                        r": ([^:;,]{1,70}) of .+? in action during .*?training session\b",
+                        description,
+                        re.IGNORECASE,
+                    )
+                    if subject:
+                        image["caption"] = f"训练现场 · {subject.group(1).strip()}"
+                carousel_count += 1
+            media.append(image)
             seen.add(url)
     return media
 

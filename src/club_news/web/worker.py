@@ -14,6 +14,7 @@ class OperationWorker:
         self._interval = interval_seconds
         self._stop = threading.Event()
         self._wake = threading.Event()
+        self._activity = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -34,12 +35,25 @@ class OperationWorker:
     def notify(self) -> None:
         self._wake.set()
 
+    def pause_if_idle(self) -> bool:
+        if not self._activity.acquire(blocking=False):
+            return False
+        try:
+            self._stop.set()
+            self._wake.set()
+            return True
+        finally:
+            self._activity.release()
+
     def _run(self) -> None:
-        while not self._stop.is_set():
-            operation_id = self._service.next_queued_operation()
-            if operation_id is not None:
-                self._service.execute_operation(operation_id)
-                continue
+        while True:
+            with self._activity:
+                if self._stop.is_set():
+                    return
+                operation_id = self._service.next_queued_operation()
+                if operation_id is not None:
+                    self._service.execute_operation(operation_id)
+                    continue
             self._wake.wait(self._interval)
             self._wake.clear()
 

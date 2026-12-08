@@ -19,7 +19,7 @@ from club_news.pipeline.editor import edit_stories
 from club_news.pipeline.rank import rank_stories
 from club_news.pipeline.report import build_daily_report
 from club_news.pipeline.scorer import score_stories
-from club_news.sources.inter_official import extract_body_media
+from club_news.sources.inter_official import extract_article_text, extract_body_media
 from club_news.storage.models import (
     EditionModuleRecord,
     NewsItemRecord,
@@ -78,6 +78,47 @@ def test_extracts_only_body_components_in_source_order() -> None:
         "footer": {"src": "https://example.com/advert.jpg"},
     }
     assert extract_body_media(props) == _media()
+
+
+def test_training_carousel_keeps_photo_captions_out_of_prose() -> None:
+    photos = [
+        {
+            "src": f"https://example.com/{index}.jpg",
+            "description": f"COMO: {name} of the club in action during a training session.",
+        }
+        for index, name in enumerate(["First", "First", "Second", "Third", "Fourth"])
+    ]
+    prose = "The players returned to training."
+    props = {
+        "totalText": prose + " " + ",".join(photo["description"] for photo in photos),
+        "components": [
+            {
+                "__typename": "TextComponent",
+                "text": {
+                    "json": {
+                        "content": [
+                            {
+                                "nodeType": "paragraph",
+                                "content": [{"nodeType": "text", "value": prose}],
+                            },
+                        ]
+                    }
+                },
+            },
+            {"__typename": "CarouselComponent", "type": "Images", "images": photos},
+        ],
+    }
+    assert extract_article_text(props, {}) == prose
+    media = extract_body_media(props)
+    assert [item["url"] for item in media] == [photos[i]["src"] for i in (0, 2, 3)]
+    assert [item["source_caption"] for item in media] == [
+        photos[i]["description"] for i in (0, 2, 3)
+    ]
+    rendered = render_body_html(prose, media=media)
+    for item in media:
+        image = rendered.index(f'src="{item["url"]}"')
+        assert image < rendered.index(f">{item['caption']}</p>", image)
+    assert "in action during" not in rendered
 
 
 def test_gallery_renders_all_ten_photos_next_to_matching_sections() -> None:

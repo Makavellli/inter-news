@@ -1,5 +1,7 @@
 # 本地 Web 管理控制台使用与接口说明
 
+2026-12-05：模型 API 的处理环节分配新增“备用审稿”，可选择已保存连接或默认 API；主模型技术失败后接手，主模型发现的问题仍须修订。全局“草稿自动恢复状态”显示次数、下次补推和需要处理的原因，“最近操作”可展开每次补推事件。页面可见时每10秒更新。自动补推依赖 Web 服务持续运行，关闭后任务保留，重启继续。公众号列表仅在回读验收后显示已送达；历史缺少清单的回执显示待核对。
+
 ## 适用范围
 
 0.11.0 控制台用于可视化和触发现有 Phase 1～16 能力，重点辅助 Phase 10 影子运行。控制台仅允许回环访问；已包含公众号草稿和受 `publish_mode` 闸门保护的人工发布切片，其余 Phase 17 能力仍规划，静态配置继续由 YAML + Git 治理。
@@ -30,6 +32,8 @@ uv run club-news web
 
 开发前端时可在另一个终端运行 `npm run dev`，Vite 会把 `/api` 代理到 `127.0.0.1:8765`。
 
+修改项目根目录的 `.env` 后，在「配置中心 → 模型 API」点击「重启 Web 服务」。控制台会等待新进程启动并自动刷新密钥状态。操作队列正在执行任务时，等当前任务结束后再试。页面重启沿用启动参数和已构建的静态资源。
+
 ## 页面与能力
 
 | 页面 | 主要内容 |
@@ -42,7 +46,7 @@ uv run club-news web
 | 转会 / 比赛 | Transfer Case/Claim/Probability、Fixture、Callup 与结构化录入 |
 | 质量与实验 | Evaluation、质量目标、A/B 实验和裁决入口 |
 | 公众号草稿 | 公众号草稿推送记录（edition_id/external_id/重试/错误）+ Edition 列表；预览 / 推送 / 删除草稿与人工正式发布（`wechat.preview/push/list/delete/publish`；发布默认被 draft 闸门拒绝，状态/恢复已修，真实正式发布未验收） |
-| 配置中心 | Pydantic 有效配置和 Schema 的脱敏只读视图 |
+| 配置中心 | 管理模型 API 连接、输出预算和任务分配，查看其他有效配置的脱敏视图 |
 | 操作队列 | 49 个操作能力映射（`wechat get`/`calibrate` 仅保留 CLI，`wechat publish` 需 `publish_mode: manual`）、Operation 状态、锁、快照、DB revision |
 
 ## 内容工作台：排序解释与人工纠偏（2026-10-10）
@@ -76,6 +80,7 @@ uv run club-news wechat push <new-edition-id>
 | 方法与路径 | 用途 |
 | --- | --- |
 | `GET /api/v1/health` | 进程健康与版本 |
+| `POST /api/v1/runtime/restart` | 本地系统管理员请求重启由 `club-news web` 启动的服务，当前操作运行中时返回 409 |
 | `GET /api/v1/meta` | 俱乐部、49 个能力、14 节点、配置 hash、DB revision、feature flags |
 | `GET /api/v1/dashboard` | 指定 club/date 总览 |
 | `GET /api/v1/runs[/{id}]` | Job/Stage/SourceRun 列表与详情 |
@@ -125,10 +130,10 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8765/api/v1/operations -Hea
 - 页面 404 或只看到 API：确认 `web/dist/index.html` 存在；重新执行 `npm run build`。
 - API 启动失败：运行 `uv run club-news config validate` 和 `uv run club-news db status`。
 - 操作长时间 queued：检查控制台 Operation 详情和服务进程；重启会自动恢复运行中操作。
-- Run 显示成功但新闻不完整：必须检查 SourceRun。all-failed/partial 已传播到 Job 状态并触发公众号自动推送降级；required Source 单独识别仍是已知缺口。
+- Run 显示成功但新闻不完整：必须检查 SourceRun。all-failed 已终止流水线；partial 保留降级状态并继续审稿和上传成功采集稿件；required Source 单独识别仍是已知缺口。
 - Artifact 404：确认数据库记录状态为 done，且文件真实位于配置的 `outputs` 根目录内。
 - 配置值不可编辑：这是 0.11.0 的设计边界；在 YAML 中修改、校验并通过 Git 评审。
 
 ### 微信节点状态
 
-运行与总览依据实际阶段结果展示：未开启自动推送、接入关闭、缺少密钥、预演或采集降级时显示“已跳过”，运行详情直接展示跳过原因。实际上传成功的节点保留草稿 `draft_media_id` 回执；旧 SUCCESS 无回执的历史节点显示“待核对”，请查公众号草稿推送记录。补推不改写原运行历史。
+运行与总览依据实际阶段结果展示：未开启自动推送、接入关闭、缺少密钥、预演时显示“已跳过”；部分信源失败不再触发跳过，运行详情直接展示跳过原因。实际上传成功的节点保留草稿 `draft_media_id` 回执；旧 SUCCESS 无回执的历史节点显示“待核对”，请查公众号草稿推送记录。补推不改写原运行历史。

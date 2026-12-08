@@ -1,5 +1,7 @@
 # 每日运行手册（Shadow Run）
 
+处理链路、已确认编辑口径与执行边界的主说明见[采编到公众号草稿指南](../onboarding/09-system-operation-and-adjustment-guide.md)。本手册维护实际命令、失败处理和复核SOP。
+
 ## 事件重复与评论署名（2026-11-05）
 
 新稿默认启用`editorial.coverage`。run/report/compose应用入口在原始快照后执行语义选稿；显式旧快照或input-run重放保留原稿。已推同场战报的纯回顾排除，重要人物采访可单列，同一采访多家转述合并，独立评论/伤情/处罚/提名仍保留。
@@ -8,7 +10,7 @@
 
 署名查看NewsItem.author、data.authors/article_section及快照source_credits。评论首段须明确平台、作者、已知身份与篇名，未知身份不补造。Prompt不等同语义验收；多人采访合集、同场不同采访和新提名需重点抽查。
 
-Python变更后重启Web服务加载新契约。本次9条复核版`9f50d1be-7098-4143-a4cc-40327a88534a`仅在隔离库生成，未上传，不能直接向生产库push该ID。原稿保留；见[ADR-0025](../adr/0025-event-coverage-and-byline.md)。
+Python变更后重启Web服务加载新契约。本次9条复核版`9f50d1be-7098-4143-a4cc-40327a88534a`已按用户授权从隔离库登记到生产库并上传，回读与复推通过；同类隔离库稿件须先登记最小依赖，不能直接向生产库push未登记的ID。原稿保留；见[ADR-0025](../adr/0025-event-coverage-and-byline.md)。
 
 ## 目标
 
@@ -25,7 +27,7 @@ Python变更后重启Web服务加载新契约。本次9条复核版`9f50d1be-709
 可选控制台入口：确认 Node.js 20.19+，先在 `web/` 执行 `npm install && npm run build`，再在仓库根目录执行 `uv run club-news web`。浏览器默认打开 `http://127.0.0.1:8765`。控制台用于查看和触发现有能力，不替代本手册中的 SourceRun 人工核查和 Phase 10 质量门槛。
 
 1. 采集与全流水线：`uv run club-news run --club inter --date $(Get-Date -Format yyyy-MM-dd) [--since-hours N]`（14 节点：collect→…→score→classify→context→rank→edit→report→cards→wechat；`wechat` 末节点在 `config/wechat.yaml` 的 `auto_push: true` 且已配置密钥时自动推送草稿，否则记为 SKIPPED 并记录原因（Job 不因此失败）；`--since-hours` 决定采集与日报时间窗，默认 `app.job.lookback_hours`）。中文编辑失败的单篇会标记 `edit_status=error` 并计入运行日志，不中断整条流水线；完整run的编辑/日报/快照只使用本次实际抓取集合（含幂等命中），不因首次采集时间邻近而混入前次文章；栏目内按原文发布时间倒序。
-2. 检查执行报告：`outputs/<date>/<club>/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，all-failed 已终止并记 `FAILED`，partial 已记 `PARTIAL_SUCCESS` 且跳过本次自动推草稿；required Source仍未建模（续跑健康度已绑定），不能只看 stage=ok。
+2. 检查执行报告：`outputs/<date>/<club>/execution-report.json`，确认所有 stage 为 ok；还必须检查该 Job 的 `source_runs` 或采集日志，all-failed 已终止并记 `FAILED`，partial 已记 `PARTIAL_SUCCESS`，成功采集的稿件继续审稿和自动推草稿；required Source仍未建模（续跑健康度已绑定），不能只看 stage=ok。
 3. 人工审核 `daily-news.md`，填写 `docs/templates/daily-evaluation.md` 或生成 Gold Set JSON。
 4. 录入评测：`uv run club-news evaluate --club inter --date <date> --gold <gold.json>`
 5. 查看指标：`uv run club-news quality --club inter`
@@ -53,8 +55,11 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 
 ### 自动推送（需要 AppID/AppSecret）
 
+2026-11-29：模型 API 的 `auto_edit` 模式执行审核→按冻结原文修订→整期复审→上传草稿，覆盖新闻标题、正文、分享标题和摘要；三轮整期迭代后，已独立确认的末轮修订直接收口；仅无可执行修正的严重问题记处理失败。常见队名、译名和信源归属错误由模型直接纠正，无逐项人工确认。公众号推送记录可展开查看已应用修改，Edition 下保留历轮审核。最终回执记录 `applied_edits/review_artifact_ids/reviewed_spec_path`，原 Edition 不覆盖。模型失败、证据不足以修复严重问题或循环修订仍会记录处理失败，重试继续走相同审核入口。
+
+
 - 前置条件：把 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 写入本地 `.env`（不提交）；在微信公众平台「设置与开发 → 基本配置」重置/生成 AppSecret，并把出口公网 IP 加入白名单。API 草稿接口只对已认证的订阅号/服务号开放，个人主体或未认证账号会被回收权限，此时改用下方人工搬运。
-- `run` 流水线在 `cards` 之后执行 `wechat` 末节点：`auto_push: true` 时自动把本次运行绑定的确切Edition推送为公众号草稿并写 `publication_records`；`auto_push: false` 或未配置密钥时记为 SKIPPED 并记录原因（Job 不因此失败）。发布降级：本次运行只要有信源采集失败（SourceRun FAILED），自动推送会跳过并在执行报告标注原因（Job 记 `PARTIAL_SUCCESS`）；全部信源失败时流水线在 `collect` 后终止、Job 记 `FAILED`。人工 `wechat push` 不受该降级限制，推送前请自行核查 SourceRun。
+- `run` 流水线在 `cards` 之后执行 `wechat` 末节点：`auto_push: true` 时自动把本次运行绑定的确切Edition推送为公众号草稿并写 `publication_records`；`auto_push: false` 或未配置密钥时记为 SKIPPED 并记录原因（Job 不因此失败）。部分信源失败时，Job 记 `PARTIAL_SUCCESS` 并保留失败原因，成功采集的稿件继续审核和上传。全部信源失败时流水线在 `collect` 后终止并记 `FAILED`。
 - 手动命令：
   - `uv run club-news wechat preview <edition-id>`：只渲染本地 HTML，不请求微信；
   - `uv run club-news wechat push <edition-id> [--issue-no N] [--cover-image-url URL]`：上传封面与正文图片并新增草稿，返回 `media_id`；
@@ -82,7 +87,7 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 
 ### 中文稿逐篇复核
 
-当前 `polish.zh.v1` 注册版本为3（2026-10-28）：面向中国读者，标题明确北京时间与换算后的日期；正文先北京时间，再括注意大利当地时间。换算需同时检查跨日星期和相关直播时间，例如10月28日18:30 CET对应北京时间10月29日（周四）01:30，不能沿用“周三18:30”作中文标题。该规则仍需人工核验，不应将Prompt要求当成确定性时间校验。
+当前 `polish.zh.v1` 注册版本为 7。比赛与直播时间默认只写北京时间，核对标题与正文的日期、星期和钟点。确有必要时才补充当地时间，并用中文标注。赛前审校需从官方当地开球时间按比赛地时区换算，例如 2026 年 11 月 8 日意大利当地 18:00 对应北京时间 11 月 9 日（周一）01:00。Prompt 规则仍需人工核验。
 
 2026-10-27 起，`polish.zh.v1` 注册版本为 `2`。编辑环节传入完整原文，不再每篇截取3,000字符；合计原始材料超过30,000字符时该篇报错，需先分篇处理，不会只翻译前半篇。OpenAI 兼容后端拒绝非正常终止的输出，真实后端均检查标题和正文为非空字符串。微信正文保留单换行与空行，避免赛程、采访被粘成一段；原稿完全没有换行时，需要编辑分段，渲染器不会凭空判断语义。
 
@@ -121,7 +126,7 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 ## 已知限制
 
 - 控制台当前只支持回环单用户模式；请求头角色用于本地审计，不是真实远程认证，不得改成公网监听。
-- 配置中心为脱敏只读视图；静态配置仍通过 YAML + Git 评审。`web/dist` 为本地构建产物，不提交 Git。
+- 配置中心的「模型 API」可保存连接、任务分配和审稿模式，其他配置为脱敏只读视图。`web/dist` 为本地构建产物，不提交 Git。
 
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。
@@ -135,7 +140,7 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 
 ### 流水线成功但没有公众号草稿
 
-先检查微信节点的状态及 `stats`：`auto_push_disabled` 表示自动推送关闭，`wechat_disabled` 表示接入关闭，`missing_credentials` 表示 WebUI 进程未读到密钥，`dry_run` 表示预演，`source_collection_failed` 表示采集失败导致降级跳过。以上节点均记 `SKIPPED`，最后一种使 Job 记 `PARTIAL_SUCCESS`。成功上传时统计包含 `edition_id/draft_media_id`；无回执的旧成功记录显示“待核对”，不能据此认定上传成功。执行报告的 `wechat_skipped` 由实际阶段结果计算。
+先检查微信节点的状态及 `stats`：`auto_push_disabled` 表示自动推送关闭，`wechat_disabled` 表示接入关闭，`missing_credentials` 表示 WebUI 进程未读到密钥，`dry_run` 表示预演，`source_collection_failed` 为历史版本因采集失败跳过的记录。部分信源失败从本版起继续上传成功采集的内容，采集阶段保留降级状态。其余上述跳过原因均记 `SKIPPED`。成功上传时统计包含 `edition_id/draft_media_id`；无回执的旧成功记录显示“待核对”，不能据此认定上传成功。执行报告的 `wechat_skipped` 由实际阶段结果计算。
 
 配置在新操作执行时重新加载；更新 Python 状态逻辑后应重启 WebUI，前端重建后刷新页面。补推使用本次确切 Edition 的 `wechat push <edition-id>`，无需重跑采集与翻译；补推记录在公众号草稿页，原流水线历史不改写为已上传。
 
@@ -160,7 +165,41 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 1. 默认启用 `editorial.primary_subject_only`; 先查Story的 `data.club_relevance`: `in_scope`、`relation`、`reason`、`source_urls`。仅提到意甲或德比不代表准入; 外租表现须原文明示本俱乐部关系。
 2. `content-coverage-<run-id>.json`区分正常 `out_of_scope` 与审核未完成 `scope_unreviewed`。后者阻止自动推送, 记 `scope_review_incomplete`, 应检查AI错误并完成审核, 不要通过关闭范围开关绕过。
 3. 图集查看 `NewsItem.data.body_media`、输入快照和Edition模块 `render_hints.body_media`。官网当前提取正文Text/SingleImage组件, 不抓相关推荐。源码有图而快照无图时先修采集/冻结, 不靠模板猜图。
-4. 图集任一下载或上传失败均停止建稿并保存失败记录; `failed`且没有远端ID时可按同一Edition重试。`push_uncertain`仍须先核对远端, 禁止盲目复建。
+4. 图集任一下载或上传失败均停止建稿并保存失败记录; `failed`且没有远端ID时可按同一Edition重试。`push_uncertain`按2026-12-05规则自动对账；无投递清单的历史记录仍须核对，禁止盲目复建。
 5. 修改已推送内容须新快照/新Edition; 原稿保留, 新稿上传后核对入选新闻、标题/简介、完整正文及图片数量/顺序, 再验证复推复用。API回读不替代手机视觉复核。
 
 本次实修证据: `outputs/verification/2026-10-31/scope-and-gallery/`。原24条按同一主体标准保留17条、排除7条, 德比专题补齐10张正文照片; 原中文正文、原运行与旧Edition保持不变。
+
+### 公众号推送前审稿
+
+「公众号草稿 → 运行审核」对指定 Edition 审稿，结果显示稿件、问题片段和原文依据。CLI 使用 `club-news wechat review <edition-id>`。普通预览保持离线。
+
+- `enforce` 在严重问题、模型失败或漏审时暂停当期草稿上传。修改成稿后生成新版 Edition 再推。若只是调用失败，可在原版点击「重新审核」或重试 `wechat push`。
+- `observe` 仅记录报告，`off` 仅在手动运行时审稿。可从「配置中心 → 模型 API」切换。
+- `auto_edit` 根据冻结原文自动修订新闻标题、正文、分享标题和摘要，并保留实际改法；队名、译名、事实或归属错误有依据即可纠正，不逐项转人工。技术故障按补推策略恢复，无法取得有依据的重大修正时记录处理失败。公众号草稿页可展开每版最近 10 次审核，完整报告保存在 `outputs/<date>/<club>/wechat/reviews/`，包含修改前后、复核理由和所用模型。修订版预览的文件名含 `.reviewed.html`。手动「运行审核」可以先查看拟修改内容。
+- 已有回执的同内容复推复用回执。微信上传失败后的补推可复用同文稿与同配置的有效报告。审稿保存于当日 `wechat/reviews/`，草稿回执记录审核 Artifact ID。
+
+
+2026-12-02 推送故障排查：先看微信节点 error_message，再看绑定 Edition 的 publication_records；历史运行失败不会被补推改成成功，运行详情会展示后续上传回执。`wechat_checkpoint` 按原始渲染与账号绑定保存修订状态，同 Edition 重试自动续接；已完成稿遇到40164等错误后可复用审核。不要删除检查点来反复重写原稿。审核汇总的 verification_method 区分全文审核和全文审核加独立确认修订，原审核及修改前后均保留。
+
+
+## 审稿接口格式错误的恢复（2026-12-05）
+
+审稿、重大问题复核和修订确认共用 JSON 调用入口，统一声明 JSON 输出。空响应、无效 JSON 或截断结果自动重试一次；重试仍失败保留 failed 审核记录。已有完整审核但修订确认失败时，再次推送会继续处理仍匹配当前文稿的已确认意见；部分审核失败则重新完成全部条目检查。当前模型以模型 API 页的“公众号审稿”用途分配为准，未指定连接时使用默认模型，不能仅根据已保存的连接名称判断实际调用者。
+
+补推使用 `uv run club-news wechat push <该次运行绑定的edition-id>`，不重跑采集或覆盖原稿。成功以微信草稿接口回读和列表核对为准；保留原始失败历史。持续 HTTP 400、鉴权或配额错误仍按真实原因处理，不将接口失败视作审核通过。
+
+2026-12-05 本机补推曾在 draft/add 发生代理链路断连，完整查询远端确认未创建后，保存 wechat_reconciliation 审计才恢复重试。本地 `.env` 的 `NO_PROXY` 加入配置中的微信 API 主机和回环地址，微信直连，其他模型接口仍沿用原代理；Web 需重启加载。该设置解决代理链路干扰，不改变公众号 IP 白名单规则。
+
+
+## 草稿自动恢复与备用模型（2026-12-05）
+
+保持 `club-news web` 常驻。共享推送入口在临时故障后登记 `wechat.push` 补推任务，默认依次等待60、180、600秒，重启继承等待时间和已用次数。只针对原 Edition 的稿件继续审稿/修订/上传，不重跑采集。任务在“最近操作”展开可查看每次事件；全局提示展示下次时间或需要处理的原因。`wechat.recovery_enabled=false` 可停用；延迟和对账间隔在 wechat.yaml 配置。
+
+上传断连：有远端ID则直接回读；没有ID则完整分页查找唯一内容匹配。列表失败或不完整不会当作未建稿；两次完整查询均缺失并相隔至少60秒，才允许重传。内容相似但不一致、多个匹配、账号变化及旧记录无清单时需要处理，不删除草稿来强行重试。所有新上传必须经过标题、摘要、正文、图片身份及顺序的回读验收，失败保留远端ID，不再创建第二份。
+
+备用模型：模型 API页→处理环节与模型分配→备用审稿→选择保存的连接或默认API→保存任务分配。备用与主审稿须不同，未配置时不自动选模型。只有主模型技术或输出校验失败才接手；重大事实问题仍按原文修订，不通过切模型逃避审核。两份审核均保留。密钥从各自环境变量读取，修改 .env 后重启Web。
+
+持续鉴权、权限、IP白名单拒绝、远端内容不一致及补推次数耗尽在控制台提示。没有外部消息通知渠道；Web关闭期间不会执行延迟任务，重新启动后自动继续。原Job失败历史保留，当前送达结果查看草稿页回读验收。
+
+开始审稿前已登记恢复保护；进程直接中断时，在 `app.job.max_runtime_minutes` 处理时限过后接手。正常捕获到模型或网络错误则立即采用较短的补推间隔。原来已确认上传的回执若返回40007，当前状态显示验收失败，并保留旧ID与故障提示，不假定是用户删除，也不以同一已送达版本盲目重建。

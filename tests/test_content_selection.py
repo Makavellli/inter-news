@@ -235,10 +235,13 @@ def test_resume_keeps_original_collection_health_and_exact_edition(
     monkeypatch.setenv("WECHAT_APP_ID", "test")
     monkeypatch.setenv("WECHAT_APP_SECRET", "test")
 
-    def forbidden(*args: object, **kwargs: object) -> None:
-        pytest.fail("partial collection must not push even after resume")
+    pushed: list[str] = []
 
-    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", forbidden)
+    def push(*args: object, **kwargs: object) -> dict[str, str]:
+        pushed.append(str(kwargs["edition_id"]))
+        return {"draft_media_id": "test-draft"}
+
+    monkeypatch.setattr("club_news.jobs.runner.push_edition_draft", push)
     registry = SourceRegistry([FakeAdapter("inter_official_news"), FailingAdapter("fcinternews")])
     first = run_pipeline(
         bundle=bundle,
@@ -260,8 +263,9 @@ def test_resume_keeps_original_collection_health_and_exact_edition(
         registry=registry,
         resume_from="wechat",
     )
-    assert resumed.status.value == "partial_success"
-    assert resumed.stages[0].skipped == "source_collection_failed"
+    assert resumed.status.value == "success"
+    assert resumed.stages[0].skipped is None
+    assert len(pushed) == 2 and pushed[0] == pushed[1]
 
 
 def test_resume_without_bound_input_cannot_push_latest_edition(

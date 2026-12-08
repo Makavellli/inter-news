@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { EditorialWorkflow, RankingExplanation } from "./editorial";
+import { ModelSettings } from "./model-settings";
 
 type Json = Record<string, any>;
 type Section =
@@ -61,14 +62,14 @@ function fmtTime(value?: string | null) {
 }
 
 function statusClass(status?: string) {
-  if (["success", "healthy", "done", "approved", "official"].includes(status ?? "")) return "ok";
-  if (["failed", "error", "unhealthy", "refuted"].includes(status ?? "")) return "bad";
-  if (["running", "queued", "partial_success", "degraded", "pending", "skipped", "unverified"].includes(status ?? "")) return "warn";
+  if (["success", "healthy", "done", "approved", "official", "pushed"].includes(status ?? "")) return "ok";
+  if (["failed", "error", "unhealthy", "refuted", "verify_failed"].includes(status ?? "")) return "bad";
+  if (["running", "queued", "partial_success", "degraded", "pending", "skipped", "unverified", "verifying", "push_uncertain"].includes(status ?? "")) return "warn";
   return "quiet";
 }
 
 function Status({ value }: { value?: string | null }) {
-  return <span className={`status ${statusClass(value ?? undefined)}`}><i />{value === "skipped" ? "已跳过" : value === "unverified" ? "待核对" : value ?? "unknown"}</span>;
+  return <span className={`status ${statusClass(value ?? undefined)}`}><i />{value === "skipped" ? "已跳过" : value === "unverified" ? "待核对" : value === "verifying" ? "正在回读验收" : value === "verify_failed" ? "远端内容不一致" : value === "push_uncertain" ? "等待远端对账" : value === "pushed" ? "已送达" : value ?? "unknown"}</span>;
 }
 
 function Empty({ children = "暂无数据" }: { children?: React.ReactNode }) {
@@ -120,7 +121,7 @@ function Overview({ dashboard, meta, onRun, onNavigate }: { dashboard: Json | nu
 
 function Runs({ runs, selected, onSelect, meta }: { runs: Json[]; selected: Json | null; onSelect: (id: string) => void; meta: Json | null }) {
   const actualMap = new Map<string, Json>((selected?.stages ?? []).map((row: Json) => [row.stage, row]));
-  return <div className="workbench"><Panel title="运行历史" className="list-panel"><div className="rows">{runs.map(run => <button className={`row selectable ${selected?.run?.id === run.id ? "active" : ""}`} key={run.id} onClick={() => onSelect(run.id)}><div><strong>{run.trigger}</strong><small>{new Date(run.created_at).toLocaleString("zh-CN")} · {shortId(run.id)}</small></div><Status value={run.status} /></button>)}</div></Panel><div className="detail-stack"><Panel title={selected ? `Run ${shortId(selected.run.id)}` : "运行详情"} aside={selected && <Status value={selected.run.status} />}>{selected ? <><div className="detail-meta"><span>Club <b>{selected.run.club_id}</b></span><span>Config <b>{shortId(selected.run.config_hash)}</b></span><span>耗时 <b>{selected.run.finished_at && selected.run.started_at ? `${((new Date(selected.run.finished_at).getTime() - new Date(selected.run.started_at).getTime()) / 1000).toFixed(1)}s` : "—"}</b></span></div><div className="pipeline vertical">{(meta?.stages ?? []).map((stage: Json, index: number) => { const actual = actualMap.get(stage.id); return <details className={`stage-contract ${statusClass((actual?.display_status ?? actual?.status))}`} key={stage.id}><summary className="stage-line"><b>{index + 1}</b><div><strong>{stage.label}</strong><small>{stage.description}</small>{(actual?.stats?.skip_reason || actual?.status_note || actual?.error_message) && <small>{actual?.stats?.skip_reason || actual?.status_note || actual?.error_message}</small>}</div><span>{actual?.stats?.seconds ? `${actual.stats.seconds}s` : "—"}</span><Status value={(actual?.display_status ?? actual?.status) ?? "not_run"} /></summary><div className="contract-grid"><div><span>输入</span><strong>{stage.input_types.join(" · ") || "无固定输入"}</strong></div><div><span>输出</span><strong>{stage.output_types.join(" · ") || "无固定输出"}</strong></div><div><span>参数配置</span><strong>{stage.config_sections.join(" · ") || "运行参数"}</strong></div><div><span>副作用</span><strong>{stage.side_effects.join(" · ") || "无"}</strong></div></div><JsonBlock value={actual?.stats ?? { note: "该历史运行未记录更多节点统计" }} /></details> })}</div></> : <Empty>从左侧选择一次运行</Empty>}</Panel>{selected && <Panel title="SourceRun"><div className="rows compact">{selected.source_runs?.map((source: Json) => <div className="row" key={source.id}><div><strong>{source.source_id}</strong><small>采集 {source.fetched_count} 条 · attempt {source.attempt}</small></div><Status value={source.status} /></div>)}</div></Panel>}</div></div>
+  return <div className="workbench"><Panel title="运行历史" className="list-panel"><div className="rows">{runs.map(run => <button className={`row selectable ${selected?.run?.id === run.id ? "active" : ""}`} key={run.id} onClick={() => onSelect(run.id)}><div><strong>{run.trigger}</strong><small>{new Date(run.created_at).toLocaleString("zh-CN")} · {shortId(run.id)}</small></div><Status value={run.status} /></button>)}</div></Panel><div className="detail-stack"><Panel title={selected ? `Run ${shortId(selected.run.id)}` : "运行详情"} aside={selected && <Status value={selected.run.status} />}>{selected ? <><div className="detail-meta"><span>Club <b>{selected.run.club_id}</b></span><span>Config <b>{shortId(selected.run.config_hash)}</b></span><span>耗时 <b>{selected.run.finished_at && selected.run.started_at ? `${((new Date(selected.run.finished_at).getTime() - new Date(selected.run.started_at).getTime()) / 1000).toFixed(1)}s` : "—"}</b></span></div><div className="pipeline vertical">{(meta?.stages ?? []).map((stage: Json, index: number) => { const actual = actualMap.get(stage.id); return <details className={`stage-contract ${statusClass((actual?.display_status ?? actual?.status))}`} key={stage.id}><summary className="stage-line"><b>{index + 1}</b><div><strong>{stage.label}</strong><small>{stage.description}</small>{(actual?.stats?.skip_reason || actual?.error_message) && <small>{actual?.stats?.skip_reason || actual?.error_message}</small>}{actual?.status_note && <small>{actual.status_note}</small>}</div><span>{actual?.stats?.seconds ? `${actual.stats.seconds}s` : "—"}</span><Status value={(actual?.display_status ?? actual?.status) ?? "not_run"} /></summary><div className="contract-grid"><div><span>输入</span><strong>{stage.input_types.join(" · ") || "无固定输入"}</strong></div><div><span>输出</span><strong>{stage.output_types.join(" · ") || "无固定输出"}</strong></div><div><span>参数配置</span><strong>{stage.config_sections.join(" · ") || "运行参数"}</strong></div><div><span>副作用</span><strong>{stage.side_effects.join(" · ") || "无"}</strong></div></div><JsonBlock value={actual?.stats ?? { note: "该历史运行未记录更多节点统计" }} /></details> })}</div></> : <Empty>从左侧选择一次运行</Empty>}</Panel>{selected && <Panel title="SourceRun"><div className="rows compact">{selected.source_runs?.map((source: Json) => <div className="row" key={source.id}><div><strong>{source.source_id}</strong><small>采集 {source.fetched_count} 条 · attempt {source.attempt}</small></div><Status value={source.status} /></div>)}</div></Panel>}</div></div>
 }
 
 function Content({ stories, selected, onSelect, onAction, scope, onScopeChange, businessDate, editorial, ranking, edition }: { stories: Json[]; selected: Json | null; onSelect: (id: string) => void; onAction: (operation: string, params?: Json) => void; scope: string; onScopeChange: (value: string) => void; businessDate: string; editorial?: Json; ranking?: Json; edition?: Json }) {
@@ -151,15 +152,79 @@ function Quality({ data, onAction }: { data: Json | null; onAction: (operation: 
 }
 
 function ConfigView({ data }: { data: Json | null }) {
-  const sections = data?.effective ? Object.keys(data.effective) : [];
-  const [active, setActive] = useState("app");
-  return <div className="workbench config-view"><Panel title="配置域" className="list-panel"><div className="config-nav">{sections.map(key => <button className={active === key ? "active" : ""} key={key} onClick={() => setActive(key)}>{key}<span>›</span></button>)}</div></Panel><div className="detail-stack"><Panel title={`${active}.yaml · Effective`} aside={<div className="readonly">只读 · {shortId(data?.hash)}</div>}><div className="notice">当前配置中心保持只读。所有静态参数仍以 Git 管理的 YAML 为唯一事实源，前端不会无痕修改权重、Prompt、模板或信源。</div><JsonBlock value={data?.effective?.[active] ?? {}} /></Panel><Panel title="配置治理边界"><div className="guard-grid"><div><strong>跨文件校验</strong><span>Pydantic Schema + 引用完整性</span></div><div><strong>敏感信息</strong><span>仅显示环境变量名与配置状态</span></div><div><strong>版本追踪</strong><span>Job config_hash + rules_version</span></div><div><strong>后续扩展</strong><span>Draft → Diff → 实验 → 批准 → 写回</span></div></div></Panel></div></div>
+  const sections = data?.effective ? Object.keys(data.effective).filter(key => key !== "schema_version") : [];
+  const [active, setActive] = useState("models");
+  return <div className="workbench config-view">
+    <Panel title="配置域" className="list-panel"><div className="config-nav">
+      <button className={active === "models" ? "active" : ""} onClick={() => setActive("models")}>模型 API<span>›</span></button>
+      <details className="config-other" open={active !== "models"}>
+        <summary>其他配置（只读）</summary>
+        <div className="config-nav">
+          {sections.map(key => <button className={active === key ? "active" : ""} key={key} onClick={() => setActive(key)}>{key}<span>›</span></button>)}
+        </div>
+      </details>
+    </div></Panel>
+    {active === "models"
+      ? <Panel title="模型 API"><ModelSettings request={api} /></Panel>
+      : <Panel title={`${active}.yaml`} aside={<div className="readonly">只读 · {shortId(data?.hash)}</div>}>
+        <JsonBlock value={data?.effective?.[active] ?? {}} />
+      </Panel>}
+  </div>;
+}
+
+function RecoveryHistory({ row }: { row: Json }) {
+  const [events, setEvents] = useState<Json[]>([]);
+  const [failure, setFailure] = useState("");
+  return <details onToggle={event => {
+    if (!event.currentTarget.open) return;
+    void api<Json>(`/api/v1/operations/${row.id}`).then(value => { setEvents(value.events ?? []); setFailure(""); }).catch(reason => setFailure(String(reason)));
+  }}><summary>自动补推 {row.result.recovery.attempts}/{row.result.recovery.delays.length} 次</summary>
+    {row.result.recovery.next_at && <small>下次执行 · {fmtTime(row.result.recovery.next_at)}</small>}
+    {row.error_message && <small className="bad">{row.error_message}</small>}
+    {failure && <small className="bad">{failure}</small>}
+    {events.map(event => <small key={event.id}>{fmtTime(event.created_at)} · {event.message}</small>)}
+  </details>;
 }
 
 function Operations({ operations, meta, runtime, onAction }: { operations: Json[]; meta: Json | null; runtime: Json | null; onAction: (operation: string, params?: Json) => void }) {
   const grouped = useMemo(() => { const result: Record<string, Json[]> = {}; (meta?.operations ?? []).filter((item: Json) => item.kind === "command").forEach((item: Json) => (result[item.group] ??= []).push(item)); return result }, [meta]);
   const queries = (meta?.operations ?? []).filter((item: Json) => item.kind === "query");
-  return <><div className="metrics-grid quality-metrics"><Metric label="活动锁" value={runtime?.locks?.length ?? 0} tone="gold" /><Metric label="输入快照" value={runtime?.snapshots?.length ?? 0} tone="blue" /><Metric label="进度状态" value={runtime?.progress?.status ?? "idle"} tone="green" /><Metric label="数据库迁移" value={meta?.database_revision ?? "—"} tone="navy" /></div><Panel title="能力清单" aside={<span className="hint">{meta?.operations?.length ?? 0} 个既有 CLI 能力已映射</span>}><div className="capability-groups">{Object.entries(grouped).map(([group, items]) => <section key={group}><h4>{group}</h4><div>{items.map(item => <button key={item.id} onClick={() => onAction(item.id)}><span>{item.label}</span><small>{item.risk} · {item.permission}</small></button>)}</div></section>)}<section><h4>只读能力</h4><div>{queries.map((item: Json) => <button type="button" key={item.id} disabled><span>{item.label}</span><small>{item.cli_command} · 已由对应视图覆盖</small></button>)}</div></section></div></Panel><Panel title="最近操作"><div className="operation-table"><header><span>操作</span><span>范围</span><span>操作者</span><span>请求时间</span><span>状态</span></header>{operations.map(row => <div key={row.id}><strong>{row.operation_id}</strong><span>{row.club_id ?? "—"} / {row.business_date ?? "—"}</span><span>{row.actor}</span><span>{new Date(row.requested_at).toLocaleString("zh-CN")}</span><Status value={row.status} /></div>)}</div></Panel></>
+  return <><div className="metrics-grid quality-metrics"><Metric label="活动锁" value={runtime?.locks?.length ?? 0} tone="gold" /><Metric label="输入快照" value={runtime?.snapshots?.length ?? 0} tone="blue" /><Metric label="进度状态" value={runtime?.progress?.status ?? "idle"} tone="green" /><Metric label="数据库迁移" value={meta?.database_revision ?? "—"} tone="navy" /></div><Panel title="能力清单" aside={<span className="hint">{meta?.operations?.length ?? 0} 个既有 CLI 能力已映射</span>}><div className="capability-groups">{Object.entries(grouped).map(([group, items]) => <section key={group}><h4>{group}</h4><div>{items.map(item => <button key={item.id} onClick={() => onAction(item.id)}><span>{item.label}</span><small>{item.risk} · {item.permission}</small></button>)}</div></section>)}<section><h4>只读能力</h4><div>{queries.map((item: Json) => <button type="button" key={item.id} disabled><span>{item.label}</span><small>{item.cli_command} · 已由对应视图覆盖</small></button>)}</div></section></div></Panel><Panel title="最近操作"><div className="operation-table"><header><span>操作</span><span>范围</span><span>操作者</span><span>请求时间</span><span>状态</span></header>{operations.map(row => <div key={row.id}><div><strong>{row.operation_id}</strong>{row.result?.recovery && <RecoveryHistory row={row} />}</div><span>{row.club_id ?? "—"} / {row.business_date ?? "—"}</span><span>{row.actor}</span><span>{new Date(row.requested_at).toLocaleString("zh-CN")}</span><Status value={row.status} /></div>)}</div></Panel></>
+}
+
+const reviewLabels: Record<string, string> = {
+  passed: "审核通过", warnings: "通过，有修改建议",
+  blocked: "待修订", failed: "审核失败，可重试",
+};
+const reviewLocations: Record<string, string> = {
+  title: "新闻标题", body: "正文", share_title: "分享标题", digest: "摘要",
+};
+
+function DraftReview({ review }: { review: Json }) {
+  return <details className="review-details">
+    <summary>{reviewLabels[review.status] ?? review.status} · {review.model ?? "模型未配置"}{review.reviewed_at && ` · ${fmtTime(review.reviewed_at)}`}</summary>
+    <p>规则版本 {review.prompt_version ?? "—"} · 已检查 {review.checked_count} 项</p>
+    {review.verification_method && <p>已依据原文逐项确认并应用修订，审核与修改确认记录均已保留。</p>}
+    {review.model_role === "fallback" && <p>主模型未完成，已由备用连接「{review.model_connection === "$default" ? "默认模型" : review.model_connection}」接手，主模型失败记录保留。</p>}
+    {review.error && <p className="bad">{review.error}</p>}
+    {review.edits?.length > 0 && <section>
+      <h4>自动修订建议（{review.edits.length} 处）</h4>
+      {review.edits.map((edit: Json, index: number) => <article key={index}>
+        <strong>{edit.item_id === "card" ? "分享信息" : `第 ${edit.item_id} 条`} · {reviewLocations[edit.location] ?? "正文"}</strong>
+        <p>原句 · {edit.before}</p><p>修改后 · {edit.after}</p><small>{edit.reason}</small>
+      </article>)}
+    </section>}
+    {review.issues?.map((issue: Json, index: number) => <article key={index}>
+      <strong>{issue.severity === "block" ? "须修订" : "建议"} · {issue.item_title} · {reviewLocations[issue.location]}</strong>
+      <blockquote>{issue.excerpt}</blockquote>
+      <p>{issue.explanation}</p><p>建议改法 · {issue.suggestion}</p>
+      {issue.evidence_quote && <p>原文依据 · {issue.evidence_quote}</p>}
+      {issue.evidence?.length > 0 && <ul>{issue.evidence.map((ref: Json) => <li key={ref.id}>
+        {typeof ref.url === "string" && /^https?:\/\//i.test(ref.url)
+          ? <a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a> : ref.title}
+      </li>)}</ul>}
+    </article>)}
+  </details>;
 }
 
 function WechatDrafts({ publications, editions, onAction }: { publications: Json[]; editions: Json[]; onAction: (operation: string, params?: Json) => void }) {
@@ -167,16 +232,27 @@ function WechatDrafts({ publications, editions, onAction }: { publications: Json
     <Panel title="公众号草稿推送记录" className="list-panel" aside={<span className="hint">{publications.length} 条</span>}>
       <div className="rows">
         {publications.map(row => <div className="row selectable" key={row.id}>
-          <div><strong>{row.business_date} · {shortId(row.edition_id)}</strong><small>{row.external_id ? `草稿 ${row.external_id}` : "尚未推送"} · 尝试 {row.attempt_count}</small>{row.last_error && <small className="bad">{row.last_error}</small>}</div>
-          <div className="action-bar"><Status value={row.status} /><button onClick={() => onAction("wechat.preview", { edition_id: row.edition_id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: row.edition_id })}>推送</button>{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.publish", { edition_id: row.edition_id })}>正式群发</button>}{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.delete", { media_id: row.external_id })}>删除草稿</button>}</div>
+          <div><strong>{row.business_date} · {shortId(row.edition_id)}</strong><small>{row.external_id ? `草稿 ${row.external_id}` : "尚未推送"} · 尝试 {row.attempt_count}{row.payload?.delivery_verification?.passed && " · 已回读验收"}</small>{row.last_error && <small className="bad">{row.last_error}</small>}{row.payload?.applied_edits?.length > 0 && <details className="review-details"><summary>已自动修订 {row.payload.applied_edits.length} 处并完成复审</summary>{row.payload.applied_edits.map((edit: Json, index: number) => <article key={index}><strong>第 {edit.round} 轮 · {edit.item_id === "card" ? "分享信息" : `第 ${edit.item_id} 条`} · {reviewLocations[edit.location]}</strong><p>修改前 · {edit.before}</p><p>修改后 · {edit.after}</p><small>{edit.reason}</small></article>)}</details>}</div>
+          <div className="action-bar"><Status value={row.display_status ?? row.status} /><button onClick={() => onAction("wechat.preview", { edition_id: row.edition_id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: row.edition_id })}>推送</button>{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.publish", { edition_id: row.edition_id })}>正式群发</button>}{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.delete", { media_id: row.external_id })}>删除草稿</button>}</div>
         </div>)}
       </div>
       {!publications.length && <Empty>还没有公众号草稿推送记录, 可从下方 Edition 发起</Empty>}
     </Panel>
     <Panel title="从 Edition 推送">
-      <div className="rows compact">{editions.map(edition => <div className="row selectable" key={edition.id}>
-        <div><strong>{edition.profile_id}</strong><small>{edition.business_date} · {shortId(edition.id)}</small></div>
-        <div className="action-bar"><button onClick={() => onAction("wechat.preview", { edition_id: edition.id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: edition.id })}>推送</button></div>
+      <div className="rows compact">{editions.map(edition => <div className="review-edition" key={edition.id}>
+        <div className="row selectable">
+          <div><strong>{edition.profile_id}</strong><small>{edition.business_date} · {shortId(edition.id)}</small></div>
+          <div className="action-bar">
+            <button onClick={() => onAction("wechat.preview", { edition_id: edition.id })}>预览</button>
+            <button onClick={() => onAction("wechat.review", { edition_id: edition.id })}>{edition.wechat_review ? "重新审核" : "运行审核"}</button>
+            <button onClick={() => onAction("wechat.push", { edition_id: edition.id })}>推送</button>
+          </div>
+        </div>
+        {edition.wechat_review ? <DraftReview review={edition.wechat_review} /> : <p className="hint">暂无审核结果</p>}
+        {edition.wechat_review_history?.length > 0 && <details className="review-details">
+          <summary>较早的审核记录（{edition.wechat_review_history.length} 次）</summary>
+          {edition.wechat_review_history.map((review: Json) => <DraftReview key={review.artifact_id} review={review} />)}
+        </details>}
       </div>)}</div>
       {!editions.length && <Empty>暂无 Edition, 先运行 compose/report</Empty>}
     </Panel>
@@ -208,9 +284,16 @@ export default function Home() {
   const loadCore = useCallback(async () => { try { setError(""); const nextMeta = await api<Json>("/api/v1/meta"); setMeta(nextMeta); setClubId(current => current || nextMeta.default_club); const nextDashboard = await api<Json>(`/api/v1/dashboard?club_id=${clubId}&business_date=${businessDate}`); setDashboard(nextDashboard); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setLoading(false); } }, [clubId, businessDate]);
   useEffect(() => { void loadCore(); }, [loadCore]);
 
-  const loadData = useCallback(async () => { try { if (section === "runs") { const result = await api<Json>(`/api/v1/runs?club_id=${clubId}&page_size=50`); setData((old: Json) => ({ ...old, runs: result.items })); if (result.items[0]) { const detail = await api<Json>(`/api/v1/runs/${result.items[0].id}`); setData((old: Json) => ({ ...old, runDetail: detail })); } } else if (section === "content") { const [result, editions, configuration, detail] = await Promise.all([api<Json>(`/api/v1/stories?club_id=${clubId}&scope=${storyScope}&page_size=50`), api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}`), api<Json>("/api/v1/config"), selectedStoryId ? api<Json>(`/api/v1/stories/${selectedStoryId}`) : Promise.resolve(null)]); setData((old: Json) => ({ ...old, stories: result.items, contentEditions: editions, contentConfig: configuration, storyDetail: detail })); } else if (section === "editions") { const rows = await api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}`); setData((old: Json) => ({ ...old, editions: rows })); } else if (section === "wechat") { const [publications, editions] = await Promise.all([api<Json[]>(`/api/v1/publications?club_id=${clubId}&business_date=${businessDate}`), api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}`)]); setData((old: Json) => ({ ...old, publications, editions })); } else if (section === "sources") { const value = await api<Json>(`/api/v1/sources?club_id=${clubId}`); setData((old: Json) => ({ ...old, sources: value })); } else if (section === "transfers") { const value = await api<Json>(`/api/v1/transfers?club_id=${clubId}`); setData((old: Json) => ({ ...old, transfers: value })); } else if (section === "matches") { const value = await api<Json>(`/api/v1/matches?club_id=${clubId}`); setData((old: Json) => ({ ...old, matches: value })); } else if (section === "quality") { const value = await api<Json>(`/api/v1/quality?club_id=${clubId}`); setData((old: Json) => ({ ...old, quality: value })); } else if (section === "config") { const value = await api<Json>("/api/v1/config"); setData((old: Json) => ({ ...old, config: value })); } else if (section === "operations") { const [result, runtime] = await Promise.all([api<Json>("/api/v1/operations?page_size=50"), api<Json>(`/api/v1/runtime?club_id=${clubId}&business_date=${businessDate}`)]); setData((old: Json) => ({ ...old, operations: result.items, runtime })); } } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } }, [section, clubId, businessDate, storyScope, selectedStoryId]);
+  const loadData = useCallback(async () => { try { if (section === "runs") { const result = await api<Json>(`/api/v1/runs?club_id=${clubId}&page_size=50`); setData((old: Json) => ({ ...old, runs: result.items })); if (result.items[0]) { const detail = await api<Json>(`/api/v1/runs/${result.items[0].id}`); setData((old: Json) => ({ ...old, runDetail: detail })); } } else if (section === "content") { const [result, editions, configuration, detail] = await Promise.all([api<Json>(`/api/v1/stories?club_id=${clubId}&scope=${storyScope}&page_size=50`), api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}`), api<Json>("/api/v1/config"), selectedStoryId ? api<Json>(`/api/v1/stories/${selectedStoryId}`) : Promise.resolve(null)]); setData((old: Json) => ({ ...old, stories: result.items, contentEditions: editions, contentConfig: configuration, storyDetail: detail })); } else if (section === "editions") { const rows = await api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}`); setData((old: Json) => ({ ...old, editions: rows })); } else if (section === "wechat") { const [publications, editions] = await Promise.all([api<Json[]>(`/api/v1/publications?club_id=${clubId}&business_date=${businessDate}`), api<Json[]>(`/api/v1/editions?club_id=${clubId}&business_date=${businessDate}&include_wechat_review=true`)]); setData((old: Json) => ({ ...old, publications, editions })); } else if (section === "sources") { const value = await api<Json>(`/api/v1/sources?club_id=${clubId}`); setData((old: Json) => ({ ...old, sources: value })); } else if (section === "transfers") { const value = await api<Json>(`/api/v1/transfers?club_id=${clubId}`); setData((old: Json) => ({ ...old, transfers: value })); } else if (section === "matches") { const value = await api<Json>(`/api/v1/matches?club_id=${clubId}`); setData((old: Json) => ({ ...old, matches: value })); } else if (section === "quality") { const value = await api<Json>(`/api/v1/quality?club_id=${clubId}`); setData((old: Json) => ({ ...old, quality: value })); } else if (section === "config") { const value = await api<Json>("/api/v1/config"); setData((old: Json) => ({ ...old, config: value })); } else if (section === "operations") { const [result, runtime] = await Promise.all([api<Json>("/api/v1/operations?page_size=50"), api<Json>(`/api/v1/runtime?club_id=${clubId}&business_date=${businessDate}`)]); setData((old: Json) => ({ ...old, operations: result.items, runtime })); } } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } }, [section, clubId, businessDate, storyScope, selectedStoryId]);
   useEffect(() => { void loadData(); }, [loadData]);
   const refresh = useCallback(async () => { await loadCore(); await loadData(); }, [loadCore, loadData]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 
   const openOperation = useCallback((id: string, params?: Json) => { const capability = meta?.operations?.find((item: Json) => item.id === id); if (!capability) return; setDialog({ ...capability, initial: params ?? {} }); }, [meta]);
   async function submitOperation(payload: Json) { try { const idempotency = `${payload.operation_id}:${payload.club_id}:${payload.business_date}:${Date.now()}`; const operation = await api<Json>("/api/v1/operations", { method: "POST", headers: { "Idempotency-Key": idempotency }, body: JSON.stringify(payload) }); setDialog(null); setToast(`已加入操作队列 · ${shortId(operation.id)}`); setTimeout(() => setToast(""), 3500); await loadCore(); await loadData(); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } }
@@ -220,8 +303,15 @@ export default function Home() {
   async function selectEdition(id: string) { const value = await api<Json>(`/api/v1/editions/${id}`); setData((old: Json) => ({ ...old, editionDetail: value })); }
 
   return <main className="app-shell">
-    <aside className="sidebar"><div className="brand"><div>IN</div><span><strong>INTER NEWS</strong><small>Editorial Intelligence</small></span></div><nav>{sections.map(item => <button className={section === item.id ? "active" : ""} key={item.id} onClick={() => setSection(item.id)}><i>{item.glyph}</i><span>{item.label}</span></button>)}</nav><div className="sidebar-foot"><Status value={error ? "offline" : "connected"} /><small>v{meta?.version ?? "…"} · DB {meta?.database_revision ?? "…"}</small></div></aside>
+    <aside className="sidebar"><div className="brand"><div>IN</div><span><strong>INTER NEWS</strong><small>Editorial Intelligence</small></span></div><nav>{sections.map(item => <button className={section === item.id ? "active" : ""} key={item.id} onClick={() => setSection(item.id)} aria-label={item.label}><i>{item.glyph}</i><span>{item.label}</span></button>)}</nav><div className="sidebar-foot"><Status value={error ? "offline" : "connected"} /><small>v{meta?.version ?? "…"} · DB {meta?.database_revision ?? "…"}</small></div></aside>
     <section className="main-area"><header className="topbar"><div><p className="eyebrow">{sections.find(item => item.id === section)?.label}</p><h1>{section === "overview" ? "编辑生产驾驶舱" : sections.find(item => item.id === section)?.label}</h1></div><div className="filters"><label>俱乐部<select value={clubId} onChange={event => setClubId(event.target.value)}>{(meta?.clubs ?? [{ id: "inter", name: { zh: "国际米兰" } }]).map((club: Json) => <option value={club.id} key={club.id}>{club.name.zh}</option>)}</select></label><label>业务日期<input type="date" value={businessDate} onChange={event => setBusinessDate(event.target.value)} /></label><button className="icon-button" onClick={() => void refresh()} aria-label="刷新">↻</button></div></header>{meta?.known_limits?.length && <div className="limit-banner"><strong>运行边界</strong><span>{meta.known_limits[0]}</span><button onClick={() => setSection("config")}>查看全部</button></div>}
+      {dashboard?.delivery_recovery?.length > 0 && <section className="warning-box" aria-label="草稿自动恢复状态">
+        {dashboard?.delivery_recovery?.map((row: Json) => <div key={row.id} role={row.result?.recovery?.needs_attention ? "alert" : "status"}>
+          <strong>{row.business_date} · {shortId(row.parameters?.edition_id)} · {row.result?.recovery?.needs_attention ? "草稿投递需要处理" : row.result?.recovery?.in_progress ? "草稿正在处理，已登记中断恢复" : "草稿等待自动恢复"}</strong>
+          <p>{row.result?.recovery?.in_progress ? "正在审稿、上传或回读验收，中断后将自动继续。" : row.result?.recovery?.next_at ? `已补推 ${row.result.recovery.attempts} 次，下一次 ${fmtTime(row.result.recovery.next_at)}` : row.error_message}</p>
+          <button onClick={() => setSection("operations")}>查看补推记录</button>
+        </div>)}
+      </section>}
       <div className="content-area">{loading ? <div className="loading">正在连接本地新闻平台…</div> : error ? <div className="error-state"><strong>控制台无法连接本地 API</strong><p>{error}</p><button onClick={() => void refresh()}>重试</button></div> : section === "overview" ? <Overview dashboard={dashboard} meta={meta} onRun={() => openOperation("pipeline.run")} onNavigate={setSection} /> : section === "runs" ? <Runs runs={data.runs ?? []} selected={data.runDetail ?? null} onSelect={selectRun} meta={meta} /> : section === "content" ? <Content stories={data.stories ?? []} selected={data.storyDetail ?? null} onSelect={selectStory} onAction={openOperation} scope={storyScope} onScopeChange={setStoryScope} businessDate={businessDate} editorial={data.contentConfig?.effective?.editorial} ranking={data.contentConfig?.effective?.ranking} edition={data.contentEditions?.[0]} /> : section === "editions" ? <Editions editions={data.editions ?? []} selected={data.editionDetail ?? null} onSelect={selectEdition} onAction={openOperation} /> : section === "wechat" ? <WechatDrafts publications={data.publications ?? []} editions={data.editions ?? []} onAction={openOperation} /> : section === "sources" ? <Sources data={data.sources ?? null} onAction={openOperation} /> : section === "transfers" ? <Transfers data={data.transfers ?? null} /> : section === "matches" ? <Matches data={data.matches ?? null} onAction={openOperation} /> : section === "quality" ? <Quality data={data.quality ?? null} onAction={openOperation} /> : section === "config" ? <ConfigView data={data.config ?? null} /> : <Operations operations={data.operations ?? []} meta={meta} runtime={data.runtime ?? null} onAction={openOperation} />}</div>
     </section>{dialog && <OperationDialog capability={dialog} clubId={clubId} businessDate={businessDate} onClose={() => setDialog(null)} onSubmit={submitOperation} />}{toast && <div className="toast">✓ {toast}</div>}
   </main>;
