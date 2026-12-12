@@ -27,6 +27,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | [architecture.md](architecture.md) | 系统架构、14 节点主链路、数据流与实现边界 |
+| [公众号栏目与首月选题](design/wechat-columns.md) | 蓝黑故事、高光时刻等栏目提案 · [16 个选题与原文](design/wechat-columns-sources.md) · [七份本地样刊](design/wechat-columns-preview.html) · [采编工作单](templates/wechat-column-brief.md) |
 | [编辑工作台产品计划](design/editorial-workbench-product-plan.md) | 2026-10-10 用户目标、排序操作、采集分组/社交/球迷风格设计与分步验收 |
 | [design/modular-editorial-platform.md](design/modular-editorial-platform.md) | 模块化、情境化足球新闻平台详细设计（Phase 11～17） |
 | [design/ui-management-console-remediation-plan.md](design/ui-management-console-remediation-plan.md) | UI 管理控制台整改方案（已实现基线 + 规划增强） |

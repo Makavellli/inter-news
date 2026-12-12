@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>梅阿查信使 · 栏目样刊</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#edf0f4;color:#0c2246;font:15px/1.65 "Microsoft YaHei","PingFang SC",sans-serif}
+button,select {font:inherit;color:inherit;cursor:pointer}
+a {color:#0757b8;text-underline-offset:4px}
+a:focus-visible,button:focus-visible,select:focus-visible {outline:3px solid #c28b2c;outline-offset:3px}
+header {background:#071d49;color:white;border-bottom:3px solid #d1b57a}
+.top {max-width:1150px;margin:auto;display:flex;align-items:center;gap:14px;padding:20px 26px}
+.mark {padding:3px 9px;border:1px solid #d1b57a;color:#efd398;font:italic bold 23px Georgia,serif}
+.top h1 {font-size:18px;margin:0;letter-spacing:2px}
+.top small {color:#c0cde3;letter-spacing:2px}
+.tag {margin-left:auto;color:#e7d6b4;font-size:13px}
+main {display:grid;grid-template-columns:214px minmax(0,1fr) 270px;gap:30px;align-items:start;max-width:1150px;margin:32px auto;padding:0 26px 74px}
+nav,.notes {position:sticky;top:24px}
+h2,h3,p {margin:0}
+nav h2,.notes h2 {font-size:14px;letter-spacing:1px}
+nav h2 {padding:4px 0 12px;border-bottom:1px solid #b4c1d1}
+nav a {display:block;margin-top:5px;padding:10px 10px 10px 14px;text-decoration:none;border-left:3px solid transparent;color:#172e52}
+nav a:hover {background:#e0e7f0}
+nav a[aria-current] {background:white;border-color:#0757b8;box-shadow:0 4px 14px #2338590b}
+nav b {font-size:16px}
+nav small {display:block;color:#596a81;font-size:12px;margin-top:3px}
+nav .split {border-top:1px solid #c7d0db;margin-top:14px;padding-top:14px;color:#617088;font-size:12px}
+.navno {font:13px Georgia;color:#59769e;margin-right:8px}
+.toolbar {display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:13px;color:#50617c;padding:0 0 14px}
+.preview {min-width:0;max-width:100%;width:390px;margin:auto;margin-top:0}
+select,button {background:white;padding:5px 10px;border:1px solid #bac6d6;border-radius:5px;font-size:13px}
+button:hover,select:hover {border-color:#0757b8}
+#copy {background:#0757b8;color:white;border-color:#0757b8;padding:6px 13px}
+#copy:hover {background:#093c83}
+#status:not(:empty) {font-size:13px;color:#07579c;margin:0 0 12px}
+#paper {box-shadow:0 16px 48px #142f5314,0 1px 4px #0d264d12}
+.notes {padding-top:6px}
+.notes h2 {padding-bottom:10px;border-bottom:1px solid #b4c1d1}
+.notes h3 {font-size:13px;color:#58697f;font-weight:500;margin:19px 0 5px}
+.notes p {font-size:14px;line-height:1.85}
+.notes a {font-size:13px;display:block;padding:6px 0;text-decoration:none;border-bottom:1px solid #d5dde6}
+.notes a::after {content:" ↗"}
+.notes a:hover {text-decoration:underline}
+.notes .tip {font-size:12px;color:#576881;margin-top:22px}
+.notes em {font-style:normal;font-weight:bold;color:#0757b8}
+@media(max-width:970px) {
+  main {grid-template-columns:190px minmax(0,1fr);max-width:780px;gap:24px}
+  .notes {grid-column:2;position:static;max-width:440px;margin:auto}
+}
+@media(max-width:700px) {
+  .top {padding:12px 14px;gap:9px}
+  .top h1 {font-size:15px;letter-spacing:1px}
+  .top small,.navno,nav h2,nav .split,nav small {display:none}
+  .tag {font-size:11px}
+  .mark {font-size:18px}
+  main {display:block;margin:0 auto;padding:0 0 30px}
+  nav {position:static;display:flex;flex-wrap:wrap;justify-content:center;padding:10px 5px;gap:4px}
+  nav a {border:none;margin:0;padding:6px 7px;border-radius:4px;line-height:1.3}
+  nav b {font-size:13px}
+  nav a[aria-current] {background:#071d49;color:white}
+  .toolbar {padding:4px 10px 13px}
+  .toolbar label {display:none}
+  .toolbar {justify-content:flex-end}
+  .notes {padding:24px 18px}
+  #status {padding:0 12px}
+}
+@media print {
+  body {background:#fff;print-color-adjust:exact}
+  header,nav,.notes,.toolbar,#status {display:none}
+  main {display:block;margin:0;padding:0}
+  #paper {box-shadow:none}
+  .cut,.board,.source,.letter,.folio,p {break-inside:avoid}
+}
+
+/* 正文只依赖单栏文字、边线与底色，窄屏和打印共用同一份内容。 */
+.sheet {background:#f5f1e8;padding:0 6px 6px;overflow-wrap:anywhere;font:16px/1.9 "Microsoft YaHei","PingFang SC",sans-serif;color:#222e41}
+.sheet p {margin:0 0 15px}
+.sheet h2 {font-size:22px;line-height:1.48;color:#101c32;margin:8px 0 12px;text-wrap:balance}
+.sheet h3 {font-size:17px;line-height:1.55;color:#071d49;margin:16px 0 8px}
+.sheet .text {padding:20px 16px 5px;background:#fff}
+.sheet .small {font-size:12px;line-height:1.65;color:#52627a;letter-spacing:.3px}
+.sheet .eyebrow {font-size:12px;line-height:1.65;letter-spacing:2px;color:#0757b8;font-weight:bold}
+.sheet .chapter {background:#071d49;color:#fff;border-bottom:4px solid #d1b57a;padding:22px 16px 20px;text-align:center}
+.chapter .kicker {font:12px/1.5 Georgia,serif;letter-spacing:3px;color:#edd2a0}
+.chapter .name {font-size:27px;font-weight:bold;letter-spacing:3px;line-height:1.5;margin:6px 0}
+.chapter .sub {font-size:12px;color:#d1dcef;line-height:1.65;letter-spacing:1px}
+.sheet .bar {background:#0757b8;border-top:3px solid #071d49;height:7px;font-size:0;line-height:0}
+.sheet .folio {margin:18px 0;background:#fbf7ee;border-top:2px solid #b3955d;border-bottom:1px solid #cebb93;text-align:center;padding:10px 8px 13px}
+.folio .digits {font:bold 56px/1.15 Georgia,serif;letter-spacing:1px;color:#071d49}
+.folio .serial {font:bold 11px/1.65 Georgia,serif;color:#715324;letter-spacing:2px}
+.folio .stitch {border-top:1px dashed #c9b588;margin:8px 0 9px}
+.sheet .byline {font:13px/1.6 Georgia,serif;letter-spacing:1.5px;color:#715324}
+.sheet .voice {padding:4px 0 4px 14px;border-left:3px solid #0757b8;margin:18px 0;font-weight:bold;color:#071d49;line-height:1.85}
+.sheet .question {padding:14px 0 0;border-top:1px dashed #d4c6ac;color:#0757b8;font-size:15px;font-weight:bold}
+.sheet .source {background:#fbf8f2;border:1px solid #e7e0d2;padding:10px 12px;color:#0757b8;border-radius:7px;font-size:12px;line-height:1.8;margin:16px 0}
+.source b {color:#071d49}
+.sheet .board {background:#071d49;color:#fff;padding:17px 8px 18px;text-align:center;margin:16px 0 19px;border-bottom:4px solid #0757b8}
+.board .line {font-size:13px;line-height:1.8;letter-spacing:1px;color:#e7d3a8}
+.board .score {font:bold 41px/1.3 Georgia,serif;letter-spacing:2px}
+.board .teams {font-size:15px;letter-spacing:1px}
+.sheet .cut {border-top:1px solid #d6dfe9;margin:15px 0;padding:12px 0 0}
+.sheet .clock {display:inline-block;vertical-align:middle;background:#071d49;color:#fae0a7;border-radius:3px;font:bold 15px/1.6 Georgia,serif;padding:1px 8px;margin-right:8px}
+.sheet .glyph {margin:6px 0 8px;font:bold 31px/1.3 Georgia,serif;letter-spacing:4px;color:#071d49}
+.sheet .clause {margin:18px 0 6px;padding:12px 14px;background:#eff5fc;border-left:3px solid #0757b8}
+.sheet .clause strong {font-size:18px;display:block;margin:3px 0;color:#071d49}
+.sheet .summary {background:#f8f5ee;padding:14px 16px;color:#071d49;line-height:1.8;font-size:15px}
+.sheet .num {display:inline-block;text-align:center;font-size:12px;border-radius:50%;border:1px solid #c5a05e;color:#071d49;width:36px;line-height:34px;margin-right:10px;font-weight:bold}
+.sheet .topic {font-size:12px;color:#071d49;padding:4px 8px;background:#f3efe5;border-radius:4px;font-weight:bold}
+.sheet .letter {margin:22px 0 14px;padding-top:18px;border-top:2px solid #c8a567}
+.sheet .sign {text-align:center;margin-top:5px;padding:16px 0 19px;border-top:3px solid #071d49;color:#111318;font-size:22px;font-weight:bold}
+.sheet .blue {color:#0757b8}
+.sheet .star {font-size:15px;color:#b39252}
+</style>
+</head>
+<body>
+<header><div class="top"><span class="mark">M</span><h1>梅阿查信使</h1><small>MEAZZA POST</small><span class="tag">栏目样刊　/　内部试排</span></div></header>
+<main>
+<nav aria-label="选择样刊">
+  <h2>栏目选读</h2>
+  <a href="#story"><span class="navno">01</span><b>蓝黑故事</b><small>萨内蒂的第一个下午</small></a>
+  <a href="#moment"><span class="navno">02</span><b>高光时刻</b><small>阿德里亚诺的补时头球</small></a>
+  <a href="#object"><span class="navno">03</span><b>一物一史</b><small>队徽里的字母</small></a>
+  <a href="#night"><span class="navno">04</span><b>蓝黑夜班</b><small>欧冠半决赛的加时夜</small></a>
+  <a href="#desk"><span class="navno">05</span><b>蓝黑情报局</b><small>三份租借公告对读</small></a>
+  <p class="split">嵌入《梅阿查来信》</p>
+  <a href="#letter"><span class="navno">06</span><b>信尾 · 故事</b><small>11 月 30 日　克鲁斯</small></a>
+  <a href="#insert"><span class="navno">07</span><b>信尾 · 高光</b><small>12 月 12 日　米兰德比</small></a>
+</nav>
+<div class="preview">
+  <div class="toolbar">
+    <label>宽度 <select id="width" aria-label="阅读宽度"><option>320</option><option>375</option><option selected>390</option><option>430</option></select> px</label>
+    <div>
+      <button type="button" id="tail" hidden>只复制信尾</button>
+      <button type="button" id="copy">复制正文</button>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+  <div id="paper"><noscript>请在浏览器中启用 JavaScript 以切换本地样刊。</noscript></div>
+</div>
+<aside class="notes">
+  <h2>编辑手记</h2>
+  <div id="context"></div>
+  <p class="tip">历史比赛和日报期次分开标注。复制保留可见出处，编辑手记仅供核稿。粘贴后仍需核对排版与素材权限，未上传微信。</p>
+</aside>
+</main>
+
+<template id="story">
+  <section class="sheet">
+    <section class="chapter">
+      <section class="kicker">MEAZZA POST　/　1908</section>
+      <section class="name">蓝黑故事</section>
+      <section class="sub">1908档案　·　人物第 01 期</section>
+    </section>
+    <section class="text">
+      <section class="byline">JAVIER ZANETTI　/　1995</section>
+      <h2>萨内蒂最喜欢的那一天，<br>进球的是别人</h2>
+      <p>要从萨内蒂的 858 场国米比赛里挑一天，你会挑哪天？</p>
+      <p>队长自己挑了第一场。那天，圣西罗为一脚任意球欢呼，踢球的人叫罗伯托·卡洛斯。</p>
+      <section class="folio">
+        <section class="serial">SAN SIRO　·　27 AUG 1995</section>
+        <section class="digits">4</section>
+        <section class="small">哈维尔·萨内蒂　/　首发</section>
+        <section class="stitch"></section>
+        <section class="small">意甲首轮　　国际米兰　1 – 0　维琴察</section>
+      </section>
+      <p>1995 年 8 月 27 日，意甲新赛季揭幕。刚从班菲尔德来到米兰的萨内蒂，22 岁，身穿 4 号。对面是刚升上来的维琴察。</p>
+      <p>第 52 分钟，卡洛斯用一脚任意球攻破了蒙迪尼把守的球门。那也是个刚到米兰的新人。一个人的名字写进了进球栏，另一个人的名字，得去首发名单里找。</p>
+      <section class="voice">
+        <section class="eyebrow">三十年后　/　萨内蒂的回忆</section>
+        他在国米官网专访里说，最喜欢的依然是首秀那天。当时的他哪里想得到，自己会为国米踢上 858 场。
+      </section>
+      <p>同一次采访里，萨内蒂也谈到了队长袖标。说起戴袖标的十五年，他记得那些先于他戴过袖标的人，也记得自己有多看重陪在队友身边这件事。</p>
+      <p>再翻回那张首发名单，读到 4 号时，试着先把“队长”两个字拿掉。那天下午，圣西罗刚刚认识哈维尔·萨内蒂。</p>
+      <p class="question">你最早记住 4 号，是在哪一场球？</p>
+      <section class="source"><b>资料与采访　</b>国际米兰官网 · 萨内蒂首秀三十周年专访、首秀回顾及比赛名单</section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>独立人物篇。</em> 先给球迷一个选择，再用第一场的名单回答。4 号和 858 场是全篇的两条线。</p>
+    <h3>分享摘要</h3><p>一张 1995 年的首发名单，两个刚到米兰的年轻人。三十年后，萨内蒂仍把那天下午放在第一位。</p>
+    <h3>版式与核稿</h3><p>球衣号用可编辑文字排印。人物回忆为转述，留出采访署名。858 场是国米出场总数。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/news/javier-zanetti-30-years-inter-interview-fans">国米 · 首秀三十周年专访</a>
+    <a href="https://www.inter.it/en/news/2020-08-27-zanetti-debut-inter-vicenza-1995">国米 · 赛果、名单和进球时间</a>
+    <a href="https://www.inter.it/en/news/30-years-on-remembering-javier-zanettis-debut-with-inter-a-nerazzurri-story">国米 · 首秀前后的故事</a>
+  </aside>
+</template>
+
+<template id="moment">
+  <section class="sheet">
+    <section class="bar"></section>
+    <section class="text">
+      <section class="eyebrow">1908档案　/　高光时刻　01</section>
+      <h2>阿德里亚诺头球绝杀前，谁赢得了那个角球？</h2>
+      <section class="small">经典回看　·　2005/06 赛季意甲　·　米兰德比</section>
+      <section class="board">
+        <section class="line">终场　/　圣西罗</section>
+        <section class="score">3 – 2</section>
+        <section class="teams">国际米兰　　AC米兰</section>
+      </section>
+      <p>把那记头球往前倒一点。球还在地面上，克鲁斯起脚，挡住他的是卡卡。</p>
+      <section class="cut">
+        <span class="clock">2 – 2</span><strong>终场前，又平了</strong>
+        <p>皮尔洛从右侧送出任意球，斯塔姆头球扳平。蓝黑军团第二次被追上。</p>
+      </section>
+      <section class="cut">
+        <span class="clock">补时</span><strong>角球从左边来</strong>
+        <p>克鲁斯的射门被卡卡挡出，国米赢得左侧角球。贝隆来开。禁区里，穿着红黑球衣的维耶里也跳了起来。</p>
+      </section>
+      <section class="cut">
+        <span class="clock">3 – 2</span><strong>阿德里亚诺，头球！</strong>
+        <p>阿德里亚诺跳得更高。这是他当晚的第二个进球。先用点球开场，再用头球收尾，国米终于又赢下了德比。</p>
+      </section>
+      <p>球进了，记录员还得再记一笔。阿德里亚诺脱衣庆祝，黄牌一张。</p>
+      <p class="small">北京时间 2005 年 12 月 12 日 03:30 开球<br>米兰当地 12 月 11 日 20:30</p>
+      <section class="source"><b>回放依据　</b>国际米兰官网 · 德比逐分钟记录、阿德里亚诺回顾及 Inter TV 集锦说明</section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>独立经典回看。</em> 先揭晓结果，悬念留给进球之前的那一脚。文字就能读懂整个回合。</p>
+    <h3>分享摘要</h3><p>斯塔姆刚刚扳平。国米再等来一次角球，贝隆走到左侧，维耶里也在禁区里。</p>
+    <h3>版式与核稿</h3><p>官网逐分钟记录与集锦简介的具体分钟有分歧，只写终场前和补时。本篇与信尾高光用同一组材料，实际只选一版。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/match_center/3550/inter-milan">国米 · 德比逐分钟记录</a>
+    <a href="https://www.inter.it/en/news/adriano-inter-milan-2005-internazionale-morning-club-podcast">国米 · 阿德里亚诺回顾</a>
+    <a href="https://www.inter.it/en/inter-tv/0_gps02twr">Inter TV · 德比集锦说明</a>
+  </aside>
+</template>
+
+<template id="object">
+  <section class="sheet">
+    <section class="bar"></section>
+    <section class="text">
+      <section class="byline">1908档案　/　一物一史　01</section>
+      <h2>从 FCIM 到 IM，<br>队徽留下了哪两个字母？</h2>
+      <p>翻出一件老球衣，再低头看看手机里的国米队徽。要是想找出藏在圆圈里的字母，这两回得花的时间，大概很不一样。</p>
+      <section class="folio">
+        <section class="serial">1908　/　最早的一版</section>
+        <section class="glyph">F C I M</section>
+        <section class="small">Foot-Ball Club Internazionale Milano</section>
+      </section>
+      <p>1908 年 3 月 9 日，米兰的钟表餐厅。乔治·穆贾尼给新俱乐部设计的标志，把四个字母交叠在金色底子上，外面围着蓝黑两道同心圆。</p>
+      <section class="folio">
+        <section class="serial">2021　/　为小屏幕做减法</section>
+        <section class="glyph">I M</section>
+        <section class="small">Internazionale　·　Milano</section>
+      </section>
+      <p>到了 2021 年，新版留下了 I 和 M。国米在设计说明里特别提到，当队徽出现在越来越小的屏幕上，读得清很重要。</p>
+      <p>再念一遍这两个词。一个是“国际”，一个是“米兰”。一个把名字往世界打开，一个把它留在这座城里。</p>
+      <p class="question">你第一件蓝黑球衣上，绣的是哪一版？</p>
+      <section class="source"><b>资料　</b>国际米兰官网 · 队徽演变史、2021 年新版设计说明。文中字母仅作排印对照。</section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>独立文化短篇。</em> 用同一字号、同一位置排两张年代签，读者能直接比较两组字母。</p>
+    <h3>分享摘要</h3><p>从米兰的一家餐厅到手机上的一个小图标，来认一认蓝黑圆圈里的字母。</p>
+    <h3>版式与核稿</h3><p>只选取两个年份。原始设计和俱乐部解释都有出处，结尾的联想留在作者叙述里。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/news/2021-03-27-history-inter-crest">国米 · 历代队徽</a>
+    <a href="https://www.inter.it/en/news/2021-03-30-characteristics-new-inter-logo">国米 · 新版设计说明</a>
+  </aside>
+</template>
+
+<template id="night">
+  <section class="sheet">
+    <section class="chapter">
+      <section class="kicker">MEAZZA POST　/　FULL TIME</section>
+      <section class="name">蓝黑夜班</section>
+      <section class="sub">经典回看　·　2024/25 欧冠半决赛次回合</section>
+    </section>
+    <section class="text">
+      <h2>加时过关，<br>国米再进欧冠决赛</h2>
+      <p class="small">北京时间 2025 年 5 月 7 日 03:00 开球</p>
+      <section class="board">
+        <section class="teams">国际米兰　　巴塞罗那</section>
+        <section class="score">4 – 3</section>
+        <section class="line">加时结束　·　总比分 7 比 6</section>
+      </section>
+      <p>半场 2 比 0，终场前却成了 2 比 3。拉菲尼亚把巴萨送到决赛门口，最后几分钟，轮到国米的中卫去抢点了。</p>
+      <section class="eyebrow">高光时刻　/　最后三幕</section>
+      <section class="cut"><span class="clock">90+3′</span>邓弗里斯抢下球传中，阿切尔比赶在阿劳霍身前，右脚把球送进球网。3 比 3，比赛还有加时。</section>
+      <section class="cut"><span class="clock">99′</span>塔雷米回做，弗拉泰西左脚打进反超的一球。这回，追比分的换成了巴萨。</section>
+      <section class="cut"><span class="clock">114′</span>亚马尔起脚，索默扑出。记住前面两个进球，也别忘了这一扑。</section>
+      <section class="voice">
+        <section class="eyebrow">赛后声音　/　弗拉泰西</section>
+        他赛后告诉国米官网，热身时他望着球门后的围栏，心里就在想，今晚会不会发生点什么。
+      </section>
+      <section class="source"><b>战报与回放　</b>欧足联、国际米兰官网、Inter TV<br><b>采访　</b>国际米兰官网 · 弗拉泰西赛后专访</section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>比赛结束后的短版。</em> 本场结果和总比分分行。下面只留两个进球、一次扑救和一个当事人的小细节。</p>
+    <h3>分享摘要</h3><p>阿切尔比把比赛扳进加时，弗拉泰西反超。第 114 分钟，还有索默。</p>
+    <h3>版式与核稿</h3><p>两份战报对拉菲尼亚的进球分钟记载不同，正文只写终场前。赛后声音保留原访谈的语气。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.uefa.com/uefachampionsleague/news/0299-1db1e0d054c8-02dafe0b7237-1000--inter-4-3-barcelona-aet-agg-7-6-davide-frattesi-settles-/">欧足联 · 事件与总比分</a>
+    <a href="https://www.inter.it/en/news/inter-barcelona-champions-league-24-25">国米 · 战报及塔雷米回做</a>
+    <a href="https://www.inter.it/en/match_center/5312">国米 · 场次与开球时间</a>
+    <a href="https://www.inter.it/en/inter-tv/0_0iarvv5i">Inter TV · 扳平球说明</a>
+    <a href="https://www.inter.it/en/news/frattesi-interview-inter-barcelona-champions-league">国米 · 弗拉泰西专访</a>
+  </aside>
+</template>
+
+<template id="desk">
+  <section class="sheet">
+    <section class="bar"></section>
+    <section class="text">
+      <section class="eyebrow">蓝黑情报局　/　读懂公告</section>
+      <h2>同样写着“租借”，一定得买吗？</h2>
+      <p class="small">旧案对照　·　2023 年夏窗　·　日期按官网原文</p>
+      <p>看国米的转会公告，读到“租借”先别停。再往后看几个词，才知道俱乐部到底有没有选择。</p>
+      <section class="clause">
+        <section class="small">7 月 6 日　/　弗拉泰西</section>
+        <strong>有买断义务</strong>
+        公告用了 obligation。租借之外，国米还承担买断义务。
+      </section>
+      <section class="clause">
+        <section class="small">8 月 10 日　/　奥代罗</section>
+        <strong>有买断选择权</strong>
+        这里用的是 option。国米有权选择买断，单凭这句话，还不能说一定会买。
+      </section>
+      <section class="clause">
+        <section class="small">8 月 15 日　/　卡洛斯·奥古斯托</section>
+        <strong>满足条件后必须买断</strong>
+        这一份两层意思都有。国米拥有选择权，一旦特定条件满足，买断就成为义务。
+      </section>
+      <h3>公告说到了哪一步？</h3>
+      <p>第三份公告没有列明具体门槛。是出场数、球队成绩，还是别的条件？只看这份公告，答案得先留白。</p>
+      <section class="source"><b>资料　</b>国际米兰官网 · 2023 年三份加盟公告，仅对照当时披露的条款</section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>旧案对读。</em> 每段先看球员，再看加粗的动词。读者不必在手机上来回滑动表格。</p>
+    <h3>分享摘要</h3><p>从弗拉泰西到奥代罗，转会公告里差一个词，俱乐部手里的选择就不一样。</p>
+    <h3>换成当日进展</h3><p>只写同一笔交易的新进展、上次状态和待核项。媒体说法署媒体与记者名，原文没写的金额、概率和期限不填。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/news/davide-frattesi-signs-for-inter">国米 · 弗拉泰西加盟公告</a>
+    <a href="https://www.inter.it/en/news/emil-audero-new-inter-player">国米 · 奥代罗加盟公告</a>
+    <a href="https://www.inter.it/en/news/carlos-augusto-new-inter-player">国米 · 卡洛斯·奥古斯托加盟公告</a>
+  </aside>
+</template>
+
+<template id="letter">
+  <section class="sheet">
+    <section class="chapter">
+      <section class="kicker">MEAZZA POST　/　2026.11.30</section>
+      <section class="name">梅阿查来信</section>
+      <section class="sub">蓝黑世界，每日送达。　·　节选</section>
+    </section>
+    <section class="summary">U23 客场带回一分，圣西罗给球迷准备了一本特别的护照。信的最后，回都灵看看克鲁斯。</section>
+    <section class="text">
+      <span class="num">01</span><span class="topic">U23 战报</span>
+      <h2>战平巴列塔，国米 U23 联赛 16 轮积 24 分</h2>
+      <p>客场的最后一段时间，富马加利和斯坦特都得到过机会。国米 U23 没能敲开巴列塔的球门，双方 0 比 0 收场。</p>
+      <section class="source"><b>来源　</b>国际米兰官网 · U23 战报</section>
+      <span class="num">02</span><span class="topic">蓝黑看台</span>
+      <h3>去圣西罗看球，还能集章</h3>
+      <p>主场对热那亚的特别赛日，Inter Club 会员走进球场，和两座奖杯合影。参加不同活动，还能在一本特制的球迷护照上盖章。</p>
+      <section class="source"><b>来源　</b>国际米兰官网 · 球迷俱乐部特别赛日报道</section>
+      <section class="letter">
+        <section class="eyebrow">1908档案　/　蓝黑故事</section>
+        <h2>训练结束了，<br>克鲁斯的任意球课才开始</h2>
+        <p>2003 年 11 月，国米客场挑战尤文。马丁斯被放倒，禁区边缘一个任意球。站出来的是胡利奥·克鲁斯。</p>
+        <p>据国米官网回顾，克鲁斯后来提起，大家都没想到他会主罚。可他常在训练结束后留下来，一脚一脚地练。</p>
+        <p>那晚，他右脚把球送进了布冯把守的大门。下半场，布冯扑出了他的一次射门，克鲁斯跟上补射，又进了。国米 3 比 1 从都灵带走胜利。</p>
+        <section class="source"><b>故事出处　</b>国际米兰官网 · Internazionale Morning Club 克鲁斯篇、比赛中心</section>
+      </section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>从当天消息读到老故事。</em> 11 月 30 日本地成稿中的三条材料重新编写。两条短讯之后换金线，故事不参与新闻编号。</p>
+    <h3>取舍</h3><p>原有克鲁斯回顾改写为信尾，保留加练和两次破门。其余同日稿件在样刊中省略。蓝黑看台只写球迷活动，保留将来征集读者来信的空间。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/news/barletta-inter-u23-serie-c-2026-27">国米 · U23 战报</a>
+    <a href="https://www.inter.it/en/news/inter-club-special-match-2026">国米 · 球迷赛日活动</a>
+    <a href="https://www.inter.it/en/news/cruz-inter-juventus-2003-podcast-internazionale-morning-club">国米 · 克鲁斯回顾</a>
+    <a href="https://www.inter.it/en/match_center/3402">国米 · 都灵一战记录</a>
+  </aside>
+</template>
+
+<template id="insert">
+  <section class="sheet">
+    <section class="chapter">
+      <section class="kicker">MEAZZA POST　/　2026.12.12</section>
+      <section class="name">梅阿查来信</section>
+      <section class="sub">蓝黑世界，每日送达。　·　节选</section>
+    </section>
+    <section class="summary">皮奥·埃斯波西托拿到意甲月度奖项，国米备战都灵。读到信尾，再看一回阿德里亚诺的头球。</section>
+    <section class="text">
+      <span class="num">01</span><span class="topic">球员动态</span>
+      <h2>皮奥·埃斯波西托当选意甲 11 月最佳新星</h2>
+      <p>对科莫，皮奥接斯彭斯传中，在门前打破僵局。到了贝加莫，他又在对亚特兰大的比赛里上演了帽子戏法。</p>
+      <section class="source"><b>来源　</b>国际米兰官网 · 月度最佳新星通告</section>
+      <span class="num">02</span><span class="topic">下一场</span>
+      <h3>主场迎都灵，球队在阿皮亚诺备战</h3>
+      <p>据国米训练简报，这场意甲第 15 轮比赛定于北京时间 12 月 13 日周日 22:00 开球。</p>
+      <section class="source"><b>来源　</b>国际米兰官网 · 训练简报</section>
+      <section class="letter">
+        <section class="eyebrow">高光时刻　/　经典回看</section>
+        <h2>贝隆开出角球，阿德里亚诺起跳</h2>
+        <section class="small">北京时间 2005 年 12 月 12 日　·　米兰德比</section>
+        <section class="board">
+          <section class="line">下半场补时　/　国际米兰 对 AC米兰</section>
+          <section class="score">2–2 → 3–2</section>
+        </section>
+        <p>克鲁斯的射门被卡卡挡出，国米拿到左侧角球。贝隆把球送到门前，维耶里已经跳了起来，阿德里亚诺比他更高。</p>
+        <p>一记头球，德比赢了。紧接着，阿德里亚诺脱下球衣庆祝，领到了一张黄牌。</p>
+        <section class="source"><b>回放依据　</b>国际米兰官网 · 比赛中心、阿德里亚诺回顾</section>
+      </section>
+    </section>
+  </section>
+  <aside>
+    <h3>怎么读</h3><p><em>同一记头球的信尾版。</em> 12 月 12 日本地成稿节选。先读完两条当期新闻，再把日期拨回 2005 年。</p>
+    <h3>和单篇相比</h3><p>用比分变化交代背景，留两段写动作和庆祝。集锦简介与比赛记录的分钟不同，省去精确时间。本版与独立篇只选其一。</p>
+    <h3>核对原文</h3>
+    <a href="https://www.inter.it/en/news/serie-a-pio-esposito-wins-novembers-rising-star-of-the-month-award">国米 · 11 月最佳新星</a>
+    <a href="https://www.inter.it/en/news/training-inter-11-december-2026">国米 · 对都灵备战简报</a>
+    <a href="https://www.inter.it/en/match_center/3550/inter-milan">国米 · 德比逐分钟记录</a>
+    <a href="https://www.inter.it/en/news/adriano-inter-milan-2005-internazionale-morning-club-podcast">国米 · 阿德里亚诺回顾</a>
+    <a href="https://www.inter.it/en/inter-tv/0_gps02twr">Inter TV · 德比集锦说明</a>
+  </aside>
+</template>
+
+<script>
+const paper = document.querySelector('#paper');
+const notice = document.querySelector('#status');
+const widthControl = document.querySelector('#width');
+const controls = [...document.querySelectorAll('nav a')];
+
+function showSample() {
+  const active = controls.find(item => item.hash === location.hash) || controls[0];
+  controls.forEach(item => {
+    if (item === active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
+  const content = document.getElementById(active.hash.slice(1)).content.cloneNode(true);
+  const sheet = content.querySelector('.sheet');
+  const notes = content.querySelector('aside');
+  const sign = document.createElement('section');
+  sign.className = 'sign';
+  sign.innerHTML = '<span class="star">★</span>　<span class="blue">Forza</span> Inter　<span class="star">★</span>';
+  sheet.append(sign);
+  paper.replaceChildren(sheet);
+  document.querySelector('#tail').hidden = !sheet.querySelector('.letter');
+  for (const link of notes.querySelectorAll('a')) {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+  document.querySelector('#context').replaceChildren(...notes.childNodes);
+  document.title = active.querySelector('b').textContent + ' · 梅阿查信使样刊';
+  notice.textContent = '';
+  window.scrollTo(0, 0);
+}
+
+widthControl.addEventListener('change', () => {
+  document.querySelector('.preview').style.width = widthControl.value + 'px';
+});
+window.addEventListener('hashchange', showSample);
+showSample();
+
+// 只将正文所需样式写入剪贴板。保留文字版，编辑器过滤样式后仍能阅读。
+function inlineArticle(sheet) {
+  const copy = sheet.cloneNode(true);
+  const originals = [sheet, ...sheet.querySelectorAll('*')];
+  const clones = [copy, ...copy.querySelectorAll('*')];
+  const styles = ['display', 'color', 'background-color', 'font-size', 'font-family',
+    'font-weight', 'line-height', 'text-align', 'letter-spacing', 'vertical-align',
+    'box-sizing', 'margin', 'padding', 'border-top', 'border-bottom', 'border-left',
+    'border-right', 'border-radius', 'overflow-wrap'];
+  originals.forEach((node, index) => {
+    if (node.tagName === 'BR') return;
+    const computed = getComputedStyle(node);
+    const dest = clones[index];
+    for (const name of styles) dest.style.setProperty(name, computed.getPropertyValue(name));
+    if (node.classList.contains('bar')) dest.style.height = computed.height;
+    if (node.classList.contains('num')) dest.style.width = computed.width;
+    dest.removeAttribute('class');
+  });
+  return copy.outerHTML;
+}
+
+async function copyArticle(selector, label) {
+  const sheet = paper.querySelector(selector);
+  try {
+    const payload = new ClipboardItem({
+      'text/plain': new Blob([sheet.innerText], {type: 'text/plain'}),
+      'text/html': new Blob([inlineArticle(sheet)], {type: 'text/html'})
+    });
+    await navigator.clipboard.write([payload]);
+    if (sheet.isConnected) notice.textContent = label + '与来源已复制。粘贴后请再预览。';
+  } catch {
+    if (!sheet.isConnected) return;
+    const range = document.createRange();
+    range.selectNodeContents(sheet);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    notice.textContent = '浏览器未允许直接复制。' + label + '已选中，请用系统复制功能。';
+  }
+}
+document.querySelector('#copy').addEventListener('click', () => copyArticle('.sheet', '正文'));
+document.querySelector('#tail').addEventListener('click', () => copyArticle('.letter', '信尾'));
+</script>
+</body>
+</html>
