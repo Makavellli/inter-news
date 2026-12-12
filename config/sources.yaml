@@ -27,6 +27,8 @@ sources:
     verification_status: verified
 
   - id: football_italia
+    # 2026-12-12：RSS 可达，但现有网页配置无适配器，所引许可未确认适用授权。
+    # 保留停用；技术与许可核查见 docs/dossiers/football_italia.md。
     club_id: inter
     name: Football Italia
     type: webpage

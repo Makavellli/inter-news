@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -69,10 +70,24 @@ def test_rss_adapter_parses_and_filters_by_since() -> None:
     assert all("100" not in (item.external_id or "") for item in result.items)
 
 
-def test_inter_official_adapter_list_and_detail() -> None:
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        {},
+        {"nowTrending": None},
+        {"nowTrending": {}},
+        {"nowTrending": {"articlesCollection": None}},
+        {"nowTrending": {"articlesCollection": {"items": None}}},
+    ],
+)
+def test_inter_official_adapter_list_and_detail(page: dict[str, Any] | None) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if str(request.url) == "https://www.inter.it/en/news":
-            return httpx.Response(200, text=_read("inter_list.html"))
+            html = _read("inter_list.html").replace(
+                '"pageProps":{', f'"pageProps":{{"page":{json.dumps(page)},', 1
+            )
+            return httpx.Response(200, text=html)
         return httpx.Response(200, text=_read("inter_detail.html"))
 
     source = SourceConfig(

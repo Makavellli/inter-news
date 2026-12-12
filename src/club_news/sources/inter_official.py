@@ -51,10 +51,10 @@ class InterOfficialSourceAdapter(SourceAdapter):
         candidates: list[Any] = []
         for bucket in ("newsCarousel", "moreNews"):
             candidates.extend(page_props.get(bucket) or [])
-        now_trending = (
-            page_props.get("page", {}).get("nowTrending", {}).get("articlesCollection", {})
-        )
-        candidates.extend(now_trending.get("items", []) or [])
+        page = page_props.get("page") or {}
+        now_trending = page.get("nowTrending") or {}
+        articles = now_trending.get("articlesCollection") or {}
+        candidates.extend(articles.get("items") or [])
 
         artifacts = [_artifact(list_response)]
         items: list[NewsItem] = []

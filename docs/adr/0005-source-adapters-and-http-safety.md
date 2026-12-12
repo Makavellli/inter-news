@@ -19,3 +19,7 @@
 
 - 优点：协议变化隔离在适配器内；失败可定位；证据可审计；离线测试通过注入 transport 完成。
 - 代价：适配器需要随站点结构变化维护；当前 `InterOfficialSourceAdapter` 绑定 `/en/news` 页面结构，站点改版时需要结构版本告警。
+
+## 2026-12-12 可选栏目空值处理
+
+官网列表中的 `page.nowTrending.articlesCollection.items` 是补充候选入口；任一级缺失或为 null 时视为无补充候选，不得阻止主列表的采集与详情验证。此修复不改变日期窗口、幂等身份及采集状态契约，无数据库迁移。Football Italia 的技术与许可检查见 [信源 Dossier](../dossiers/football_italia.md)，保持待核查且停用。
