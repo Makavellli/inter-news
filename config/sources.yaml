@@ -1,7 +1,7 @@
 schema_version: 1
 status: draft
 
-# 已通过 Source Dossier 验证并启用的信源：Inter Official + FCInterNews。
+# 技术验证并启用的信源；使用边界与用户接入决定见各 Source Dossier。
 sources:
   - id: inter_official_news
     club_id: inter
@@ -27,16 +27,17 @@ sources:
     verification_status: verified
 
   - id: football_italia
-    # 2026-12-12：RSS 可达，但现有网页配置无适配器，所引许可未确认适用授权。
-    # 保留停用；技术与许可核查见 docs/dossiers/football_italia.md。
+    # 2026-12-12：用户明确要求按非商用、注明来源方式接入；许可记录见 Dossier。
     club_id: inter
     name: Football Italia
-    type: webpage
-    roles: [reporting]
+    type: rss
+    homepage: https://football-italia.net/
+    feed_url: https://football-italia.net/category/teams/inter/feed/
+    roles: [reporting, discovery]
     priority: 75
     language: en
-    enabled: false
-    verification_status: pending
+    enabled: true
+    verification_status: verified
 
   - id: inter_web_search
     club_id: inter

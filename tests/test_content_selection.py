@@ -122,13 +122,14 @@ def test_cross_source_template_titles_need_matching_event_details(titles: tuple[
     assert len(_cluster(rows, ClusteringConfig(title_similarity_threshold=0.78))) == 2
 
 
+@pytest.mark.parametrize("publisher", ["fcinternews", "football_italia"])
 def test_configured_publisher_is_qualified_and_conflict_still_holds(
-    tmp_config_dir: Path, tmp_db_url: str
+    tmp_config_dir: Path, tmp_db_url: str, publisher: str
 ) -> None:
     factory = _seed(
         tmp_db_url,
         [
-            _item("fcinternews", "media", 'Player: "An important win"', "A direct interview."),
+            _item(publisher, "media", 'Player: "An important win"', "A direct interview."),
             _item("unknown", "unknown", "Unsupported report", "An unattributed claim."),
             _item(
                 "inter_official_news", "conflict", "Official statement", "Conflicting statement."
@@ -136,7 +137,7 @@ def test_configured_publisher_is_qualified_and_conflict_still_holds(
         ],
     )
     bundle = load_config(tmp_config_dir)
-    bundle.scoring.confidence.publisher_confidence = {"fcinternews": 0.60}
+    bundle.scoring.confidence.publisher_confidence = {publisher: 0.60}
     with factory() as session:
         cluster_stories(session, club_id="inter", rules=bundle.clustering)
         analyze_provenance(session, club_id="inter", reporters=bundle.reporters)
@@ -162,7 +163,7 @@ def test_configured_publisher_is_qualified_and_conflict_still_holds(
         media = next(row for row in decisions if row.confidence == 0.60)
         assert media.qualifier and media.publish_level == "brief"
         assert media.explanation["independent_origins"] == 0
-        assert media.explanation["publisher_confidence"] == {"fcinternews": 0.60}
+        assert media.explanation["publisher_confidence"] == {publisher: 0.60}
         assert sum(row.publish_level == "hold" for row in decisions) == 2
 
 

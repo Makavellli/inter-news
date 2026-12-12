@@ -1,7 +1,7 @@
 # Inter News 项目文档索引
 
 - 适用版本：`0.11.0`（Alembic `0020`）
-- 更新日期：2026-11-05
+- 更新日期：2026-12-12
 - 一句话：本文是仓库全部相关文档的入口；按读者与用途分组，先看「快速入门」再按需深入。
 
 > 文档状态约定：`已实现` 表示当前代码支持；`规划/Proposed` 表示设计候选，不代表功能已存在。文档自身标注为准。
@@ -61,6 +61,7 @@
 | [templates/source-dossier.md](templates/source-dossier.md) | Dossier 填写模板（ToS/robots/许可/抓取方式/验证日期） |
 | [dossiers/fcinternews.md](dossiers/fcinternews.md) | FCInterNews 合规档案 |
 | [dossiers/inter_official_news.md](dossiers/inter_official_news.md) | Inter Official Website 合规档案 |
+| [dossiers/football_italia.md](dossiers/football_italia.md) | Football Italia 国米 RSS、技术验证与用户接入决定 |
 
 ## 5. 部署、运维与排障
 

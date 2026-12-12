@@ -134,6 +134,7 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 
 - Inter 列表仅抓取单页，补漏依赖高频运行；Phase 10 观察期验证召回。
 - FCInterNews 全文保留为个人研究用途；商业化需联系编辑部。
+- Football Italia 已按用户明确指令启用国米 RSS，Feed 内正文、署名与原文链接进入原流水线，首张有效图片作封面候选；只读最新一页，影子运行需观察 Feed 覆盖率与正文完整性。用户的非商用、注明来源说明与站方许可状态分别记录在 [Dossier](../dossiers/football_italia.md)，未将其视为站方书面授权。
 - `CodexProvider` 尚未在 CI 启用，事实抽取默认使用规则 + MockProvider。
 - Phase 11/12/13/14/15/16 已可用：EditionSpec、输入快照重放、多 Profile/多模板渲染、Story 分类 + Context + 排序 + 人工 review、转会 Claim 账本与概率快照、信源候选发现与 Dossier 审批、健康度与可靠度快照、比赛/国脚数据、A/B 权重实验（自我进化）。
 - Phase 13 排序权重、Phase 14 概率模型与 Phase 15 可靠度均为待校准初值，需影子运行标注集/Outcome 积累；Phase 16 赛程/征召数据当前靠确定性录入，尚未接第三方 Provider；公众号草稿箱（新增/查询/删除草稿）与人工触发的正式发布（`wechat publish`，ADR-0020）已实现；定时群发、撤回与多频道发布适配器仍为 Phase 17 规划。

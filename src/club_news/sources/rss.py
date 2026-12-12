@@ -1,16 +1,19 @@
 # 中文业务说明: 通用 RSS/Atom 列表适配器。
 
-"""Generic RSS/Atom list adapter."""
+"""Generic RSS/Atom adapter with feed-provided article content."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, cast
+from urllib.parse import urljoin, urlsplit
 
 import feedparser  # type: ignore[import-untyped]
+from selectolax.parser import HTMLParser
 
 from club_news.config.models import SourceConfig
 from club_news.domain.news import NewsItem
+from club_news.extraction.normalize_text import normalize_text
 from club_news.extraction.normalize_url import normalize_url
 from club_news.extraction.time import parse_datetime
 from club_news.sources.base import CollectionResult, RetrievedArtifact, SourceAdapter, SourceError
@@ -59,6 +62,10 @@ class RSSSourceAdapter(SourceAdapter):
                 continue
             guid = getattr(entry, "id", None) or getattr(entry, "guid", None) or str(link)
             categories = _entry_categories(entry)
+            content, content_image = (
+                _entry_content(entry, str(link)) if source.fetch.include_detail else (None, None)
+            )
+            author = str(getattr(entry, "author", None) or "").strip() or None
             items.append(
                 NewsItem(
                     club_id=source.club_id,
@@ -72,13 +79,52 @@ class RSSSourceAdapter(SourceAdapter):
                     published_at=published_at,
                     published_raw=published_raw,
                     collected_at=utcnow(),
+                    author=author,
                     language=source.language or getattr(feed.feed, "language", None),
                     summary=getattr(entry, "summary", None),
-                    image_url=_first_image(entry),
+                    content=content,
+                    image_url=_first_image(entry) or content_image,
                     category=categories[0] if categories else None,
+                    data={
+                        "publisher_name": source.name,
+                        "authors": [{"name": author, "role": ""}] if author else [],
+                        "categories": categories,
+                    },
                 )
             )
         return CollectionResult(items=items, artifacts=[_artifact(response)])
+
+
+def _entry_content(entry: Any, url: str) -> tuple[str | None, str | None]:
+    """读取 Feed 内正文, 保留段落和行内文字, 不把图片说明当作新闻事实。"""
+    for block in getattr(entry, "content", None) or []:
+        if not isinstance(block, dict):
+            continue
+        value = block.get("value")
+        if not isinstance(value, str) or not value.strip():
+            continue
+        kind = block.get("type", "text/html")
+        if kind == "text/plain":
+            return normalize_text(value) or None, None
+        if kind not in {"text/html", "application/xhtml+xml"}:
+            continue
+        tree = HTMLParser(value)
+        image_url = None
+        for image in tree.css("img[src]"):
+            candidate = urljoin(url, image.attributes.get("src", ""))
+            parsed = urlsplit(candidate)
+            if parsed.scheme in {"http", "https"} and parsed.hostname:
+                image_url = candidate
+                break
+        for node in tree.css("script,style,iframe,noscript,figcaption"):
+            node.decompose()
+        for node in tree.css("p,h1,h2,h3,h4,h5,h6,li,blockquote"):
+            node.insert_before("\n\n")
+            node.insert_after("\n\n")
+        for node in tree.css("br"):
+            node.replace_with("\n")
+        return normalize_text(tree.text(separator="", strip=False)) or None, image_url
+    return None, None
 
 
 def _entry_categories(entry: Any) -> list[str]:

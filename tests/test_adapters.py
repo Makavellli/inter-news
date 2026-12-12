@@ -14,6 +14,7 @@ import pytest
 from pydantic import HttpUrl
 
 from club_news.config.models import SourceConfig
+from club_news.sources import build_default_registry
 from club_news.sources.fcinternews import FCInterNewsSourceAdapter, extract_article_metadata
 from club_news.sources.http import HttpClient
 from club_news.sources.inter_official import InterOfficialSourceAdapter
@@ -68,6 +69,52 @@ def test_rss_adapter_parses_and_filters_by_since() -> None:
     no_date = next(item for item in result.items if "99" in (item.external_id or ""))
     assert no_date.published_at is None
     assert all("100" not in (item.external_id or "") for item in result.items)
+
+
+@pytest.mark.parametrize("include_detail", [True, False])
+def test_rss_embedded_body_and_author(include_detail: bool) -> None:
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(
+            200,
+            text=_read("rss_wordpress.xml"),
+            headers={"content-type": "application/rss+xml; charset=UTF-8"},
+        )
+
+    source = SourceConfig(
+        id="football_italia",
+        club_id="inter",
+        name="Football Italia",
+        type="rss",
+        feed_url=HttpUrl("https://example.com/inter/feed/"),
+    )
+    source.fetch.include_detail = include_detail
+    result = _run(
+        build_default_registry()
+        .resolve(source)
+        .collect(source, NOW - timedelta(hours=30), _http(handler))
+    )
+    assert requests == ["https://example.com/inter/feed/"]
+    assert len(result.items) == 1
+    item = result.items[0]
+    assert item.external_id == "post-101"
+    assert item.published_at == datetime(2026, 8, 10, 10, tzinfo=UTC)
+    assert item.author == "Example Reporter"
+    assert item.data["publisher_name"] == "Football Italia"
+    assert item.data["authors"] == [{"name": "Example Reporter", "role": ""}]
+    assert item.summary == "Short summary only."
+    if include_detail:
+        assert item.content == (
+            "Inter follow an original report with interest.\n\nMore details\n\n"
+            "The second paragraph preserves all details.\nA separate line follows.\n\n"
+            "First point\n\nSecond point"
+        )
+        assert item.image_url == "https://example.com/images/inter.jpg"
+    else:
+        assert item.content is None
+        assert item.image_url is None
 
 
 @pytest.mark.parametrize(

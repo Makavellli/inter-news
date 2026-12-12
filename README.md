@@ -4,6 +4,8 @@
 
 配置驱动、事实可追溯的足球俱乐部新闻生产流水线；首个样板俱乐部为国际米兰。
 
+当前启用 Inter Official、FCInterNews 和 Football Italia（国米 RSS）三个信源。Football Italia 于 2026-12-12 按用户非商用、注明来源的明确指令接入，支持 Feed 内正文与作者，技术验证和使用边界见[信源档案](docs/dossiers/football_italia.md)。
+
 > 当前状态：`0.11.0 / Phase 1～16 + 本地 Web 管理控制台已实现`。原有 44 个 CLI 叶子能力和 14 节点流水线均已映射到控制台，并新增微信公众号草稿箱接入（`club-news wechat preview|push|list|get|delete|publish`，流水线自动推草稿、正式发布仅人工触发）与编辑策略校准（`club-news calibrate collect|propose`，LLM 提案、不自动改权重）；Phase 10 的 7～14 天影子运行（人工评测与观察）仍待执行，达标后才能进入 MVP 1.0；Phase 17 其余多渠道能力仍为规划。2026-10-03 已修复草稿防重复创建、dry-run 输出隔离及人工发布状态/恢复；真实账号联调与剩余执行任务见 [项目进展](docs/project-status.md)。
 
 > 文档入口：全部相关文档见 [docs/INDEX.md](docs/INDEX.md)。

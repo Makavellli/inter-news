@@ -20,7 +20,12 @@ def test_repo_config_loads(repo_config_dir: Path) -> None:
     assert {source.id for source in bundle.sources if source.enabled} == {
         "inter_official_news",
         "fcinternews",
+        "football_italia",
     }
+    football_italia = next(source for source in bundle.sources if source.id == "football_italia")
+    assert football_italia.type == "rss"
+    assert str(football_italia.feed_url) == "https://football-italia.net/category/teams/inter/feed/"
+    assert bundle.scoring.confidence.publisher_confidence[football_italia.id] == 0.60
 
 
 def test_missing_file_is_rejected(tmp_path: Path) -> None:

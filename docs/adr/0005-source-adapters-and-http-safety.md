@@ -22,4 +22,10 @@
 
 ## 2026-12-12 可选栏目空值处理
 
-官网列表中的 `page.nowTrending.articlesCollection.items` 是补充候选入口；任一级缺失或为 null 时视为无补充候选，不得阻止主列表的采集与详情验证。此修复不改变日期窗口、幂等身份及采集状态契约，无数据库迁移。Football Italia 的技术与许可检查见 [信源 Dossier](../dossiers/football_italia.md)，保持待核查且停用。
+官网列表中的 `page.nowTrending.articlesCollection.items` 是补充候选入口；任一级缺失或为 null 时视为无补充候选，不得阻止主列表的采集与详情验证。此修复不改变日期窗口、幂等身份及采集状态契约，无数据库迁移。
+
+## 2026-12-12 Feed 内正文与 Football Italia
+
+通用 RSS/Atom 适配器读取 Feed 提供的 HTML/纯文本正文及署名，复用 selectolax 清理脚本、样式、框架和图注，并保留段落、列表及行内文字顺序；首张有效 HTTP(S) 图片可作为封面候选，不额外访问详情页。`include_detail: false` 时保留元数据模式。作者与发布者使用现有 `NewsItem.author/data` 冻结，作者不自动等同于来源追踪中的原始记者，无新 Schema。
+
+Football Italia 改用国米专属 RSS，用户明确要求按非商用、注明来源方式启用。站方条款记录仍保留，用户决定不等同于已取得站方许可，详见 [信源 Dossier](../dossiers/football_italia.md)。评分规则版本升为 3，采用与现有媒体源相同的初始 `publisher_confidence: 0.60`，未知原始来源不会因此增加独立来源数，重大冲突仍 HOLD。

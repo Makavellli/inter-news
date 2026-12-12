@@ -1,10 +1,11 @@
 schema_version: 1
 status: draft
 confidence:
-  rules_version: "2"
+  rules_version: "3"
   # 媒体报道作为限定候选, 不等于官方确认或多个独立 origin。
   publisher_confidence:
     fcinternews: 0.60
+    football_italia: 0.60
   weights:
     official: 1.0
     two_independent: 0.93

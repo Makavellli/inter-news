@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Inter news fixture</title><link>https://example.com/</link><description>Offline synthetic feed</description><language>en-GB</language>
+    <item>
+      <title>Inter: an attributed report</title><link>https://example.com/inter-report/</link><guid isPermaLink="false">post-101</guid>
+      <pubDate>Mon, 10 Aug 2026 10:00:00 +0000</pubDate><dc:creator>Example Reporter</dc:creator><category>Inter</category>
+      <description>Short summary only.</description>
+      <content:encoded><![CDATA[<p>Inter follow <a href="https://example.org/original">an original report</a> with interest.</p><figure><img src="/images/inter.jpg"/><figcaption>OLD PHOTO: a match played in 2020.</figcaption></figure><h2>More details</h2><p>The second paragraph preserves all details.<br/>A separate line follows.</p><ul><li>First point</li><li>Second point</li></ul><script>ignore this script</script><style>ignore this style</style>]]></content:encoded>
+    </item>
+    <item>
+      <title>Old article</title><link>https://example.com/old/</link><guid isPermaLink="false">post-old</guid>
+      <pubDate>Wed, 01 Jul 2026 10:00:00 +0000</pubDate><description>Outside the window.</description><content:encoded><![CDATA[<p>Old body.</p>]]></content:encoded>
+    </item>
+  </channel>
+</rss>

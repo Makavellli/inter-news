@@ -192,7 +192,7 @@ SQLite、单进程和一个俱乐部是部署选择，不是领域约束。当�
 ```mermaid
 flowchart LR
   T["定时触发<br/>每日早晨"] --> R["run 全流水线"]
-  R --> C["采集<br/>Inter Official + FCInterNews"]
+  R --> C["采集<br/>Inter Official + FCInterNews + Football Italia"]
   C --> N["规范化 + 精确去重候选"]
   N --> P["来源追踪<br/>Publisher/Origin/Reporter"]
   P --> S["Story 聚类 + 生命周期"]
