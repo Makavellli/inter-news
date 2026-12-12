@@ -22,7 +22,7 @@
 
 ## 1. 架构与设计
 
-2026-10-29 新增赛前分析研究：[完整研究报告](design/prematch-analysis-research.md)、[分阶段上线方案](design/prematch-analysis-rollout.md)、[人工采编工作单](templates/prematch-editorial-brief.md)。研究与Proposed分期设计保留；2026-11-04已增加[独立本地试稿P0](adr/0024-prematch-local-pilot.md)，第三方数据Provider及后续自动接入尚未实现。
+2026-10-29 新增赛前分析研究：[完整研究报告](design/prematch-analysis-research.md)、[分阶段上线方案](design/prematch-analysis-rollout.md)、[人工采编工作单](templates/prematch-editorial-brief.md)。上述资料与[独立本地试稿P0](adr/0024-prematch-local-pilot.md)已于2026-12-12归档，用户取消本项目后续开发，比赛数据分析另建系统。
 
 | 文档 | 说明 |
 | --- | --- |

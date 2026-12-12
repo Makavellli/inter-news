@@ -21,7 +21,7 @@
 | 蓝黑雷达 | 保留，暂不单发 | 快讯时效有保障后试用。现在把一句话快讯并入来信，带时间和出处 |
 | 蓝黑频率 | 保留，暂不开音视频 | 先在夜班或故事中试一段署名访谈。后续深度访谈、战术和音视频另评估 |
 
-仓库里的[模块规划第 9 节](modular-editorial-platform.md#9-模块体系)、[球迷刊物风格](editorial-workbench-product-plan.md)、[演进计划第 4 节](../EVOLUTION_PLAN.md#4-profile-示例)和[赛前单篇方案](prematch-web-wechat.md)与品牌栏目处在不同层次。现有[综合版配置](../../config/editorial.yaml)有 14 个正文模块，另设头条，已覆盖历史数据、球员生活、青训、比赛、采访和转会等题材。公众号仍用[统一 v4 模板](../../wechat/meazza_post_wechat_template_refine_v4.html)。**可以从几类稿里找同一个栏目需要的素材。** 保留现有分类、评分和赛前分析的独立规划。
+仓库里的[模块规划第 9 节](modular-editorial-platform.md#9-模块体系)、[球迷刊物风格](editorial-workbench-product-plan.md)、[演进计划第 4 节](../EVOLUTION_PLAN.md#4-profile-示例)和[赛前单篇方案](prematch-web-wechat.md)与品牌栏目处在不同层次。现有[综合版配置](../../config/editorial.yaml)有 14 个正文模块，另设头条，已覆盖历史数据、球员生活、青训、比赛、采访和转会等题材。公众号仍用[统一 v4 模板](../../wechat/meazza_post_wechat_template_refine_v4.html)。**可以从几类稿里找同一个栏目需要的素材。** 现有分类与评分继续维护。赛前单篇方案已于2026-12-12归档，本项目不再开发赛前分析模块。
 
 ### 为什么采用轮换
 

@@ -4,9 +4,7 @@
 
 ## 总览
 
-2026-11-04 赛前分析 P0 增加国米对科莫实战试稿。用公开资料人工冻结快照，通过独立命令生成本地 Markdown。触发方式、免费数据路线和试稿复跑入口见 [分期实施规格](docs/design/prematch-analysis-rollout.md#先看一场试稿)。P1～P5 按阶段验收推进。
-
-2026-10-29 用户提出将赛前分析作为长期核心模块，要求专业调研并逐步上线。本轮完成[研究报告](docs/design/prematch-analysis-research.md)、[分期实施规格](docs/design/prematch-analysis-rollout.md)与[采编工作单](docs/templates/prematch-editorial-brief.md)。P0研究完成，P1～P5仍为Proposed：稳定比赛身份/证据快照→基础前瞻影子运行→授权Provider→战术增强→经验证的概率与赛季模拟。现有T3、Phase 10观察与手机复核继续保留；没有自动启用来源、采购、改动发布模式或宣称新模块已上线。
+2026-12-12 用户决定单独建设比赛数据分析系统，本项目取消赛前分析模块，不再安排其 P1～P5、数据池、Web 工作台、赛后模型优化或公众号接入。当天开发分支的实现已撤销，未合入主线。此前[研究报告](docs/design/prematch-analysis-research.md)、[分期设计](docs/design/prematch-analysis-rollout.md)、[工作单](docs/templates/prematch-editorial-brief.md)及科莫 P0 仅保留历史，不作为后续任务。新闻流水线已有的比赛、赛前新闻与赛后报道能力继续维护。
 
 2026-10-10 本轮优先级由用户确定为排序解释与人工调整 WebUI，属于既有控制台/Phase 13 的维护增量：贡献分与强规则展示、最新人工动作生效、reset、换栏目契约修复、重算与固定快照的独立调整版已实现。详细需求和验收见 [编辑工作台产品计划](docs/design/editorial-workbench-product-plan.md)。下一开发优先收口 T3（required Source、续跑健康度与确切 Edition），后续建议依次做现有来源按次选择/分组、球迷风格 Prompt 对比与编辑版本、本稿排序板与策略编辑、逐平台社交接入；这些切片尚未实施，不自动进入下一 Phase。
 

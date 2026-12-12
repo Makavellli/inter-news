@@ -265,7 +265,7 @@ uv run club-news render --help
 
 Job SUCCESS仅代表技术执行结果，不能替代内容、时区、素材、手机样式或发布验收。
 
-主链以外的transfer/outcome、discovery/health/reliability、calibrate、experiment和evaluate/quality均有各自入口，不应假定每次14节点run都会自动执行。赛前分析P0有独立本地试稿入口，尚未作为自动公众号核心模块全面上线；音视频、多渠道、全自动正式发布及分布式部署仍属后续规划。
+主链以外的transfer/outcome、discovery/health/reliability、calibrate、experiment和evaluate/quality均有各自入口，不应假定每次14节点run都会自动执行。赛前分析模块已于2026-12-12取消后续开发，旧P0仅作历史试验保留；音视频、多渠道、全自动正式发布及分布式部署仍属后续规划。
 
 ## 9. 主要证据与维护方式
 

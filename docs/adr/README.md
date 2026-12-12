@@ -28,7 +28,7 @@
 - [ADR-0021：采集输入、组稿覆盖与草稿版本一致性](0021-content-selection-consistency.md)
 - [ADR-0022：以俱乐部为主体的准入与正文图集保留](0022-club-scope-and-body-media.md)
 - [ADR-0023：同源文章更新的不可变修订与正文时间窗](0023-source-content-revisions.md)
-- [ADR-0024：赛前分析独立触发与本地试稿](0024-prematch-local-pilot.md)
+- [ADR-0024：赛前分析独立触发与本地试稿（已取消后续开发）](0024-prematch-local-pilot.md)
 - [ADR-0025：跨期事件选稿与评论署名](0025-event-coverage-and-byline.md)
 - [ADR-0026 公众号定稿审稿与模型任务分配](0026-wechat-draft-review.md)
 - [ADR-0027 草稿自动恢复、远端对账验收及备用审稿](0027-wechat-delivery-recovery.md)
