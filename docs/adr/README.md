@@ -32,3 +32,4 @@
 - [ADR-0025：跨期事件选稿与评论署名](0025-event-coverage-and-byline.md)
 - [ADR-0026 公众号定稿审稿与模型任务分配](0026-wechat-draft-review.md)
 - [ADR-0027 草稿自动恢复、远端对账验收及备用审稿](0027-wechat-delivery-recovery.md)
+- [ADR-0028 蓝黑往事的本地生产与审核](0028-nerazzurri-stories.md)

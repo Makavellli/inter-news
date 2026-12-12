@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>蓝黑往事 · 公众号空白模板 V2</title>
+</head>
+<body style="margin:0;padding:0;background:#FFFFFF;">
+<!--
+蓝黑往事 / NERAZZURRI STORIES
+templateId: nerazzurri-stories-v2
+用途：自动化内容生产的视觉母版。正文为 body 内最外层 section。
+渲染说明：
+- 保留刊头、档案封面、卷首语、章节书签、分隔线、编者寄语、来源和品牌页脚的原版样式。
+- 花括号占位符按文章 JSON 填充：期号 issueNo、年份 historicalYear、历史日期或赛季 historicalDate、
+  类别 category、主标题 title、副标题 subtitle、档案标识 archiveTag、卷首语 prologue。
+  草稿期号可为 DRAFT；年代不明时使用已核实的时代描述。
+- 正文依据 chapters 动态生成，原版的三个章节仅提供样式结构，实际至少一章；
+  顺序编号，按 paragraphs 复制段落样式，不限制为三章。
+- timeline、statistics、interactionQuestion 和照片均为可选模块；没有可靠资料则移除完整模块。
+  年表、数字卡片和 references 的条数按实际数据增减；资料引用编号并使用真实 URL。
+- 已授权的图片可插入档案封面或章节之间，注明来源及许可。
+  固定蓝黑斜纹为品牌装饰素材，若公众号过滤 data URL，则沿用现有素材上传并替换其 URL。
+- 填充时进行 HTML 转义和 URL 校验；禁止编造事实、引语与来源。
+  发布前确认无残留占位符、无样例数据、无技术说明或脚本，并核对公众号手机预览。
+-->
+<section style="max-width:677px;margin:0 auto;padding:0 6px 6px;box-sizing:border-box;background:#F5F1E8;text-align:left;font-family:Arial,'Microsoft YaHei',sans-serif;">
+<section style="margin:0;background:#FFFFFF;text-align:left;">
+<!-- 共同品牌刊头 -->
+<section style="padding:26px 16px 22px;background:#071D49;text-align:center;border-bottom:4px solid #D1B57A;">
+<p style="margin:0 0 7px;font-size:11px;letter-spacing:3px;color:#D1B57A;">MEAZZA POST · ARCHIVIO</p>
+<h1 style="margin:0;font-size:30px;line-height:1.3;color:#F3EFE5;font-weight:700;letter-spacing:4px;">蓝黑往事</h1>
+<p style="margin:7px 0 0;font-size:11px;color:#D6DCE8;letter-spacing:2px;">NERAZZURRI STORIES · VOL. {期号}</p>
+</section><section style="margin:0;padding:0;line-height:0;font-size:0;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB+8AAAAVCAIAAAAIIDsSAAACtElEQVR42u3YQQ0CQRREQegLyXpABNd1gAscYBBdnLHxQmoUTFL9Lv96uz8vzXe+m/86Pq/mx77HAyVKlChRcuSIEiVKlH9JyVGSKFGiRMmRI0qUsyd7QokSJUqUHCWJEiVKlE75HFGiRIkSJUdJooxTzp7sCSVKlChRcpQkSpQoUTrlc0SJEiVKlBwliTJOOXuyJ5QoUaJEyVGSKFGiROmUzxElSpQoUXKUJMo45ezJnlCiRIkSJUdJokSJEiVHjihRokSJkqMkUcYpZ0/2hBIlSpQoOUoSJUqUKDlyRIkSJUqUHCWJMk45e7InlChRokTJUZIoUaJEyZEjSpQoUaLkKEmUccrZkz2hRIkSJUqOkkSJEiVKjhxRokSJEiVHSaKMU86e7AklSpQoUXKUJEqUKFFy5IgSJUqUKDlKEmWccvZkTyhRokSJkqMkUaJEiZIjR5QoUaJEyVGSKOOUsyd7QokSJUqnfI6SRIkSJUqOHFGiRIkSJUdJooxTzp7sCSVKlCid8jlKEiVKlCg5ckSJEiVKlBwliTJOOXuyJ5QoUaJ0yucoSZQoUaLkyBElSpQonfI5ShJlnHL2ZE8oUaJE6ZTPUZIoUaJEyZEjSpQoUTrlc5Qkyjjl7MmeUKJEidIpn6MkUaJEiZIjR5QoUaJ0yucoSZRxytmTPaFEiRKlUz5HSaJEiRIlR44oUaJE6ZTPUZIo45SzJ3tCiRIlSqd8jpJEiRIlSo4cUaJEidIpn6MkUcYpZ0/2hBIlSpRO+RwliRIlSpQcOaJEiRKlUz5HSaKMU86e7AklSpQonfI5ShIlSpQoOXJEiRIlSqd8jpJEGaecPdkTSpQoUTrlc5QkSpQoUXLkiBIlSpRO+RwliTJOOXuyJ5QoUaJ0yucoSZQoUaLkyBElSpQonfI5ShJlnPIHP+M9AgtPgZUAAAAASUVORK5CYII=" alt="蓝黑斜纹" style="display:block;width:100%;height:7px;min-height:7px!important;max-height:7px!important;margin:0;"/></section>
+<!-- 历史档案封面：纪念票根与年代印记 -->
+<section style="padding:19px 13px 18px;background:#F3EFE5;border-bottom:1px solid #E1D8C7;">
+<section style="padding:5px;border:1px solid #D1B57A;background:#F8F5EE;">
+<section style="border:1px solid #E1D8C7;padding:17px 13px 14px;text-align:center;">
+<p style="margin:0 0 9px;font-size:10px;letter-spacing:3px;color:#9D824D;font-weight:bold;">ARCHIVIO NERAZZURRO</p>
+<p style="margin:0;color:#071D49;line-height:1.1;font-family:Georgia,serif;font-size:48px;font-weight:bold;letter-spacing:-1px;">{年份}</p>
+<p style="margin:5px 0 17px;font-size:11px;letter-spacing:1px;color:#7B8492;">{历史日期或赛季}</p>
+<p style="margin:0 0 12px;text-align:center;font-size:0;"><span style="display:inline-block;height:1px;width:25%;background:#D1B57A;vertical-align:middle;"></span><span style="display:inline-block;padding:0 12px;color:#9D824D;font-size:12px;vertical-align:middle;">★ ★</span><span style="display:inline-block;height:1px;width:25%;background:#D1B57A;vertical-align:middle;"></span></p>
+<span style="display:inline-block;margin:0 0 12px;padding:5px 9px;background:#071D49;color:#F3EFE5;font-size:11px;letter-spacing:1px;border-radius:3px;">{类别 · 时代}</span>
+<h2 style="margin:0 0 10px;font-size:27px;line-height:1.38;font-weight:800;color:#071D49;text-align:center;">{有故事感的主标题}</h2>
+<p style="margin:0;font-size:14px;line-height:1.7;color:#596575;text-align:center;">{一句话概括人物、冲突或结局}</p>
+<section style="margin:18px 0 0;padding:11px 0 0;border-top:1px dashed #BCA677;font-size:11px;line-height:1.6;color:#87754E;letter-spacing:1px;">{本期专属档案标识}　·　STORIES VOL. {期号}</section>
+</section></section></section>
+<!-- 卷首语 -->
+<section style="padding:18px 16px 15px;background:#F8F5EE;">
+<p style="margin:0 0 6px;font-size:10px;letter-spacing:2px;color:#9D824D;font-weight:bold;">PROLOGUE　/　卷首语</p>
+<section style="padding:0 0 0 12px;border-left:3px solid #D1B57A;"><p style="margin:0;font-size:16px;line-height:1.95;color:#071D49;font-weight:500;">{80—120字：从一个场景或事实出发，提出一个读者想知道答案的问题。}</p></section>
+</section>
+<section style="padding:1px 16px 4px;background:#F8F5EE;text-align:center;font-size:0;white-space:nowrap;line-height:18px;"><span style="display:inline-block;width:23%;height:1px;background:#D1B57A;vertical-align:middle;"></span><span style="display:inline-block;margin:0 9px;font-size:10px;letter-spacing:2px;color:#071D49;vertical-align:middle;">THE STORY BEGINS</span><span style="display:inline-block;width:23%;height:1px;background:#D1B57A;vertical-align:middle;"></span></section>
+<section style="padding:0 16px 10px;background:#FFFFFF;">
+<section style="margin:26px 0 17px;padding:0 0 11px;border-bottom:1px solid #E5DCCD;">
+    <section style="font-size:0;line-height:42px;text-align:left;"><span style="display:inline-block;vertical-align:middle;width:40px;height:40px;line-height:40px;box-sizing:border-box;background:#071D49;border:1px solid #D1B57A;text-align:center;color:#D1B57A;font-family:Georgia,serif;font-size:21px;font-weight:700;">01</span><span style="display:inline-block;vertical-align:middle;margin-left:10px;color:#9D824D;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1.7px;">CHAPTER 01 &nbsp; / &nbsp; 蓝黑往事</span></section>
+    <h2 style="margin:9px 0 0;font-size:21px;line-height:1.45;color:#071D49;font-weight:700;text-align:left;">{起因：故事如何开始}</h2></section><p style="margin:0 0 16px;font-size:15.4px;line-height:1.95;color:#273142;letter-spacing:.12px;text-align:justify;">{交代人物、时间、背景，避免堆砌履历。}</p>
+<section style="margin:25px 0;text-align:center;white-space:nowrap;font-size:0;line-height:14px;"><span style="display:inline-block;width:36%;height:1px;background:#0757B8;vertical-align:middle;"></span><span style="display:inline-block;padding:0 10px;vertical-align:middle;color:#D1B57A;font-size:11px;letter-spacing:4px;">★★</span><span style="display:inline-block;width:36%;height:1px;background:#111318;vertical-align:middle;"></span></section>
+<section style="margin:26px 0 17px;padding:0 0 11px;border-bottom:1px solid #E5DCCD;">
+    <section style="font-size:0;line-height:42px;text-align:left;"><span style="display:inline-block;vertical-align:middle;width:40px;height:40px;line-height:40px;box-sizing:border-box;background:#071D49;border:1px solid #D1B57A;text-align:center;color:#D1B57A;font-family:Georgia,serif;font-size:21px;font-weight:700;">02</span><span style="display:inline-block;vertical-align:middle;margin-left:10px;color:#9D824D;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1.7px;">CHAPTER 02 &nbsp; / &nbsp; 蓝黑往事</span></section>
+    <h2 style="margin:9px 0 0;font-size:21px;line-height:1.45;color:#071D49;font-weight:700;text-align:left;">{转折：发生了什么}</h2></section><p style="margin:0 0 16px;font-size:15.4px;line-height:1.95;color:#273142;letter-spacing:.12px;text-align:justify;">{按因果关系叙述关键事件，补充已核实的细节。}</p>
+<!-- 蓝黑年表：档案卡 -->
+<section style="margin:25px 0 30px;border:1px solid #E1D8C7;background:#F3EFE5;padding:13px;">
+<section style="padding:2px 0 12px;text-align:center;"><p style="margin:0 0 5px;font-size:10px;letter-spacing:2.4px;color:#9D824D;font-weight:700;">MILESTONES · ARCHIVE</p><p style="margin:0;font-size:20px;line-height:1.45;color:#071D49;font-weight:700;">蓝黑年表</p><p style="margin:7px 0 0;font-size:11px;color:#7B8492;letter-spacing:1px;">{时间轴简述}</p></section>
+<section style="margin:0 0 9px;padding:13px 12px;border-left:3px solid #0757B8;background:#FFFFFF;border-bottom:1px solid #E4DCCB;"><p style="margin:0 0 5px;color:#9D824D;font-size:12px;letter-spacing:1px;font-weight:700;">{日期}　<span style="color:#071D49;letter-spacing:0;">{事件一}</span></p><p style="margin:0;color:#071D49;font-size:17px;line-height:1.4;font-weight:700;">{核心事实}</p><p style="margin:5px 0 0;color:#596575;font-size:12px;line-height:1.6;">{补充信息}</p></section><section style="margin:0 0 9px;padding:13px 12px;border-left:3px solid #111318;background:#FFFFFF;border-bottom:1px solid #E4DCCB;"><p style="margin:0 0 5px;color:#9D824D;font-size:12px;letter-spacing:1px;font-weight:700;">{日期}　<span style="color:#071D49;letter-spacing:0;">{事件二}</span></p><p style="margin:0;color:#071D49;font-size:17px;line-height:1.4;font-weight:700;">{核心事实}</p><p style="margin:5px 0 0;color:#596575;font-size:12px;line-height:1.6;">{补充信息}</p></section><section style="margin:0 0 9px;padding:13px 12px;border-left:3px solid #0757B8;background:#FFFFFF;border-bottom:1px solid #E4DCCB;"><p style="margin:0 0 5px;color:#9D824D;font-size:12px;letter-spacing:1px;font-weight:700;">{日期}　<span style="color:#071D49;letter-spacing:0;">{事件三}</span></p><p style="margin:0;color:#071D49;font-size:17px;line-height:1.4;font-weight:700;">{核心事实}</p><p style="margin:5px 0 0;color:#596575;font-size:12px;line-height:1.6;">{补充信息}</p></section></section>
+<section style="margin:26px 0 17px;padding:0 0 11px;border-bottom:1px solid #E5DCCD;">
+    <section style="font-size:0;line-height:42px;text-align:left;"><span style="display:inline-block;vertical-align:middle;width:40px;height:40px;line-height:40px;box-sizing:border-box;background:#071D49;border:1px solid #D1B57A;text-align:center;color:#D1B57A;font-family:Georgia,serif;font-size:21px;font-weight:700;">03</span><span style="display:inline-block;vertical-align:middle;margin-left:10px;color:#9D824D;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1.7px;">CHAPTER 03 &nbsp; / &nbsp; 蓝黑往事</span></section>
+    <h2 style="margin:9px 0 0;font-size:21px;line-height:1.45;color:#071D49;font-weight:700;text-align:left;">{结局：故事留下了什么}</h2></section><p style="margin:0 0 16px;font-size:15.4px;line-height:1.95;color:#273142;letter-spacing:.12px;text-align:justify;">{交代结果、历史意义和影响；将客观事实与作者感受区分。}</p>
+<!-- 数据荣誉章 -->
+<section style="margin:27px 0 30px;padding:3px;background:#071D49;border-bottom:4px solid #D1B57A;">
+<section style="padding:19px 5px 20px;border:1px solid #BCA677;text-align:center;">
+<p style="margin:0 0 5px;font-size:10px;letter-spacing:2px;color:#D1B57A;">NUMERI NERAZZURRI</p>
+<p style="margin:0 0 20px;font-size:18px;font-weight:bold;color:#F3EFE5;">数字里的蓝黑记忆</p>
+<section style="font-size:0;white-space:nowrap;"><span style="display:inline-block;box-sizing:border-box;width:31%;padding:0 2px;vertical-align:top;text-align:center;"><span style="display:block;font-family:Georgia,serif;font-size:30px;line-height:1.1;color:#D1B57A;font-weight:bold;">{数字}</span><span style="display:block;font-size:11px;line-height:1.7;margin-top:7px;color:#E6E8EF;">{口径}</span></span><span style="display:inline-block;box-sizing:border-box;width:31%;padding:0 2px;vertical-align:top;text-align:center;border-left:1px solid #34466A;"><span style="display:block;font-family:Georgia,serif;font-size:30px;line-height:1.1;color:#D1B57A;font-weight:bold;">{数字}</span><span style="display:block;font-size:11px;line-height:1.7;margin-top:7px;color:#E6E8EF;">{口径}</span></span><span style="display:inline-block;box-sizing:border-box;width:31%;padding:0 2px;vertical-align:top;text-align:center;border-left:1px solid #34466A;"><span style="display:block;font-family:Georgia,serif;font-size:30px;line-height:1.1;color:#D1B57A;font-weight:bold;">{数字}</span><span style="display:block;font-size:11px;line-height:1.7;margin-top:7px;color:#E6E8EF;">{口径}</span></span></section>
+</section></section>
+<!-- 结尾寄语 -->
+<section style="margin:24px 0;padding:18px 16px;background:#F8F5EE;text-align:center;border-top:1px solid #D1B57A;border-bottom:1px solid #D1B57A;">
+<p style="margin:0;color:#D1B57A;font-family:Georgia,serif;font-size:44px;line-height:1;">“</p>
+<p style="margin:2px 0 11px;font-size:11px;letter-spacing:2px;color:#9D824D;font-weight:bold;">蓝黑回声 / EPILOGUE</p>
+<p style="margin:0;font-size:17px;line-height:1.9;font-weight:700;color:#071D49;">{原创感悟：不是虚构的球员引语。}</p>
+<p style="margin:10px 0 0;font-size:11px;color:#87754E;letter-spacing:1px;">— 本期编者寄语 —</p>
+</section>
+<section style="margin:25px 0 20px;padding:14px 12px;border:1px solid #E7E0D2;border-radius:8px;background:#FBF8F2;">
+<p style="margin:0 0 6px;color:#071D49;font-weight:bold;font-size:14px;">💬 留给内拉祖里的问题</p><p style="margin:0;font-size:15px;line-height:1.85;color:#273142;">{与本期故事有关的开放式球迷互动问题}</p>
+</section>
+<section style="margin:18px 0 12px;padding:13px 12px;background:#FBF8F2;border:1px solid #E7E0D2;border-radius:8px;text-align:left;">
+<p style="margin:0 0 6px;font-size:12px;color:#071D49;font-weight:bold;">历史资料 / REFERENCE</p><p style="margin:6px 0;font-size:12px;line-height:1.7;color:#7B8492;">1. <a href="{来源URL}" style="color:#0757B8;text-decoration:none;word-break:break-all;">{来源标题}</a></p><p style="margin:9px 0 0;font-size:11px;line-height:1.7;color:#7B8492;">本文为球迷视角的原创叙述。配图如有使用，请确认授权并标注作者与许可。</p></section>
+</section>
+<section style="margin:4px 16px 0;padding:18px 0 17px;border-top:1px solid #DDD6C8;text-align:center;"><section style="margin:0;padding:0;line-height:0;font-size:0;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB+8AAAAVCAIAAAAIIDsSAAACtElEQVR42u3YQQ0CQRREQegLyXpABNd1gAscYBBdnLHxQmoUTFL9Lv96uz8vzXe+m/86Pq/mx77HAyVKlChRcuSIEiVKlH9JyVGSKFGiRMmRI0qUsyd7QokSJUqUHCWJEiVKlE75HFGiRIkSJUdJooxTzp7sCSVKlChRcpQkSpQoUTrlc0SJEiVKlBwliTJOOXuyJ5QoUaJEyVGSKFGiROmUzxElSpQoUXKUJMo45ezJnlCiRIkSJUdJokSJEiVHjihRokSJkqMkUcYpZ0/2hBIlSpQoOUoSJUqUKDlyRIkSJUqUHCWJMk45e7InlChRokTJUZIoUaJEyZEjSpQoUaLkKEmUccrZkz2hRIkSJUqOkkSJEiVKjhxRokSJEiVHSaKMU86e7AklSpQoUXKUJEqUKFFy5IgSJUqUKDlKEmWccvZkTyhRokSJkqMkUaJEiZIjR5QoUaJEyVGSKOOUsyd7QokSJUqnfI6SRIkSJUqOHFGiRIkSJUdJooxTzp7sCSVKlCid8jlKEiVKlCg5ckSJEiVKlBwliTJOOXuyJ5QoUaJ0yucoSZQoUaLkyBElSpQonfI5ShJlnHL2ZE8oUaJE6ZTPUZIoUaJEyZEjSpQoUTrlc5Qkyjjl7MmeUKJEidIpn6MkUaJEiZIjR5QoUaJ0yucoSZRxytmTPaFEiRKlUz5HSaJEiRIlR44oUaJE6ZTPUZIo45SzJ3tCiRIlSqd8jpJEiRIlSo4cUaJEidIpn6MkUcYpZ0/2hBIlSpRO+RwliRIlSpQcOaJEiRKlUz5HSaKMU86e7AklSpQonfI5ShIlSpQoOXJEiRIlSqd8jpJEGaecPdkTSpQoUTrlc5QkSpQoUXLkiBIlSpRO+RwliTJOOXuyJ5QoUaJ0yucoSZQoUaLkyBElSpQonfI5ShJlnPIHP+M9AgtPgZUAAAAASUVORK5CYII=" alt="蓝黑斜纹" style="display:block;width:100%;height:7px;min-height:7px!important;max-height:7px!important;margin:0;"/></section>
+<p style="margin:17px 0 7px;font-size:11px;letter-spacing:3px;color:#9D824D;">MEAZZA POST · 1908</p>
+<p style="margin:0;color:#071D49;font-size:13px;line-height:1.7;">每一段蓝黑故事，都值得被记住。</p>
+<p style="margin:8px 0 0;line-height:1.8;white-space:nowrap;"><span style="color:#D1B57A;font-size:18px;vertical-align:middle;margin-right:10px;">★</span><span style="font-size:24px;font-weight:800;letter-spacing:.5px;vertical-align:middle;"><span style="color:#0757B8;">Forza</span><span style="color:#111318;"> Inter</span></span><span style="color:#D1B57A;font-size:18px;vertical-align:middle;margin-left:10px;">★</span></p>
+<section style="margin:7px auto 0;width:118px;height:2px;line-height:0;font-size:0;text-align:center;"><span style="display:inline-block;width:59px;height:2px;background:#0757B8;"></span><span style="display:inline-block;width:59px;height:2px;background:#111318;"></span></section></section>
+</section></section>
+</body>
+</html>

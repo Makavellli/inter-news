@@ -81,6 +81,10 @@ uv run pytest
 
 Windows 启动 WebUI：双击根目录 [start-webui.cmd](start-webui.cmd)，自动准备依赖、构建页面并打开 `http://127.0.0.1:8765`。需要 uv 与 Node.js 20.19+；保留启动窗口，按 `Ctrl+C` 停止。指定端口、跳过构建等参数见 [Web 使用说明](docs/web-console.md#安装与启动)。
 
+## 蓝黑往事
+
+独立历史专题入口为 `uv run python -m club_news.history --help`。详见[生产与审核手册](docs/stories/README.md)。不参与新闻定时运行或微信投递。
+
 ## 常用命令
 
 | 命令 | 说明 |
