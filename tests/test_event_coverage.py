@@ -70,6 +70,18 @@ def test_independent_group_keeps_each_story_separate(kind: str) -> None:
     ]
 
 
+def test_invalid_plan_reports_exact_ids_for_correction() -> None:
+    with pytest.raises(ValueError) as error:
+        validate_plan(
+            {"groups": [{"story_ids": ["a", "a", "unknown"], "kind": "summary", "reason": "test"}]},
+            {"a", "b"},
+            set(),
+        )
+    assert "missing=['b']" in str(error.value)
+    assert "duplicate=['a']" in str(error.value)
+    assert "unknown=['unknown']" in str(error.value)
+
+
 def test_repeat_keeps_new_progress_and_important_interview() -> None:
     kinds = ["repeat", "interview", "commentary", "update"]
     plan = validate_plan(
@@ -155,6 +167,10 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
         planning_prompts.append(prompt)
         if len(planning_prompts) == 1:
             return {"groups": []}
+        if len(planning_prompts) == 2:
+            assert request["previous_invalid_plan"] == {"groups": []}
+            for entry in request["current"]:
+                assert entry["story_id"] in prompt
         return {
             "groups": [
                 {

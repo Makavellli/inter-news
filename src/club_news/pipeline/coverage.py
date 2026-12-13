@@ -1,5 +1,6 @@
 """在不可变快照上进行事件级选稿, 不改写原始Story和历史Edition。"""
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -64,7 +65,13 @@ def validate_plan(
     plan = CoveragePlan.model_validate(value)
     ids = [story_id for group in plan.groups for story_id in group.story_ids]
     if set(ids) != current_ids or len(ids) != len(set(ids)):
-        raise ValueError("事件选稿必须完整覆盖本期ID且不得重复或虚构ID")
+        counts = Counter(ids)
+        raise ValueError(
+            "事件选稿必须完整覆盖本期ID且不得重复或虚构ID"
+            f"; missing={sorted(current_ids - set(ids))}"
+            f"; duplicate={sorted(key for key, count in counts.items() if count > 1)}"
+            f"; unknown={sorted(set(ids) - current_ids)}"
+        )
     groups: list[CoverageGroup] = []
     for group in plan.groups:
         if not set(group.previous_refs) <= history_refs:
@@ -266,8 +273,12 @@ def curate_snapshot(
             retry_prompt = (
                 f"{prompt.system_prompt}\n\n上次校验失败: {feedback}。"
                 "请重新给出完整计划, 逐组检查 story_ids 数量及全部 ID 的唯一归属。"
+                f"本期合法 ID 共 {len(current_ids)} 个: {sorted(current_ids)}。"
+                "逐字复制这些 ID。只修正集合归属错误, 不得遗漏任何候选稿。"
             )
-            value = generate_coverage_plan(bundle.ai, retry_prompt, request)
+            value = generate_coverage_plan(
+                bundle.ai, retry_prompt, {**request, "previous_invalid_plan": value}
+            )
             plan = validate_plan(value, current_ids, history_refs)
     plan = apply_summary_guard(plan)
     by_id = {entry["story_id"]: entry for entry in entries}

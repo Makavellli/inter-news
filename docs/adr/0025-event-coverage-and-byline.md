@@ -12,6 +12,8 @@
 
 ## 实现契约
 
+2026-12-14 修正重试反馈。集合不一致时异常包含 missing、duplicate、unknown 三个具体清单。原有一次重试增加完整合法 ID 清单和 previous_invalid_plan，供模型逐字修正。二次校验仍失败则中止，不自动补选或丢弃候选。既有失败记录未保存模型原始返回，无法追溯其具体遗漏项，不能据通用错误推断是哪篇新闻出错。
+
 1. `config/coverage.yaml`为可选独立配置，新进程将其合入`editorial.coverage`，控制开关、历史天数、Prompt、体裁栏目映射和新增进展保护词；旧进程忽略该文件，避免在不能重启时因不认识新字段而中断配置读取。没有该文件的旧配置默认关闭。综合Profile v4，polish Prompt v6；`coverage.plan.v1`只做语义计划。俱乐部、人物和对阵不硬编码。
 2. `run`的report阶段、CLI report/compose及Web对应入口先调用`prepare_snapshot`。先冻结原始候选，再对照同俱乐部、默认Profile、此前业务日期、已成功推送的微信Edition；每日采用最新成功版本，失败/删除/未来记录不参与。`as_of`也限制推送记录创建时间。
 3. LLM返回summary/interview/commentary/update/other/repeat分组与历史引用。Python强制本期每个合格ID恰好出现一次、无伪造ID/历史引用、跨期排除逐篇给出依据。已绑定历史综述的summary转为repeat，防止换URL、换标题后重发整场赛果。新URL命中提名/评选保护词时保守保留。重要人物采访、独立评论不会因同场综述已有而自动整体排除。
