@@ -83,7 +83,7 @@ def test_writing(tmp_path: Path) -> None:
     assert len(list(s.log.rglob("*.json"))) == 2
 
 
-@pytest.mark.parametrize("size", [3, 6])
+@pytest.mark.parametrize("size", [3, 4, 6])
 def test_production(size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from club_news.history import research
     from club_news.history.base import digest, read, write
@@ -250,6 +250,30 @@ def test_production(size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     img.update(url="javascript:evil()")
     with pytest.raises(ValueError):
         render(draft, Path(s.cfg["template"]))
+    if size == 4:
+        from club_news.history.writing import Article
+
+        manuscript = {k: draft[k] for k in Article.model_fields}
+        manuscript["epilogue"] = "此时比分还是零比零。"
+        img.update(url="https://example.org/p.jpg", afterParagraph=0, detail="archive <test>")
+        before = calls.copy()
+        action(s, key, 1, "desk", "revise", dict(article=manuscript, assets=[img]))
+        execute(s, key, proof_only=True)
+        proof = run_for(s, key).path
+        assert calls == before and s.index["tasks"][key]["status"] == "PROOF_READY"
+        assert not read(proof / "quality-report.json")["passed"]
+        proof_html = (proof / "article.html").read_text("utf8")
+        assert proof_html.index("p.jpg") < proof_html.index("&lt;script&gt;CH01")
+        assert "archive &lt;test&gt;" in proof_html and "ARCHIVE · 01" in proof_html
+        assert read(proof / "image-plan.json")[1]["attached"] == ["picture"]
+        assert "此时比分" in proof_html and "此时比分" not in html
+        with pytest.raises(ValueError):
+            action(s, key, 2, "desk", "approve", {})
+        execute(s, key)
+        assert calls == [*before, "P07b"]
+        assert s.index["tasks"][key]["status"] == "REVIEW_REQUIRED"
+        assert "此时比分" in (proof / "article.html").read_text("utf8")
+        return
     action(s, key, 1, "operator", "approve", {})
     assert "VOL. 001" in (p / "approved/article.html").read_text("utf8")
     action(s, key, 1, "operator", "revise", dict(rewrite="CH02"))
@@ -288,6 +312,47 @@ def test_production(size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         dict(link="https://example.org/published", publishedAt="2020-01-01T00:00:00+00:00"),
     )
     assert s.index["topics"][tid]["status"] == "PUBLISHED"
+
+
+def test_history_media(tmp_path: Path) -> None:
+    import base64
+    import hashlib
+
+    from club_news.history.render import Asset, image_src, placements
+
+    content = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV70AAAAASUVORK5CYII="
+    )
+    name = hashlib.sha256(content).hexdigest() + ".png"
+    (tmp_path / name).write_bytes(content)
+    a = Asset(target="COVER", media=name, caption="test", licenseStatus="APPROVED", confirmed=True)
+    assert image_src(a, tmp_path).startswith("data:image/png;base64,")
+    (tmp_path / name).write_bytes(content + b"changed")
+    with pytest.raises(ValueError, match="digest"):
+        image_src(a, tmp_path)
+    with pytest.raises(ValueError):
+        Asset.model_validate(a.model_dump() | {"media": "../outside.png"})
+    with pytest.raises(ValueError, match="outside"):
+        placements(dict(chapters=[], assets=[a.model_dump() | {"afterParagraph": 2}]))
+    assert not placements(dict(chapters=[], assets=[a.model_dump() | {"confirmed": False}]))
+
+
+def test_reader_copy_blocks_research_asides(tmp_path: Path) -> None:
+    from club_news.history.writing import reader_checks
+
+    patterns = Studio(root=tmp_path).cfg["editorialChecks"]
+    text = "分钟口径的差异提醒读者：即便同一组官方材料，细节也可能并不齐整。"  # noqa: RUF001
+    article = dict(
+        title="米利托",
+        epilogue=text,
+        chapters=[
+            dict(title="锡耶纳", chapterId="CH02", paragraphs=[dict(text="下半场米利托进球。")])
+        ],
+    )
+    checks = reader_checks(article, patterns)
+    assert len(checks) == 1 and checks[0]["severity"] == "BLOCKING"
+    article["epilogue"] = "前面有米利托。"
+    assert reader_checks(article, patterns) == []
 
 
 def test_concurrent_selection(tmp_path: Path) -> None:

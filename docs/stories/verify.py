@@ -16,7 +16,7 @@ def verify(path: Path) -> None:
     assert studio.index["tasks"], "empty trial directory"
     for key, task in studio.index["tasks"].items():
         run = run_for(studio, key)
-        assert task["status"] == "REVIEW_REQUIRED" and seal(run) == task["seal"]
+        assert task["status"] in {"REVIEW_REQUIRED", "PROOF_READY"} and seal(run) == task["seal"]
         a = read(run.path / "article.json")
         q = read(run.path / "quality-report.json")
         facts = read(run.path / "facts.json")["facts"]
@@ -25,13 +25,24 @@ def verify(path: Path) -> None:
         outline = read(run.path / "outline.json")
         validate_outline(outline, {f["factId"]: f for f in facts})
         validate_article(a, outline)
-        assert q["passed"] and a["articleRevision"] == q["articleRevision"] == task["revision"]
+        assert a["articleRevision"] == q["articleRevision"] == task["revision"]
+        if task["status"] == "PROOF_READY":
+            assert not q["passed"] and q["semanticReview"] == "PENDING"
+        else:
+            assert q["passed"]
         assert not a["issueNo"]
-        assert render(a, Path(studio.cfg["template"])) == (run.path / "article.html").read_text(
-            "utf8"
-        )
+        assert render(a, Path(studio.cfg["template"]), studio.root / "media") == (
+            run.path / "article.html"
+        ).read_text("utf8")
         assert all(x["passed"] or x["severity"] != "BLOCKING" for x in q["checks"])
-        print(key, a["title"], len(a["chapters"]), Counter(f["verificationStatus"] for f in facts))
+        print(
+            key,
+            task["status"],
+            a["title"],
+            len(a["chapters"]),
+            len(a["assets"]),
+            Counter(f["verificationStatus"] for f in facts),
+        )
     records = [read(p) for p in studio.root.glob("**/calls/*.json")]
     print(
         Counter(c.get("model") for c in records),

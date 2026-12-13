@@ -1,11 +1,15 @@
 """Expand the supplied V2 master. No model-generated markup."""
 
+import base64
+import hashlib
 import re
 from copy import deepcopy
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
+
+from pydantic import Field
 
 from .base import Data, Schema, Text, digest, write
 from .research import Run
@@ -21,6 +25,10 @@ class Asset(Schema):
     license: str = ""
     source: str = ""
     illustration: bool = False
+    media: str = Field(default="", pattern=r"^(?:[a-f0-9]{64}\.(?:jpg|png))?$")
+    detail: str = ""
+    afterParagraph: int | None = Field(default=None, ge=0)
+    maxWidth: int | None = Field(default=None, ge=100, le=1200)
 
 
 def safe(url: str) -> str:
@@ -35,22 +43,88 @@ def safe(url: str) -> str:
     return url
 
 
-def pictures(parent: ET.Element, assets: list[Data], target: str) -> None:
-    for item in assets:
-        a = Asset.model_validate(item)
-        if a.target != target or a.licenseStatus != "APPROVED" or not a.confirmed:
-            continue
-        if not a.creator.strip() or not a.license.strip():
-            raise ValueError("missing attribution")
+def image_src(a: Asset, media_root: Path | None) -> str:
+    if not a.media:
+        return safe(a.url)
+    if media_root is None or a.url:
+        raise ValueError("specify one image source")
+    path = media_root / a.media
+    if path.resolve().parent != media_root.resolve() or path.stat().st_size > 8_000_000:
+        raise ValueError("invalid media path or size")
+    raw = path.read_bytes()
+    mime, magic = (
+        ("png", b"\x89PNG\r\n\x1a\n") if path.suffix == ".png" else ("jpeg", b"\xff\xd8\xff")
+    )
+    if not raw.startswith(magic) or hashlib.sha256(raw).hexdigest() != path.stem:
+        raise ValueError("invalid media format or digest")
+    return f"data:image/{mime};base64," + base64.b64encode(raw).decode("ascii")
+
+
+def picture(parent: ET.Element, a: Asset, index: int, media_root: Path | None) -> None:
+    if not a.creator.strip() or not a.license.strip():
+        raise ValueError("missing attribution")
+    inset = (
+        "margin:15px 0 0;padding:6px;" if a.target == "COVER" else "margin:19px 0 24px;padding:7px;"
+    )
+    frame = ET.SubElement(
+        parent,
+        "section",
+        style=inset + "background:#F8F5EE;border:1px solid #E1D8C7;text-align:center;",
+    )
+    width = f"{a.maxWidth}px" if a.maxWidth else "100%"
+    ET.SubElement(
+        frame,
+        "img",
+        src=image_src(a, media_root),
+        alt=a.caption,
+        style=f"display:block;width:100%;max-width:{width};height:auto;margin:0 auto;",
+    )
+    tag = "ILLUSTRATION" if a.illustration else "ARCHIVE"
+    ET.SubElement(
+        frame,
+        "p",
+        style="margin:9px 4px 0;font-size:11px;color:#90733B;font-weight:700;letter-spacing:1px;",
+    ).text = f"{tag} · {index:02}"
+    ET.SubElement(
+        frame,
+        "p",
+        style="margin:4px 4px 0;font-size:13px;line-height:1.6;color:#071D49;font-weight:700;",
+    ).text = a.caption
+    if a.detail:
         ET.SubElement(
-            parent, "img", src=safe(a.url), alt=a.caption, style="width:100%;height:auto;"
-        )
-        line = ET.SubElement(parent, "p", style="font-size:12px;color:#665C48;text-align:center;")
-        line.text = ("示意图 · " if a.illustration else "") + a.caption + " · "
-        ET.SubElement(line, "a", href=safe(a.source)).text = a.creator + " · " + a.license
+            frame, "p", style="margin:5px 4px 0;font-size:12px;line-height:1.7;color:#596575;"
+        ).text = a.detail
+    credit = ET.SubElement(
+        frame, "p", style="margin:5px 4px 2px;font-size:11px;line-height:1.7;color:#687584;"
+    )
+    if a.source:
+        ET.SubElement(
+            credit, "a", href=safe(a.source), style="color:#0757B8;text-decoration:none;"
+        ).text = a.creator
+        credit[0].tail = " · " + a.license
+    elif a.illustration and a.media:
+        credit.text = a.creator + " · " + a.license
+    else:
+        raise ValueError("missing source page")
 
 
-def render(a: Data, template: Path) -> str:
+def placements(article: Data) -> dict[tuple[str, int], list[Asset]]:
+    sizes = {"COVER": 0, **{ch["chapterId"]: len(ch["paragraphs"]) for ch in article["chapters"]}}
+    result: dict[tuple[str, int], list[Asset]] = {}
+    for item in article["assets"]:
+        a = Asset.model_validate(item)
+        if a.licenseStatus != "APPROVED" or not a.confirmed:
+            continue
+        if a.target not in sizes:
+            raise ValueError("unknown image target")
+        pos = a.afterParagraph if a.afterParagraph is not None else sizes[a.target]
+        if pos > sizes[a.target]:
+            raise ValueError("image outside chapter")
+        result.setdefault((a.target, pos), []).append(a)
+    return result
+
+
+def render(a: Data, template: Path, media_root: Path | None = None) -> str:
     raw = template.read_text(encoding="utf8")
     root = ET.fromstring(
         raw[raw.index("<section") : raw.index("</body>")].replace("&nbsp;", "&#160;")
@@ -70,8 +144,16 @@ def render(a: Data, template: Path) -> str:
     ]:
         card[pos].text = a[key]
     card[7].text = a["archiveTag"] + "　·　STORIES VOL. " + issue
-    assets = a["assets"]
-    pictures(cover, assets, "COVER")
+    gallery = placements(a)
+    index = 0
+
+    def place(parent: ET.Element, target: str, pos: int) -> None:
+        nonlocal index
+        for asset in gallery.get((target, pos), []):
+            index += 1
+            picture(parent, asset, index, media_root)
+
+    place(cover, "COVER", 0)
     lead[1][0].text = a["prologue"]
     heading, para, divider, _, _, timeline, _, _, stats, end, question, refs = body
     del body[:]
@@ -85,11 +167,24 @@ def render(a: Data, template: Path) -> str:
         h[0][1].text = f"CHAPTER {i:02} \u00a0 / \u00a0 " + a["columnName"]
         h[1].text = ch["title"]
         body.append(h)
-        for p in ch["paragraphs"]:
+        place(body, ch["chapterId"], 0)
+        cited: set[int] = set()
+        for j, p in enumerate(ch["paragraphs"], 1):
             el = deepcopy(para)
             el.text = p["text"]
+            # Cite each source once per chapter, at its first point of use.
+            ids = {sid for fid in p["factIds"] for sid in a.get("citationMap", {}).get(fid, [])}
+            for number, ref in enumerate(a["references"], 1):
+                if ref.get("sourceId") in ids and number not in cited:
+                    ET.SubElement(
+                        el,
+                        "a",
+                        href=safe(ref["url"]),
+                        style="font-size:10px;line-height:1;color:#0757B8;text-decoration:none;vertical-align:super;",
+                    ).text = f"[{number}]"
+                    cited.add(number)
             body.append(el)
-        pictures(body, assets, ch["chapterId"])
+            place(body, ch["chapterId"], j)
     if a["timeline"]:
         row = timeline[1]
         del timeline[1:]
@@ -132,7 +227,7 @@ def render(a: Data, template: Path) -> str:
         line = deepcopy(row)
         line.text = f"{i}. "
         line[0].set("href", safe(ref["url"]))
-        line[0].text = ref["title"]
+        line[0].text = " · ".join(filter(None, [ref.get("publisher"), ref["title"]]))
         refs.append(line)
     body.append(refs)
     html = ET.tostring(root, encoding="unicode", method="html")
@@ -142,20 +237,40 @@ def render(a: Data, template: Path) -> str:
 
 
 def output(r: Run, a: Data) -> Data:
-    html = render(a, Path(r.s.cfg["template"]))
+    html = render(a, Path(r.s.cfg["template"]), r.s.root / "media")
     meta = {k: a[k] for k in ("title", "subtitle", "summary", "issueNo", "articleRevision")}
     write(r.path / "article.html", html)
     write(r.path / "metadata.json", meta)
-    write(
-        r.path / "preview.html",
-        '<meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        '<button onclick="const r=document.createRange();'
-        "r.selectNodeContents(document.querySelector("
-        + "'main'"
-        + "));getSelection().removeAllRanges();getSelection().addRange(r);document.execCommand("
-        + "'copy'"
-        + ')">复制正文</button><main style="max-width:390px;margin:auto">'
-        + html
-        + "</main>",
-    )
+    write(r.path / "preview.html", preview(html, a))
     return dict(html=digest(html), metadata=meta)
+
+
+def preview(html: str, article: Data) -> str:
+    from html import escape
+
+    title = escape(article["title"])
+    return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>
+body{{margin:0;background:#e9e6df;color:#071D49;font:14px Arial,"Microsoft YaHei",sans-serif}}
+nav{{display:flex;gap:10px;align-items:center;justify-content:center;padding:13px 4px}}
+button{{border:1px solid #071D49;color:#071D49;background:transparent;padding:7px 13px;
+font:inherit;border-radius:4px;cursor:pointer}}
+#copy{{background:#071D49;color:white}}
+main{{max-width:390px;margin:0 auto 35px;box-shadow:0 5px 30px #071D4915;background:white}}
+main.wide{{max-width:677px}}
+</style>
+<nav><button id="size">展开阅读</button><button id="copy">复制正文</button></nav>
+<main>{html}</main>
+<script>
+const page=document.querySelector('main');
+document.querySelector('#size').onclick=function(){{
+ this.textContent=page.classList.toggle('wide')?'手机宽度':'展开阅读';
+}};
+document.querySelector('#copy').onclick=function(){{
+ const range=document.createRange(), sel=getSelection();
+ range.selectNodeContents(page);sel.removeAllRanges();sel.addRange(range);
+ if(document.execCommand('copy')){{sel.removeAllRanges();this.textContent='已复制'}}
+ else{{this.textContent='已选中 · 请手动复制'}}
+}};
+</script></html>"""

@@ -136,9 +136,10 @@ def start(
 
 
 @app.command()
-def run(task: str) -> None:
+def run(task: str, proof_only: bool = False) -> None:
+    """Use --proof-only on an edited manuscript to typeset locally without model calls."""
     s = studio()
-    execute(s, task)
+    execute(s, task, proof_only=proof_only)
     show(s.index["tasks"][task])
 
 

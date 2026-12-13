@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 from functools import partial
 from typing import Annotated, Literal
@@ -115,8 +116,37 @@ def validate_article(article: Data, outline: Data) -> Data:
     return article
 
 
+def reader_checks(article: Data, patterns: list[str]) -> list[Data]:
+    """Keep editorial commentary out of reader-facing text, including the share card."""
+    fields = [(key, "", value) for key, value in article.items() if isinstance(value, str)]
+    for chapter in article["chapters"]:
+        cid = chapter["chapterId"]
+        fields.append(("title", cid, chapter["title"]))
+        fields.extend((f"p{n}", cid, p["text"]) for n, p in enumerate(chapter["paragraphs"], 1))
+    for key in ("timeline", "statistics", "assets"):
+        for n, item in enumerate(article.get(key, []), 1):
+            for field in ("title", "detail", "label", "caption"):
+                if field in item:
+                    fields.append((f"{key}[{n}].{field}", "", item[field]))
+    issues = []
+    for field, cid, value in fields:
+        if any(re.search(pattern, value, re.I) for pattern in patterns):
+            issues.append(
+                dict(
+                    code="EDITORIAL_ASIDE",
+                    severity="BLOCKING",
+                    passed=False,
+                    message=f"{field} 含核稿旁白。请回到人物、比赛或物件。{value[:80]}",
+                    chapterId=cid,
+                    action="REWRITE",
+                )
+            )
+    return issues
+
+
 def quality(r: Run, data: Data) -> Data:
     q = r.s.ask("P07b", data, Quality)
+    q["checks"].extend(reader_checks(data["article"], r.s.cfg["editorialChecks"]))
     texts = [p["text"] for c in data["article"]["chapters"] for p in c["paragraphs"]]
     for text, count in Counter(texts).items():
         if count > 1:
@@ -142,7 +172,7 @@ def edit_article(r: Run, context: Data, outline: Data) -> Data:
     return validate_article(r.s.ask("P07", context, Article), outline)
 
 
-def compose(r: Run, report: Data, assets: list[Data]) -> Data | None:
+def compose(r: Run, report: Data, assets: list[Data], *, proof_only: bool = False) -> Data | None:
     if not report["passed"]:
         r.status("NEEDS_RESEARCH")
         return None
@@ -153,6 +183,13 @@ def compose(r: Run, report: Data, assets: list[Data]) -> Data | None:
     }
     data = dict(topic=r.topic, facts=facts)
     edits = r.state.get("edits", {})
+    final_edit = edits.get("article")
+    if proof_only and (
+        not final_edit
+        or not edits.get("outline")
+        or any(ch["chapterId"] not in edits for ch in edits["outline"]["chapters"])
+    ):
+        raise ValueError("offline proof requires complete edited chapters and outline")
 
     def plan() -> Data:
         o = (
@@ -165,7 +202,7 @@ def compose(r: Run, report: Data, assets: list[Data]) -> Data | None:
     outline = r.step("outline", dict(**data, edit=edits.get("outline")), plan)
     feedback: list[Data] = []
     drafts: Data = {}
-    for attempt in range(r.s.cfg["maxRepairRounds"] + 1):
+    for attempt in range(1 if final_edit else r.s.cfg["maxRepairRounds"] + 1):
         summaries: list[str] = []
         for sec in outline["chapters"]:
             cid = sec["chapterId"]
@@ -198,16 +235,29 @@ def compose(r: Run, report: Data, assets: list[Data]) -> Data | None:
             outline=outline, drafts=list(drafts.values()), facts=facts, corrections=feedback
         )
         prefix = f"editing/{attempt}"
-        article = r.step(
-            prefix + "-article",
-            context,
-            partial(edit_article, r, context, outline),
-        )
+        if final_edit:
+            # Exact editor copy still passes all reference, evidence and review gates.
+            article = r.step(
+                prefix + "-article",
+                dict(edit=final_edit, outline=outline),
+                partial(validate_article, Article.model_validate(final_edit).model_dump(), outline),
+            )
+        else:
+            article = r.step(
+                prefix + "-article",
+                context,
+                partial(edit_article, r, context, outline),
+            )
         pages = read(r.path / "sources.json")["pages"]
         used = {i for sec in outline["chapters"] for i in sec["factIds"]}
         sources = {e["sourceId"] for i in used for e in facts[i]["evidence"]}
         refs = {
-            p["sourceId"]: dict(sourceId=p["sourceId"], title=p["title"], url=p["canonicalUrl"])
+            p["sourceId"]: dict(
+                sourceId=p["sourceId"],
+                title=p["title"],
+                url=p["canonicalUrl"],
+                publisher=p.get("publisher", ""),
+            )
             for p in pages
             if p.get("sourceId") in sources
         }
@@ -224,7 +274,39 @@ def compose(r: Run, report: Data, assets: list[Data]) -> Data | None:
             issueNo=None,
             articleRevision=int(r.path.name),
             assets=assets,
+            citationMap={
+                i: sorted({e["sourceId"] for e in f["evidence"]})
+                for i, f in facts.items()
+                if i in used
+            },
         )
+        targets = {
+            "COVER": article["title"],
+            **{ch["chapterId"]: ch["title"] for ch in article["chapters"]},
+        }
+        write(
+            r.path / "image-plan.json",
+            [
+                dict(
+                    target=k, subject=v, attached=[a["caption"] for a in assets if a["target"] == k]
+                )
+                for k, v in targets.items()
+            ],
+        )
+        if proof_only:
+            issues = reader_checks(result, cfg["editorialChecks"])
+            report = dict(
+                articleRevision=int(r.path.name),
+                passed=False,
+                semanticReview="PENDING",
+                checks=issues,
+            )
+            write(r.path / "quality-report.json", report)
+            write(r.path / "article.json", result)
+            if issues:
+                r.status("FAILED", error="REWRITE_REQUIRED")
+                return None
+            return result
         audit = dict(article=result, facts=facts)
         q = r.step(prefix + "-review", audit, partial(quality, r, audit))
         write(r.path / "quality-report.json", q)

@@ -54,6 +54,21 @@ uv run python -m club_news.history run $task
 * {"assets":[{"target":"CH02","url":"https://example.org/photo.jpg","source":"https://example.org/credit","creator":"作者","license":"许可依据","licenseStatus":"UNKNOWN","confirmed":false,"caption":"图注","illustration":false}]} 替换整组素材；target 也可为 COVER。只有 APPROVED 且 confirmed 为 true 并有署名、许可和来源的图片才渲染。示意图须标 illustration，预览会加载外链。
 * 仅模板排版调整用 review $task 2 editor rerender。只有已封存稿件可用。保留原语义审校版本并重新等待人工批准。
 
+## 整稿精编与图文校样
+
+每版的 image-plan.json 列出封面、章节主题和已关联的图注。先选一张能传达主题的封面，再给有具体人物、事件或物件的段落配图。未提供合适且可用的素材时仍可写作，系统不搜索或擅自授权图片。正文首次使用某一来源时在该章内加引用编号，编号和链接由证据生成。历史争议影响理解时交代相关当事方；进球分钟一类次要差异可采用各方都支持的时间范围。核稿意见只进入审核记录。常见旁白由 history.yaml 中的 editorialChecks 拦截。
+
+可用 {"article":{...},"outline":{...},"assets":[...]} 作为一次 revise 的 patch。article 只含 title、subtitle、summary、historicalYear、historicalDate、archiveTag、prologue、epilogue、interactionQuestion、chapters、timeline、statistics。不要传入旧的编号、来源、审校结果或 HTML。outline 和 assets 可省略以沿用当前版本。合并或拆分章节时同步更新大纲及 factIds。实际示例见本地验收目录 editorial 下的三个 *-patch.json。
+
+素材支持 detail 图说、maxWidth 像素宽度和 afterParagraph。0 放在章标题后、1 放在第一段后，省略则放章末。封面 target 为 COVER。档案图给出原始页面、作者与许可，illustration 为 true 时单独标识为插画。本地自制插画可省略外部来源，注明创作者与生成方式。将 PNG/JPEG 放入 stories/media，使用文件实际 SHA-256 小写十六进制加 .png 或 .jpg 作为文件名，填入 media 并省略 url；单图上限 8,000,000 字节。未批准或未确认素材仍会被过滤。
+
+```powershell
+uv run python -m club_news.history review $task 2 editor revise --patch manuscript.json
+uv run python -m club_news.history run $task --proof-only
+```
+
+本地校样不联网调用模型，状态 PROOF_READY。用 preview.html 切换手机宽度和展开阅读。article.html 是纯文章片段。校样不能批准。确认允许将新稿及相关原文证据发送到配置的模型服务后，普通 run 命令可对该版做独立语义复审，编辑提交的全文不会被自动重写。审校拦截时保留意见，按新版本修改。
+
 ## 审核与归档
 
 核对质量报告、事实出处、图片授权、标题摘要和手机预览。preview.html 有复制按钮，article.html 只含正文。微信可能过滤内嵌斜纹或外链，需在实际后台预览和替换允许素材。正式批准前核对历史已用期号；如已有期号，在首次批准前将 config/history.yaml 的 lastIssued 设为已确认使用的最大期号。
