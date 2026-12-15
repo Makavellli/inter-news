@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from club_news.ai.polish import ClubRelevance, MockPolishProvider, PolishResult
 from club_news.config.loader import ConfigLoadError, load_config
 from club_news.jobs.runner import run_pipeline
 from club_news.pipeline.coverage import apply_summary_guard, previous_coverage, validate_plan
@@ -127,7 +128,9 @@ def test_same_event_new_article_cannot_republish_whole_match() -> None:
     assert [g.kind for g in apply_summary_guard(plan).groups] == ["repeat", "interview", "update"]
 
 
+@pytest.mark.parametrize("primary_subject_only", [False, True])
 def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
+    primary_subject_only: bool,
     tmp_config_dir: Path,
     repo_config_dir: Path,
     tmp_db_url: str,
@@ -137,6 +140,35 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
     bundle, factory, registry = _prepare(tmp_config_dir, tmp_db_url)
     bundle.scoring.confidence.publisher_confidence = {"fcinternews": 0.6}
     bundle.clustering.title_similarity_threshold = 1.0
+
+    bundle.editorial.primary_subject_only = primary_subject_only
+    merged_tasks: list[dict[str, Any]] = []
+
+    class ScopedPolisher(MockPolishProvider):
+        def polish_story(self, story, items, facts, *, target_language):  # type: ignore[no-untyped-def]
+            if story.data.get("editorial_task"):
+                merged_tasks.append(story.data)
+                assert bool(story.data.get("club_scope_policy")) == primary_subject_only
+            result = super().polish_story(story, items, facts, target_language=target_language)
+            return PolishResult(
+                result.title_zh,
+                result.body_zh,
+                club_relevance=ClubRelevance(
+                    in_scope=True,
+                    relation="club",
+                    reason="原文明确报道本俱乐部",
+                    source_indices=[0],
+                )
+                if primary_subject_only
+                else None,
+            )
+
+    monkeypatch.setattr(
+        "club_news.jobs.runner.build_polish_provider", lambda *a, **kw: ScopedPolisher()
+    )
+    monkeypatch.setattr(
+        "club_news.pipeline.coverage.build_polish_provider", lambda *a, **kw: ScopedPolisher()
+    )
 
     class DistinctAdapter(FakeAdapter):
         async def collect(self, source, since, http):  # type: ignore[no-untyped-def]
@@ -194,6 +226,7 @@ def test_run_freezes_merged_evidence_and_keeps_legacy_report_consistent(
         registry=registry,
     )
     assert result.status.value == "success", result.stages
+    assert len(merged_tasks) == 1
     assert len(planning_prompts) == 2
     assert "事件选稿必须完整覆盖本期ID" in planning_prompts[1]
     with factory() as session:

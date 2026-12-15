@@ -138,7 +138,16 @@ class OpenAICompatPolishProvider:
                     "model": self._config.model,
                     "messages": [
                         {"role": "system", "content": self._system_prompt},
-                        {"role": "user", "content": user_prompt},
+                        {
+                            "role": "user",
+                            "content": user_prompt
+                            + (
+                                "\n\n上次输出未通过校验, 请按上述契约重新生成完整 JSON。"
+                                "不得删去事实或原文依据来规避校验。校验反馈:\n" + last_error
+                                if last_error
+                                else ""
+                            ),
+                        },
                     ],
                     "temperature": self._config.temperature if attempt < 3 else 0.0,
                     "max_tokens": self._config.max_tokens,

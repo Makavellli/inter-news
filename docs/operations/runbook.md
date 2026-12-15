@@ -8,6 +8,8 @@
 
 ## 事件重复与评论署名（2026-11-05）
 
+2026-12-16 归并润色结构失败恢复：report 阶段若出现 ClubRelevance 的未知 relation 或缺少 reason，检查合写任务是否传入 club_scope_policy。修复后沿用原输入从 report 续跑，不能把未知值映射为准入或手补理由。重试现在提供前次校验反馈；主体依据和索引仍须完整校验，不在范围内的合写稿停止冻结。原失败报告与数据库备份保存到 outputs/verification/<日期>/morning-pipeline/。
+
 2026-12-14 选稿集合失败恢复。当 collect、edit 成功而 report 报“事件选稿必须完整覆盖本期ID”时，先保存原 execution-report.json、progress.json 并用 SQLite backup API 备份运行库。核对当天尚无已推 Edition、配置哈希未变和原运行保有 input_news_item_ids、source_health、since 后，可运行 `uv run club-news run --club inter --date YYYY-MM-DD --resume-from report`，继承原采集集合和时间窗，继续选稿、审稿及草稿投递。无需重新采集或翻译。新重试反馈列出缺失、重复及虚构 ID，仍失败则保留失败状态。投递后用 wechat get 回读精确 media_id，核对标题、简介、正文及图片。恢复完成前保留旧失败历史，不执行正式发布。
 
 新稿默认启用`editorial.coverage`。run/report/compose应用入口在原始快照后执行语义选稿；显式旧快照或input-run重放保留原稿。已推同场战报的纯回顾排除，重要人物采访可单列，同一采访多家转述合并，独立评论/伤情/处罚/提名仍保留。

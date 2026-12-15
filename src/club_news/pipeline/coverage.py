@@ -11,7 +11,11 @@ from sqlalchemy.orm import Session
 
 from club_news.ai.coverage import generate_coverage_plan
 from club_news.ai.factory import build_polish_provider
-from club_news.ai.polish import PolishProvider, resolve_polish_system_prompt
+from club_news.ai.polish import (
+    PolishProvider,
+    resolve_polish_system_prompt,
+    validate_club_relevance,
+)
 from club_news.config.loader import AI_MODEL_FIELDS
 from club_news.config.models import ConfigBundle
 from club_news.pipeline.rank import _active_reviews, latest_rank_rules
@@ -347,18 +351,31 @@ def curate_snapshot(
                 if group.kind == "summary"
                 else "同一人物同一次采访的合并稿"
             )
+            task_data: dict[str, Any] = {
+                "editorial_task": f"生成{kind}。合并重复内容并保留独特信息与说话人, 不得新增事实。"
+            }
+            if bundle.editorial.primary_subject_only:
+                club = next(club for club in bundle.clubs if club.id == snapshot.club_id)
+                task_data["club_scope_policy"] = {
+                    "primary_subject_only": True,
+                    "club_id": club.id,
+                    "club_names": [club.name.zh, club.name.en, club.name.official, *club.aliases],
+                }
             task = StoryRecord(
                 id=leader["story_id"],
                 club_id=snapshot.club_id,
                 title=kind,
-                data={
-                    "editorial_task": f"生成{kind}。"
-                    "合并重复内容并保留独特信息与说话人, 不得新增事实。"
-                },
+                data=task_data,
             )
             edited = provider.polish_story(
                 task, raw, facts, target_language=bundle.ai.target_language
             )
+            edited = validate_club_relevance(edited, task, raw)
+            if bundle.editorial.primary_subject_only:
+                assert edited.club_relevance is not None
+                if not edited.club_relevance.in_scope:
+                    raise ValueError("归并稿未通过俱乐部主体范围审核, 拒绝冻结")
+                result["club_relevance"] = edited.club_relevance.model_dump(mode="json")
             if not edited.title_zh.strip() or not edited.body_zh.strip():
                 raise ValueError("归并正文为空, 拒绝冻结")
             edit_notes[leader["story_id"]] = edited.notes

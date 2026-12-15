@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -183,3 +185,77 @@ def test_openai_rejects_incomplete_or_empty_article(
     with pytest.raises(RuntimeError, match="重试 3 次"):
         provider.polish_story(story, [], [], target_language="zh-CN")
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize("valid_retry", [True, False])
+def test_polish_retry_corrects_malformed_scope_without_relaxing_validation(
+    monkeypatch: pytest.MonkeyPatch, valid_retry: bool
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    provider = OpenAICompatPolishProvider(
+        OpenAICompatAIConfig(
+            base_url="https://example.com", api_key_env="DEEPSEEK_API_KEY", model="test"
+        )
+    )
+    invalid = json.dumps(
+        {
+            "title_zh": "标题",
+            "body_zh": "正文",
+            "club_relevance": {"in_scope": True, "relation": "club_news"},
+        }
+    )
+    valid = json.dumps(
+        {
+            "title_zh": "标题",
+            "body_zh": "正文",
+            "club_relevance": {
+                "in_scope": True,
+                "relation": "club",
+                "reason": "原文报道本俱乐部",
+                "source_indices": [0],
+            },
+        }
+    )
+    calls: list[dict[str, Any]] = []
+
+    def complete(**kwargs: Any) -> SimpleNamespace:
+        calls.append(kwargs)
+        if len(calls) > 1:
+            prompt = kwargs["messages"][1]["content"]
+            assert "club_news" in prompt and "reason" in prompt
+            assert "上次输出未通过校验" in prompt
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(
+                        content=valid if valid_retry and len(calls) > 1 else invalid
+                    ),
+                )
+            ]
+        )
+
+    monkeypatch.setattr(provider._client.chat.completions, "create", complete)
+    monkeypatch.setattr("club_news.ai.polish.time.sleep", lambda _: None)
+    story = StoryRecord(
+        id="s",
+        club_id="inter",
+        title="标题",
+        data={"club_scope_policy": {"primary_subject_only": True, "club_id": "inter"}},
+    )
+    item = NewsItemRecord(
+        url="https://example.com/source",
+        source_id="official",
+        title="原文",
+        collected_at=utcnow(),
+        data={},
+    )
+    if valid_retry:
+        result = provider.polish_story(story, [item], [], target_language="zh-CN")
+        assert result.club_relevance is not None
+        assert result.club_relevance.source_urls == [item.url]
+        assert len(calls) == 2
+    else:
+        with pytest.raises(RuntimeError, match="重试 3 次"):
+            provider.polish_story(story, [item], [], target_language="zh-CN")
+        assert len(calls) == 3
