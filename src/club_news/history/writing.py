@@ -294,6 +294,7 @@ def compose(r: Run, report: Data, assets: list[Data], *, proof_only: bool = Fals
             ],
         )
         if proof_only:
+            result["proofOnly"] = True
             issues = reader_checks(result, cfg["editorialChecks"])
             report = dict(
                 articleRevision=int(r.path.name),

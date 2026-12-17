@@ -19,12 +19,13 @@ class Asset(Schema):
     target: Text
     url: str = ""
     caption: Text
-    licenseStatus: Literal["UNKNOWN", "APPROVED", "REJECTED"]
+    licenseStatus: Literal["UNKNOWN", "APPROVED", "REJECTED", "PROOF_ONLY"]
     confirmed: bool = False
     creator: str = ""
     license: str = ""
     source: str = ""
     illustration: bool = False
+    internalCredit: bool = False
     media: str = Field(default="", pattern=r"^(?:[a-f0-9]{64}\.(?:jpg|png))?$")
     detail: str = ""
     afterParagraph: int | None = Field(default=None, ge=0)
@@ -94,6 +95,8 @@ def picture(parent: ET.Element, a: Asset, index: int, media_root: Path | None) -
         ET.SubElement(
             frame, "p", style="margin:5px 4px 0;font-size:12px;line-height:1.7;color:#596575;"
         ).text = a.detail
+    if a.illustration and a.media and not a.source and a.internalCredit:
+        return
     credit = ET.SubElement(
         frame, "p", style="margin:5px 4px 2px;font-size:11px;line-height:1.7;color:#687584;"
     )
@@ -113,7 +116,13 @@ def placements(article: Data) -> dict[tuple[str, int], list[Asset]]:
     result: dict[tuple[str, int], list[Asset]] = {}
     for item in article["assets"]:
         a = Asset.model_validate(item)
-        if a.licenseStatus != "APPROVED" or not a.confirmed:
+        proof_asset = (
+            a.licenseStatus == "PROOF_ONLY"
+            and a.media
+            and article.get("proofOnly")
+            and article.get("issueNo") is None
+        )
+        if not a.confirmed or (a.licenseStatus != "APPROVED" and not proof_asset):
             continue
         if a.target not in sizes:
             raise ValueError("unknown image target")

@@ -317,8 +317,9 @@ def test_production(size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_history_media(tmp_path: Path) -> None:
     import base64
     import hashlib
+    from xml.etree import ElementTree as ET
 
-    from club_news.history.render import Asset, image_src, placements
+    from club_news.history.render import Asset, image_src, picture, placements
 
     content = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV70AAAAASUVORK5CYII="
@@ -327,6 +328,14 @@ def test_history_media(tmp_path: Path) -> None:
     (tmp_path / name).write_bytes(content)
     a = Asset(target="COVER", media=name, caption="test", licenseStatus="APPROVED", confirmed=True)
     assert image_src(a, tmp_path).startswith("data:image/png;base64,")
+    art = a.model_copy(
+        update=dict(creator="studio", license="internal", illustration=True, internalCredit=True)
+    )
+    frame = ET.Element("section")
+    picture(frame, art, 1, tmp_path)
+    assert "".join(frame.itertext()) == "ILLUSTRATION · 01test"
+    picture(frame, art.model_copy(update=dict(source="https://example.org/art")), 2, tmp_path)
+    assert "studio · internal" in "".join(frame.itertext())
     (tmp_path / name).write_bytes(content + b"changed")
     with pytest.raises(ValueError, match="digest"):
         image_src(a, tmp_path)
@@ -335,6 +344,10 @@ def test_history_media(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="outside"):
         placements(dict(chapters=[], assets=[a.model_dump() | {"afterParagraph": 2}]))
     assert not placements(dict(chapters=[], assets=[a.model_dump() | {"confirmed": False}]))
+    sample = dict(chapters=[], assets=[a.model_dump() | {"licenseStatus": "PROOF_ONLY"}])
+    assert not placements(sample)
+    assert placements(dict(**sample, proofOnly=True))
+    assert not placements(dict(**sample, proofOnly=True, issueNo=1))
 
 
 def test_reader_copy_blocks_research_asides(tmp_path: Path) -> None:

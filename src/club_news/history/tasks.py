@@ -66,7 +66,7 @@ def editorial_edit(old: Run, changes: Data) -> Data:
         Asset.model_validate(a).model_dump()
         for a in changes.get("assets", read(old.path / "assets.json"))
     ]
-    placements(dict(**article, assets=assets))
+    placements(dict(**article, assets=assets, proofOnly=True))
     outline.update(title=article["title"], subtitle=article["subtitle"])
     edit: Data = dict(article=article, outline=outline, assets=assets)
     for sec, ch in zip(outline["chapters"], article["chapters"], strict=True):
@@ -219,12 +219,20 @@ def execute(s: Studio, key: str, *, proof_only: bool = False) -> None:
                 write(r.path / "facts.json", report)
             assets = [Asset.model_validate(a).model_dump() for a in edits.get("assets", [])]
             write(r.path / "assets.json", assets)
-            approved = [a for a in assets if a["confirmed"] and a["licenseStatus"] == "APPROVED"]
-            article = compose(r, report, approved, proof_only=proof_only)
+            selected = [
+                a
+                for a in assets
+                if a["confirmed"]
+                and (
+                    a["licenseStatus"] == "APPROVED"
+                    or (proof_only and a["licenseStatus"] == "PROOF_ONLY" and a["media"])
+                )
+            ]
+            article = compose(r, report, selected, proof_only=proof_only)
             if article:
                 if any(
                     a["target"] not in {"COVER", *[c["chapterId"] for c in article["chapters"]]}
-                    for a in approved
+                    for a in selected
                 ):
                     raise ValueError("bad asset target")
                 r.step("render", article, lambda: output(r, article))

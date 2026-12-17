@@ -56,6 +56,10 @@ uv run python -m club_news.history run $task
 
 ## 整稿精编与图文校样
 
+栏目自制插画可在素材中设置 `internalCredit: true`，仅当 illustration 为 true、使用本地 media 且没有外部 source 时，正文省去作者及生成方式一行。图题和插画分类保留，作者及生成方式仍需记入 assets.json。旧稿省略该字段时保持原样。外部史料图始终保留来源。
+
+已核对图文对应关系但仅供本地看样的图片，使用本地 media、confirmed 为 true 和 licenseStatus 为 PROOF_ONLY。仅 --proof-only 无期号校样展示，普通运行会过滤。确认可用后在新修订中替换整组 assets 并更新相应许可信息，再进行常规审校。不要把离线预览当作已批准稿。
+
 每版的 image-plan.json 列出封面、章节主题和已关联的图注。先选一张能传达主题的封面，再给有具体人物、事件或物件的段落配图。未提供合适且可用的素材时仍可写作，系统不搜索或擅自授权图片。正文首次使用某一来源时在该章内加引用编号，编号和链接由证据生成。历史争议影响理解时交代相关当事方；进球分钟一类次要差异可采用各方都支持的时间范围。核稿意见只进入审核记录。常见旁白由 history.yaml 中的 editorialChecks 拦截。
 
 可用 {"article":{...},"outline":{...},"assets":[...]} 作为一次 revise 的 patch。article 只含 title、subtitle、summary、historicalYear、historicalDate、archiveTag、prologue、epilogue、interactionQuestion、chapters、timeline、statistics。不要传入旧的编号、来源、审校结果或 HTML。outline 和 assets 可省略以沿用当前版本。合并或拆分章节时同步更新大纲及 factIds。实际示例见本地验收目录 editorial 下的三个 *-patch.json。
