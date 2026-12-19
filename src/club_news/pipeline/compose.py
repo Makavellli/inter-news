@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from club_news.config.models import EditionProfileConfig, EditorialConfig, RenderTemplateConfig
 from club_news.domain.edition import EditionItemSpec, EditionModuleSpec, EditionSpec
 from club_news.pipeline.context import context_snapshot_id as _context_snapshot_id
+from club_news.pipeline.editorial_checks import assign_photos
 from club_news.pipeline.rank import _active_reviews, latest_rank_rules
 from club_news.pipeline.snapshot import resolve_input_snapshot
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
@@ -118,11 +119,29 @@ def compose_edition(
         profile_version=profile_version,
         input_snapshot_id=snapshot.id,
     )
-    if existing is not None:
-        existing_spec = _load_spec(session, existing)
+    photo_actions: list[dict[str, str]] = []
+    existing_spec = _load_spec(session, existing) if existing is not None else None
+    if existing_spec is None or existing_spec["modules"] != [
+        module.model_dump(mode="json") for module in module_specs
+    ]:
+        entries = {entry["story_id"]: entry for entry in snapshot.payload["items"]}
+        selected = [
+            dict(entries[item.story_id])
+            for module in module_specs
+            for item in module.items
+            if item.story_id and item.story_id in entries
+        ]
+        photo_actions = assign_photos(selected)
+        assigned = {entry["story_id"]: entry for entry in selected}
+        for module in module_specs:
+            module.render_hints.pop("body_media", None)
+            module.render_hints.update(_media_hints(module.items, assigned))
+    if existing is not None and existing_spec is not None:
         current_modules = [module.model_dump(mode="json") for module in module_specs]
         if existing_spec["modules"] == current_modules:
-            _write_selection_audit(snapshot, existing, module_specs, exclusions, outputs_root)
+            _write_selection_audit(
+                snapshot, existing, module_specs, exclusions, outputs_root, photo_actions
+            )
             return existing
         raise ValueError("同一 Edition 身份的内容已变化, 请指定新的 profile_version 保留旧稿")
 
@@ -188,7 +207,9 @@ def compose_edition(
     edition_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    _write_selection_audit(snapshot, edition_run, module_specs, exclusions, outputs_root)
+    _write_selection_audit(
+        snapshot, edition_run, module_specs, exclusions, outputs_root, photo_actions
+    )
 
     edition_scope = (
         f"{club_id}:{business_date}:{profile_id}:{profile_version}:{snapshot.id}:{edition_run.id}"
@@ -224,6 +245,7 @@ def _write_selection_audit(
     modules: list[EditionModuleSpec],
     exclusions: dict[str, str],
     outputs_root: Path,
+    photo_actions: list[dict[str, str]],
 ) -> None:
     selected = {item.story_id for module in modules for item in module.items}
     coverage = snapshot.payload.get("coverage", {})
@@ -235,6 +257,7 @@ def _write_selection_audit(
         "source_run_id": snapshot.source_run_id,
         "candidate_count": len(candidates),
         "selected_count": len(selected),
+        "editorial_actions": [*coverage.get("editorial_actions", []), *photo_actions],
         "items": [
             {
                 "story_id": entry["story_id"],

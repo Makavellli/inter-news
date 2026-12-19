@@ -18,6 +18,7 @@ from club_news.ai.polish import (
 )
 from club_news.config.loader import AI_MODEL_FIELDS
 from club_news.config.models import ConfigBundle
+from club_news.pipeline.editorial_checks import remove_duplicate_paragraphs
 from club_news.pipeline.rank import _active_reviews, latest_rank_rules
 from club_news.pipeline.snapshot import resolve_input_snapshot, snapshot_content_hash
 from club_news.storage.models import (
@@ -235,6 +236,8 @@ def curate_snapshot(
     input_hash = snapshot_content_hash(
         {
             "parent_hash": snapshot.content_hash,
+            "issue_checks": 1,
+            "polish_prompt": resolve_polish_system_prompt(bundle.prompts),
             "eligible_ids": sorted(entry["story_id"] for entry in entries),
             "protected_ids": sorted(protected),
             "history": history,
@@ -347,7 +350,7 @@ def curate_snapshot(
                 system_prompt=resolve_polish_system_prompt(bundle.prompts),
             )
             kind = (
-                "赛后综述: 结果、关键过程与主要回应"
+                "赛后综述: 结果与关键过程。人物专访单列时, 省去其成长经历和采访原话"
                 if group.kind == "summary"
                 else "同一人物同一次采访的合并稿"
             )
@@ -400,10 +403,12 @@ def curate_snapshot(
                 qualifier=any(member["qualifier"] for member in members),
             )
         selected.append(result)
+    actions = remove_duplicate_paragraphs(selected)
     payload = {
         **snapshot.payload,
         "items": selected,
         "coverage": {
+            "editorial_actions": actions,
             "input_hash": input_hash,
             "prompt_id": policy.prompt_id,
             "prompt_version": prompt.version,

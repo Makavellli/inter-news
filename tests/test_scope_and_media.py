@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -303,7 +304,7 @@ def test_body_media_is_frozen_in_edition_without_new_schema(
 ) -> None:
     bundle = load_config(tmp_config_dir)
     news = _item("inter_official_news", "gallery", "Ten derby moments", "Full original report")
-    news.data = {"body_media": _media()}
+    news.data = {"body_media": [*_media(), _media()[0]]}
     factory = _seed(tmp_db_url, [news])
     with factory() as session:
         cluster_stories(session, club_id="inter", rules=bundle.clustering)
@@ -313,6 +314,18 @@ def test_body_media_is_frozen_in_edition_without_new_schema(
         )
         frozen = load_edition_spec(session, edition.id)
         assert len(next(iter(frozen["modules"][0]["render_hints"]["body_media"].values()))) == 10
+        selection = next(tmp_path.rglob("selection.json"))
+        actions = json.loads(selection.read_text(encoding="utf-8"))["editorial_actions"]
+        assert len(actions) == 1 and actions[0]["url"] == _media()[0]["url"]
+        replay = compose_edition(
+            session,
+            club_id="inter",
+            business_date="2026-10-31",
+            outputs_root=tmp_path,
+            input_snapshot_id=edition.input_snapshot_id,
+        )
+        assert replay.id == edition.id
+        assert json.loads(selection.read_text(encoding="utf-8"))["editorial_actions"] == actions
         stored = session.scalar(select(NewsItemRecord))
         assert stored is not None
         stored.data = {"body_media": []}

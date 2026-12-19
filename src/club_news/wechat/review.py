@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -30,7 +31,7 @@ PROMPT_ID = "wechat.review.v1"
 CONFIRM_PROMPT_ID = "wechat.review.confirm.v1"
 COPYEDIT_PROMPT_ID = "wechat.review.copyedit.v1"
 ARTIFACT_TYPE = "wechat_review"
-CONTRACT_VERSION = "12"
+CONTRACT_VERSION = "13"
 MAX_BATCH_CHARS = 32_000
 MAX_BATCH_ITEMS = 5
 ReviewStatus = Literal["passed", "warnings", "blocked", "failed"]
@@ -329,6 +330,83 @@ def _read_report(row: StageArtifactRecord | None) -> dict[str, Any] | None:
     return None
 
 
+_SCORE = re.compile(r"(?<![\d-])(\d{1,2})\s*[-\u2013—比:\uff1a]\s*(\d{1,2})(?![\d-])")
+
+
+def unsupported_results(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """仅检查明确赛果。缺依据时交给原文修订流程, 不能借用另一场的比分。"""
+    issues = []
+    for item in items:
+        sources = {key: value for key, value in item["evidence"].items() if key.startswith("S")}
+        evidence = [f"{source['title']} {source['body']}" for source in sources.values()]
+        evidence.extend(f["statement"] for f in item["facts"] if f["status"] == "approved")
+        scores = {
+            tuple(sorted(match.groups())) for text in evidence for match in _SCORE.finditer(text)
+        }
+        for location in ("title", "body"):
+            for sentence in re.findall(r"[^。\uff01\uff1f\n]+", item[location]):
+                for match in _SCORE.finditer(sentence):
+                    if tuple(sorted(match.groups())) in scores:
+                        continue
+                    suffix = sentence[match.end() :].lstrip()
+                    result_verb = re.match(
+                        r"(?:客场|主场)?(?:大胜|击败|战胜|客胜|完胜|不敌|负于|战平|力克|惨败)",
+                        suffix,
+                    )
+                    scoreline = (
+                        location == "title"
+                        and re.fullmatch(r"\d\s*[-\u2013—比]\s*\d", match[0])
+                        and re.match(r"^[\u4e00-\u9fff]{2,12}\s*$", sentence[: match.start()])
+                        and re.match(r"^[\u4e00-\u9fff]{2,12}(?:$|[\uff1a:\uff0c,])", suffix)
+                    )
+                    if not (result_verb or scoreline):
+                        continue
+                    issues.append(
+                        {
+                            "item_id": item["id"],
+                            "item_title": item["title"],
+                            "location": location,
+                            "category": "fact",
+                            "severity": "block",
+                            "excerpt": sentence[max(0, match.end() - 300) :][:300],
+                            "explanation": f"冻结原文及批准事实中找不到赛果 {match[0]}",
+                            "suggestion": "删除无依据的赛果, 保留有依据的内容, 不得推算比分。",
+                            "replacement": None,
+                            "evidence_ids": list(sources)[:10],
+                            "evidence_quote": "",
+                            "evidence": [
+                                {"id": key, "url": s["url"], "title": s["title"]}
+                                for key, s in sources.items()
+                            ],
+                        }
+                    )
+                    break
+    return issues
+
+
+def repeats_context(original: str, before: str, after: str) -> bool:
+    """检查整个替换结果, 避免把片段两侧拼成一个不存在的上下文。"""
+    left, _, right = original.partition(before)
+    revised = left + after + right
+    for side in (left, right):
+        for phrase in re.split(r"[\uff1b;。\uff01\uff1f!?\n]", side):
+            phrase = phrase.strip()
+            if len(phrase) >= 8 and revised.count(phrase) > original.count(phrase):
+                return True
+    # 标点和少量连接词变化时, 仍检查相邻的长分句。
+    clauses = r"[\uff0c,\uff1a:\uff1b;。\uff01\uff1f!?\n]"
+    old = Counter(re.split(clauses, original))
+    new = Counter(re.split(clauses, revised))
+    if any(len(part) >= 8 and count > max(1, old[part]) for part, count in new.items()):
+        return True
+    # 例如“可以把积分榜放在一边”和“可以先把积分榜放在一边”。
+    for part in re.split(clauses, after):
+        tail = part[-10:]
+        if len(tail) == 10 and revised.count(tail) > max(1, original.count(tail)):
+            return True
+    return False
+
+
 def _confirm_copyedits(
     connection: OpenAICompatAIConfig,
     prompt: PromptConfig,
@@ -417,19 +495,16 @@ def _confirm_copyedits(
                     after = (
                         verdict.replacement if verdict.replacement is not None else edit["after"]
                     )
-                    if edit["item_id"] != "card" or not verdict.confirmed or after is None:
+                    if not verdict.confirmed or after is None:
                         continue
-                    field = {"share_title": "title", "digest": "digest"}[edit["location"]]
-                    original = article[field]
-                    revised = original.replace(edit["before"], after, 1)
-                    context = original.replace(edit["before"], "", 1)
-                    if any(
-                        len(part.strip()) >= 8
-                        and revised.count(part.strip()) > original.count(part.strip())
-                        for part in re.split(r"[\uff1b;\u3002\uff01\uff1f!?\n]", context)
-                    ):
+                    if edit["item_id"] == "card":
+                        field = {"share_title": "title", "digest": "digest"}[edit["location"]]
+                        original = article[field]
+                    else:
+                        original = inputs[edit["item_id"]][edit["location"]] or ""
+                    if repeats_context(original, edit["before"], after):
                         raise ValueError(
-                            "分享字段修订重复了未修改的上下文; replacement 只能替换 before 片段, "
+                            "修订重复了未修改的上下文; replacement 只能替换 before 片段, "
                             "不得重述其前后的内容"
                         )
                 break
@@ -733,6 +808,15 @@ def _review_draft_once(
             dismissed_count += len(proposed) - len(confirmed)
             issues.extend(confirmed)
             checked_count += len(batch)
+        for finding in unsupported_results(items):
+            if not any(
+                issue["severity"] == "block"
+                and issue["item_id"] == finding["item_id"]
+                and issue["location"] == finding["location"]
+                and issue["excerpt"] in finding["excerpt"]
+                for issue in issues
+            ):
+                issues.append(finding)
         status = (
             "blocked"
             if any(i["severity"] == "block" for i in issues)
@@ -743,6 +827,16 @@ def _review_draft_once(
             edits = _confirm_copyedits(
                 connection, copyedit_prompt, spec, [*items, card], issues, article
             )
+            projected = {item["id"]: dict(item) for item in items}
+            for edit in edits:
+                if edit["item_id"] != "card":
+                    target = projected[edit["item_id"]]
+                    field = edit["location"]
+                    target[field] = target[field].replace(edit["before"], edit["after"], 1)
+            if edits and unsupported_results(list(projected.values())):
+                status = "blocked"
+                error = "修订后仍有缺乏原文依据的赛果"
+                edits = []
     except (ValueError, RuntimeError) as exc:
         status = "failed"
         error = str(exc)

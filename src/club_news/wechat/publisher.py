@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from club_news.config.models import ConfigBundle, WechatCardPolicy, WechatConfig, WechatTypography
 from club_news.pipeline.compose import load_edition_spec
+from club_news.pipeline.editorial_checks import photo_key
 from club_news.pipeline.snapshot import snapshot_content_hash
 from club_news.pipeline.stage_artifact import add_artifact_input, record_artifact
 from club_news.storage.models import (
@@ -50,6 +51,7 @@ from club_news.wechat.review import (
     DraftReviewBlocked,
     finalize_confirmed_repairs,
     latest_draft_review,
+    repeats_context,
     review_draft,
 )
 from club_news.wechat.review import (
@@ -240,6 +242,18 @@ def _push_edition_draft_once(
 ) -> dict[str, Any]:
     """把指定 Edition 渲染为公众号草稿并推送到草稿箱。"""
     spec = load_edition_spec(session, edition_id)
+    record = session.scalar(
+        select(PublicationRecord).where(
+            PublicationRecord.edition_id == edition_id,
+            PublicationRecord.channel_id == "wechat",
+        )
+    )
+    # 旧回执按原指纹对账, 避免升级后因移除旧配图而失去复用能力。
+    legacy_delivery = (
+        record is not None
+        and record.status not in ("failed", "deleted")
+        and "skipped_duplicate_photos" not in record.payload
+    )
     gallery_urls = {
         image["url"]
         for module in spec.get("modules", [])
@@ -258,6 +272,8 @@ def _push_edition_draft_once(
     template_text = template_path.read_text(encoding="utf-8")
 
     article_images: dict[str, str] = {}
+    used_photos = {photo_key(url) for url in gallery_urls}
+    skipped_photos = []
     article_meta: dict[str, dict[str, str]] = {}
     cover_candidates: list[str] = []
     if cover_image_url:
@@ -270,7 +286,15 @@ def _push_edition_draft_once(
             if not story_id:
                 continue
             enriched = _enrich_story(session, story_id, str(module.get("title") or "新闻"))
-            article_images[story_id] = enriched["image_url"]
+            image_url = enriched["image_url"]
+            gallery = module.get("render_hints", {}).get("body_media", {}).get(story_id)
+            if image_url and not gallery:
+                key = photo_key(image_url)
+                if key in used_photos and not legacy_delivery:
+                    skipped_photos.append({"story_id": story_id, "url": image_url})
+                else:
+                    used_photos.add(key)
+                    article_images[story_id] = image_url
             article_meta[story_id] = {
                 "meta_formatted": enriched["meta_formatted"],
                 "image_url": enriched["image_url"],
@@ -340,12 +364,6 @@ def _push_edition_draft_once(
     safe_path = output_dir / f"{edition_id}.wechat-safe.html"
     safe_path.write_text(embed_preview_assets(article["content"], assets), encoding="utf-8")
 
-    record = session.scalar(
-        select(PublicationRecord).where(
-            PublicationRecord.edition_id == edition_id,
-            PublicationRecord.channel_id == "wechat",
-        )
-    )
     if preview:
         if (
             record is not None
@@ -554,6 +572,8 @@ def _push_edition_draft_once(
                         original = target[field] or ""
                     if original.count(edit["before"]) != 1:
                         raise ValueError("审稿修订无法在对应字段唯一定位")
+                    if repeats_context(original, edit["before"], edit["after"]):
+                        raise ValueError("组合修订产生重复内容, 停止上传")
                     replacement = original.replace(edit["before"], edit["after"], 1)
                     if field == "body":
                         media: list[dict[str, str]] = next(
@@ -673,6 +693,7 @@ def _push_edition_draft_once(
         safe_path.write_text(content, encoding="utf-8")
         article["thumb_media_id"] = cover_media_id
         payload = _publication_payload(article, content_hash, preview_path)
+        payload["skipped_duplicate_photos"] = skipped_photos
         payload["account_fingerprint"] = client.account_fingerprint
         if content_hash != input_content_hash:
             payload["input_content_hash"] = input_content_hash
