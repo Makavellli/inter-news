@@ -34,3 +34,4 @@
 - [ADR-0027 草稿自动恢复、远端对账验收及备用审稿](0027-wechat-delivery-recovery.md)
 - [ADR-0028 蓝黑往事的本地生产与审核](0028-nerazzurri-stories.md)
 - [ADR-0029 整期去重与审稿纠错记录](0029-editorial-recurrence.md)
+- [ADR-0030 公众号审稿按批续接](0030-review-batch-recovery.md)

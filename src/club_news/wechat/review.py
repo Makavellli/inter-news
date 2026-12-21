@@ -31,7 +31,7 @@ PROMPT_ID = "wechat.review.v1"
 CONFIRM_PROMPT_ID = "wechat.review.confirm.v1"
 COPYEDIT_PROMPT_ID = "wechat.review.copyedit.v1"
 ARTIFACT_TYPE = "wechat_review"
-CONTRACT_VERSION = "13"
+CONTRACT_VERSION = "14"
 MAX_BATCH_CHARS = 32_000
 MAX_BATCH_ITEMS = 5
 ReviewStatus = Literal["passed", "warnings", "blocked", "failed"]
@@ -232,7 +232,12 @@ def _validate_checks(response: dict[str, Any], batch: list[dict[str, Any]]) -> l
                     for ref in issue.evidence_ids
                     for field in ("title", "body", "lead")
                 ):
-                    raise ValueError("阻断问题必须逐字引用所指材料的标题或正文")
+                    raise ValueError(
+                        f"稿件 {check.id} 的 {issue.location} "
+                        "阻断问题必须逐字引用所指材料的标题或正文"
+                        f" (依据 {issue.evidence_ids})。请从单一字段复制一段连续原文, "
+                        "保留原语言和标点, 不拼接或翻译"
+                    )
             results.append(
                 {
                     **issue.model_dump(mode="json"),
@@ -257,10 +262,9 @@ def _review_batch(
     payload = json.dumps({"items": batch}, ensure_ascii=False)
     feedback = ""
     for attempt in range(2):
+        response = request_review_json(connection, prompt + feedback, payload)
         try:
-            return _validate_checks(
-                request_review_json(connection, prompt + feedback, payload), batch
-            )
+            return _validate_checks(response, batch)
         except ValueError as exc:
             detail = (
                 "JSON 审核字段或类型错误: "
@@ -272,6 +276,11 @@ def _review_batch(
                 else str(exc)
             )
             if attempt:
+                if len(batch) > 1:
+                    middle = len(batch) // 2
+                    return _review_batch(connection, prompt, batch[:middle]) + _review_batch(
+                        connection, prompt, batch[middle:]
+                    )
                 raise ValueError(detail) from None
             feedback = f"\n上次校验失败: {detail}。请重新返回整批完整结果。"
     raise AssertionError("审核重试应返回结果或抛出错误")
@@ -628,6 +637,7 @@ def review_draft(
         confirm_prompt=confirm_prompt,
         copyedit_prompt=copyedit_prompt,
         force=force,
+        completed={},
     )
     primary = _review_draft_once(session, ai=ai, **arguments)
     fallback = ai.for_review_fallback()
@@ -642,6 +652,13 @@ def review_draft(
         }
     )
     result = _review_draft_once(session, ai=fallback_ai, **arguments)
+    attempts = [primary["artifact_id"], result["artifact_id"]]
+    role = "fallback"
+    if result["status"] == "failed" and primary["retryable"]:
+        arguments["force"] = True
+        result = _review_draft_once(session, ai=ai, **arguments)
+        attempts.append(result["artifact_id"])
+        role = "primary"
     report = {
         **{
             key: value
@@ -649,10 +666,12 @@ def review_draft(
             if key not in ("artifact_id", "reviewed_at", "reused")
         },
         "attempt_id": uuid4().hex,
-        "model_connection": ai.review_fallback_connection,
-        "model_role": "fallback",
+        "model_connection": ai.review_fallback_connection
+        if role == "fallback"
+        else ai.review_connection,
+        "model_role": role,
         "fallback_from": primary["artifact_id"],
-        "model_attempts": [primary["artifact_id"], result["artifact_id"]],
+        "model_attempts": attempts,
     }
     saved = _save_report(session, report, output_dir)
     for source_id in report["model_attempts"]:
@@ -673,6 +692,7 @@ def _review_draft_once(
     content_hash: str,
     output_dir: Path,
     ai: AIConfig,
+    completed: dict[str, tuple[list[dict[str, Any]], int, str]],
     prompt: PromptConfig | None,
     confirm_prompt: PromptConfig | None,
     copyedit_prompt: PromptConfig | None = None,
@@ -692,6 +712,7 @@ def _review_draft_once(
         {
             "content": content_hash,
             "connection": connection.model_dump(mode="json") if connection else None,
+            "resumed_batches": completed,
             "prompt": prompt.model_dump(mode="json") if prompt else None,
             "confirm_prompt": confirm_prompt.model_dump(mode="json") if confirm_prompt else None,
             "auto_edit": auto_edit,
@@ -759,6 +780,13 @@ def _review_draft_once(
             for report in previous_reports
         )
         for batch in _batches(items, card):
+            batch_key = snapshot_content_hash({"batch": batch})
+            if batch_key in completed:
+                carried, dismissed, _ = completed[batch_key]
+                issues.extend(dict(issue) for issue in carried)
+                dismissed_count += dismissed
+                checked_count += len(batch)
+                continue
             proposed = [] if replayed_findings else _review_batch(connection, prompt_text, batch)
             if auto_edit:
                 # 同一输入中已记录的问题也必须处理, 不能因模型重审漏报而丢失。
@@ -805,6 +833,11 @@ def _review_draft_once(
                             merged[key] = validated
                 proposed = list(merged.values())
             confirmed = _confirm_blockers(connection, confirm_prompt, batch, proposed)
+            completed[batch_key] = (
+                [dict(issue) for issue in confirmed],
+                len(proposed) - len(confirmed),
+                connection.model,
+            )
             dismissed_count += len(proposed) - len(confirmed)
             issues.extend(confirmed)
             checked_count += len(batch)
@@ -855,6 +888,7 @@ def _review_draft_once(
         else None,
         "status": status,
         "checked_count": checked_count,
+        "batch_models": [value[2] for value in completed.values()],
         "blocking_count": sum(issue["severity"] == "block" for issue in issues),
         "dismissed_count": dismissed_count,
         "issues": issues,

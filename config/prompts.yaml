@@ -104,7 +104,7 @@ prompts:
       其他独立新闻归other。commentary/update/other每组仅一个story_id, 不得为了减少篇数强行合并。
       非repeat的previous_refs也可标注相关旧稿, 但不得用旧稿内容补造本期材料没有的新事实。
   wechat.review.v1:
-    version: "4"
+    version: "5"
     purpose: 对照原文和证据检查即将推送的公众号正文和分享卡片
     provider_requirements: [openai_compat]
     system_prompt: |
@@ -118,6 +118,9 @@ prompts:
       "excerpt":"复制文稿的原句片段","explanation":"中文理由","suggestion":"中文改法",
       "evidence_ids":["S1"],"evidence_quote":"从S1逐字复制可以证明错误的片段"}]}]}
       稿件位置只用 title 或 body，分享卡片只用 share_title 或 digest。
+      block 的 evidence_quote 必须从同一 id 的 evidence_ids 所指材料中，选取单个 title、body 或 lead
+      内能证明问题的一小段连续原文。保留原语言、大小写、标点和重音，不翻译、不拼接、不插入省略号，
+      不添加引号或来源编号。excerpt 则从待审字段连续复制。返回前逐条检查这两处能在对应字段中找到。
       分类只用 fact（事实）、attribution（归属）、certainty（确定性）、headline（标题与正文）、
       style（表达）、duplicate（同一信息重复）；严重程度只用 block 或 warning。
       block 只用于有清楚证据的重大错误。例如比分、人物身份、时间跨日、引语归属、主客队错误，

@@ -22,7 +22,7 @@ from club_news.wechat.delivery import (
     save_manifest,
 )
 from club_news.wechat.publisher import _claim_submission, push_edition_draft
-from club_news.wechat.review import DraftReviewBlocked, list_draft_reviews
+from club_news.wechat.review import DraftReviewBlocked, _review_batch, list_draft_reviews
 from tests.test_wechat import _base_config, _FakeClient, _seed_edition, _session_factory
 from tests.test_wechat_review import _auto_review_bundle, _seed_review_input
 
@@ -308,6 +308,88 @@ def test_primary_model_failure_uses_configured_backup_and_keeps_both_reviews(
         assert any(r["model"] == "qc" and r["status"] == "failed" for r in reports)
         assert reports[0]["model_role"] == "fallback" and reports[0]["fallback_from"]
         assert reports[0]["model_attempts"] and calls.count("backup") == 2
+
+
+def test_invalid_quote_splits_batch_without_waiving_evidence(
+    tmp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+    batch = [
+        {"id": i, "body": "错甲", "evidence": {"S1": {"title": "原文", "body": "正甲"}}}
+        for i in ("1", "2")
+    ]
+
+    def model(connection: Any, prompt: str, payload: str) -> dict[str, Any]:
+        items = json.loads(payload)["items"]
+        calls.append([item["id"] for item in items])
+        if len(calls) == 2:
+            assert "稿件 1" in prompt
+        issue = {
+            "location": "body",
+            "category": "fact",
+            "severity": "block",
+            "excerpt": "错甲",
+            "explanation": "不符",
+            "suggestion": "修正",
+            "evidence_ids": ["S1"],
+            "evidence_quote": "错引" if len(items) > 1 else "正甲",
+        }
+        return {"checks": [{"id": i["id"], "issues": [issue]} for i in items]}
+
+    monkeypatch.setattr("club_news.wechat.review.request_review_json", model)
+    issues = _review_batch(
+        _auto_review_bundle(tmp_config_dir).ai.connections["qc"], "review", batch
+    )
+    assert calls == [["1", "2"], ["1", "2"], ["1"], ["2"]]
+    assert [(i["item_id"], i["evidence_quote"]) for i in issues] == [("1", "正甲"), ("2", "正甲")]
+
+
+@pytest.mark.parametrize("backup_fails", [False, True])
+def test_review_resumes_at_failed_card(
+    tmp_db_url: str,
+    tmp_config_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    backup_fails: bool,
+) -> None:
+    bundle = _auto_review_bundle(tmp_config_dir)
+    bundle.ai.connections["backup"] = bundle.ai.connections["qc"].model_copy(
+        update={"model": "backup"}
+    )
+    bundle.ai.review_fallback_connection = "backup"
+    calls = []
+
+    def model(connection: Any, prompt: str, payload: str) -> dict[str, Any]:
+        item = json.loads(payload)["items"][0]["id"]
+        calls.append((connection.model, item))
+        if len(calls) == 2 or (backup_fails and connection.model == "backup"):
+            raise RuntimeError("APITimeoutError")
+        return {"checks": [{"id": item, "issues": []}]}
+
+    monkeypatch.setattr("club_news.wechat.review.request_review_json", model)
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image",
+        lambda _url: (b"image", "cover.jpg", "image/jpeg"),
+    )
+    client = _FakeClient()
+    with _session_factory(tmp_db_url)() as session:
+        eid = _seed_review_input(session, "正文").id
+        push_edition_draft(
+            session,
+            edition_id=eid,
+            config=_base_config(cover_image_url="https://example.com/c.jpg"),
+            config_root=tmp_config_dir,
+            outputs_root=tmp_path,
+            review_bundle=bundle,
+            client=cast(WechatClient, client),
+        )
+        report = list_draft_reviews(session, eid)[0]
+        assert calls == [("qc", "1"), ("qc", "card"), ("backup", "card")] + (
+            [("qc", "card")] if backup_fails else []
+        )
+        assert report["batch_models"] == ["qc", "qc" if backup_fails else "backup"]
+        assert len(report["model_attempts"]) == (3 if backup_fails else 2)
+        assert report["checked_count"] == 2 and len(client.added) == 1
 
 
 def test_recovery_budget_survives_restart_and_notifies_after_exhaustion(
