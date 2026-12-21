@@ -118,7 +118,7 @@ class Studio:
         feedback = ""
         repaired = False
         for i in range(self.cfg["maxTechnicalAttempts"]):
-            path = self.log / "calls" / f"{time.time_ns()}-{key}.json"
+            path = self.log / "calls" / f"{time.time_ns()}-{uuid4().hex}-{key}.json"
             record: Data = dict(
                 prompt=key,
                 version=self.cfg["version"],

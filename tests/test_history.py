@@ -69,7 +69,7 @@ def test_research(tmp_path: Path) -> None:
     assert not r.research()["passed"] and r.state["status"] == "NEEDS_RESEARCH"
 
 
-def test_writing(tmp_path: Path) -> None:
+def test_writing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from club_news.history.writing import Quality, validate_chapter, validate_outline
 
     sec = dict(chapterId="CH01", factIds=["F1"])
@@ -77,6 +77,7 @@ def test_writing(tmp_path: Path) -> None:
         validate_outline(dict(chapters=[sec]), {"F1": {"core": True}, "F2": {"core": True}})
     with pytest.raises(ValueError):
         validate_chapter(dict(chapterId="CH01", paragraphs=[dict(factIds=["F2"])]), sec)
+    monkeypatch.setattr("club_news.history.base.time.time_ns", lambda: 123)
     s = Studio(root=tmp_path, model=lambda k, d: "{bad")
     with pytest.raises(ValueError):
         s.ask("P07b", {}, Quality)
