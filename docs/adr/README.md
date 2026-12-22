@@ -35,3 +35,4 @@
 - [ADR-0028 蓝黑往事的本地生产与审核](0028-nerazzurri-stories.md)
 - [ADR-0029 整期去重与审稿纠错记录](0029-editorial-recurrence.md)
 - [ADR-0030 公众号审稿按批续接](0030-review-batch-recovery.md)
+- [ADR-0031 拒绝重复替换并保留原问题](0031-repeated-copyedit.md)

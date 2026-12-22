@@ -2,8 +2,57 @@
 
 from typing import Any
 
+import pytest
+
+from club_news.config.models import OpenAICompatAIConfig, PromptConfig
 from club_news.pipeline.editorial_checks import assign_photos, remove_duplicate_paragraphs
-from club_news.wechat.review import repeats_context, unsupported_results
+from club_news.wechat.review import _confirm_copyedits, repeats_context, unsupported_results
+
+
+@pytest.mark.parametrize("severity", ["warning", "block"])
+def test_duplicate_replacement_preserves_issue_and_other_edits(
+    severity: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    suffix = "恰尔汗奥卢或替补待命"
+    article = {"title": "赛前安排: 国米预计双前锋, " + suffix, "digest": "赛前安排摘要"}
+    issues = [
+        dict(
+            item_id="card",
+            location=field,
+            excerpt=excerpt,
+            category="headline",
+            severity=severity,
+            evidence_ids=["1"],
+        )
+        for field, excerpt in [
+            ("share_title", "赛前安排: 国米预计双前锋"),
+            ("digest", "赛前安排摘要"),
+        ]
+    ]
+    prompts: list[str] = []
+
+    def model(connection: Any, prompt: str, payload: str) -> dict[str, Any]:
+        prompts.append(prompt)
+        return {
+            "verdicts": [
+                dict(id="0", confirmed=True, reason="前瞻", replacement="前瞻, " + suffix),
+                dict(id="1", confirmed=True, reason="精简", replacement="前瞻摘要"),
+            ]
+        }
+
+    monkeypatch.setattr("club_news.wechat.review.request_review_json", model)
+    edits = _confirm_copyedits(
+        OpenAICompatAIConfig(model="test", base_url="https://example.com", api_key_env="KEY"),
+        PromptConfig(system_prompt="repair"),
+        {"modules": []},
+        [{"id": "card"}],
+        issues,
+        article,
+    )
+    assert len(prompts) == 2 and "['0']" in prompts[1]
+    assert [edit["after"] for edit in edits] == ["前瞻摘要"]
+    assert issues[0]["repair_rejected"] == "repeated_context"
+    assert issues[0]["severity"] == severity
 
 
 def test_shared_photos_keep_distinct_source_galleries() -> None:

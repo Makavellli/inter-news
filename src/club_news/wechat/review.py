@@ -31,7 +31,7 @@ PROMPT_ID = "wechat.review.v1"
 CONFIRM_PROMPT_ID = "wechat.review.confirm.v1"
 COPYEDIT_PROMPT_ID = "wechat.review.copyedit.v1"
 ARTIFACT_TYPE = "wechat_review"
-CONTRACT_VERSION = "14"
+CONTRACT_VERSION = "15"
 MAX_BATCH_CHARS = 32_000
 MAX_BATCH_ITEMS = 5
 ReviewStatus = Literal["passed", "warnings", "blocked", "failed"]
@@ -499,6 +499,7 @@ def _confirm_copyedits(
                 verdicts = {verdict.id: verdict for verdict in response.verdicts}
                 if set(verdicts) != set(edits) or len(verdicts) != len(response.verdicts):
                     raise ValueError("表达修订复核结果与拟修改项不一致")
+                repeated: list[str] = []
                 for key, edit in edits.items():
                     verdict = verdicts[key]
                     after = (
@@ -512,10 +513,12 @@ def _confirm_copyedits(
                     else:
                         original = inputs[edit["item_id"]][edit["location"]] or ""
                     if repeats_context(original, edit["before"], after):
-                        raise ValueError(
-                            "修订重复了未修改的上下文; replacement 只能替换 before 片段, "
-                            "不得重述其前后的内容"
-                        )
+                        repeated.append(key)
+                if repeated and not attempt:
+                    raise ValueError(
+                        f"修订 id {repeated} 重复了未修改的上下文; replacement 只能替换 "
+                        "before 片段, 不得重述其前后的内容。无法安全修订时返回 confirmed=false"
+                    )
                 break
             except ValueError as exc:
                 detail = (
@@ -525,6 +528,10 @@ def _confirm_copyedits(
                     raise ValueError(detail) from None
                 feedback = f"\n上次修订校验失败: {detail}。请重新返回全部拟修改项的完整确认结果。"
         for key, edit in edits.items():
+            if key in repeated:
+                # 只拒绝有问题的替换。原问题仍参与整期阻断判定。
+                edit["issue"]["repair_rejected"] = "repeated_context"
+                continue
             verdict = verdicts[key]
             after = verdict.replacement if verdict.replacement is not None else edit["after"]
             before, item_id, location = edit["before"], edit["item_id"], edit["location"]
