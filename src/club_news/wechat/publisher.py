@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import re
 import tempfile
 import time
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -34,7 +36,7 @@ from club_news.wechat.assets import (
     load_template_assets,
     upload_template_assets,
 )
-from club_news.wechat.card import build_card_metadata
+from club_news.wechat.card import build_card_metadata, compact_title
 from club_news.wechat.client import WechatApiError, WechatClient
 from club_news.wechat.delivery import (
     DeliveryPending,
@@ -460,7 +462,14 @@ def _push_edition_draft_once(
                     "reused": True,
                     **{
                         key: record.payload[key]
-                        for key in ("review_artifact_id", "review_status", "copyedit_count")
+                        for key in (
+                            "review_artifact_id",
+                            "review_status",
+                            "copyedit_count",
+                            "needs_review",
+                            "review_reason",
+                            "omitted_images",
+                        )
                         if key in record.payload
                     },
                 }
@@ -471,6 +480,8 @@ def _push_edition_draft_once(
         if record is not None and record.external_id:
             raise RuntimeError("失败记录仍有远端草稿 ID, 请先核对旧草稿, 拒绝重复创建")
         review = None
+        draft_first = config.draft_first and config.publish_mode == "draft"
+        pending_reason = ""
         applied_edits: list[dict[str, Any]] = []
         review_artifact_ids: list[str] = []
         reviewed_spec_path: Path | None = None
@@ -555,12 +566,27 @@ def _push_edition_draft_once(
                         and (i["item_id"], i["location"], i["excerpt"]) not in covered
                         for i in review["issues"]
                     ):
-                        raise DraftReviewBlocked(review)
+                        break
+                # 一轮修订作为整体生效。组合校验失败时恢复上个完整版本。
+                previous_spec = deepcopy(spec)
+                previous_card = card_overrides.copy()
+                previous_edit_count = len(applied_edits)
                 items = [item for module in spec["modules"] for item in module["items"]]
                 card_prepared = False
                 for edit in sorted(review["edits"], key=lambda entry: entry["item_id"] == "card"):
+                    # 即使同轮还修改了其他字段, 也不接受把已确认片段直接改回原句。
+                    if draft_first and any(
+                        old["item_id"] == edit["item_id"]
+                        and old["location"] == edit["location"]
+                        and old["before"] == edit["after"]
+                        and old["after"] == edit["before"]
+                        for old in applied_edits[:previous_edit_count]
+                    ):
+                        pending_reason = "自动修订出现循环"
+                        break
                     if edit["item_id"] == "card":
                         if not card_prepared:
+                            # 更新自动生成的卡片基准, 替换位置仍按本轮送审字段定位。
                             render()
                             card_prepared = True
                         field = {"share_title": "title", "digest": "digest"}[edit["location"]]
@@ -571,9 +597,11 @@ def _push_edition_draft_once(
                         target = items[int(edit["item_id"]) - 1]
                         original = target[field] or ""
                     if original.count(edit["before"]) != 1:
-                        raise ValueError("审稿修订无法在对应字段唯一定位")
+                        pending_reason = "审稿修订无法在对应字段唯一定位"
+                        break
                     if repeats_context(original, edit["before"], edit["after"]):
-                        raise ValueError("组合修订产生重复内容, 停止上传")
+                        pending_reason = "组合修订产生重复内容"
+                        break
                     replacement = original.replace(edit["before"], edit["after"], 1)
                     if field == "body":
                         media: list[dict[str, str]] = next(
@@ -589,7 +617,8 @@ def _push_edition_draft_once(
                         if media and body_media_layout(original, media) != body_media_layout(
                             replacement, media
                         ):
-                            raise ValueError("组合修订会改变图片顺序或段落位置")
+                            pending_reason = "组合修订会改变图片顺序或段落位置"
+                            break
                     target[field] = replacement
                     applied_edits.append(
                         {
@@ -598,10 +627,24 @@ def _push_edition_draft_once(
                             "review_artifact_id": review["artifact_id"],
                         }
                     )
-                article, refined_html = render()
+                if not pending_reason:
+                    article, refined_html = render()
+                    if fingerprint(article) in seen_hashes:
+                        if not draft_first:
+                            raise RuntimeError("自动修订出现循环, 已保存审核记录, 停止上传")
+                        pending_reason = "自动修订出现循环"
+                if pending_reason:
+                    if not draft_first:
+                        raise ValueError(pending_reason)
+                    spec = previous_spec
+                    card_basis.clear()
+                    card_overrides = previous_card
+                    del applied_edits[previous_edit_count:]
+                    article, _ = render()
+                    if fingerprint(article) != content_hash:
+                        raise ValueError("无法恢复修订前的完整版本")
+                    break
                 content_hash = fingerprint(article)
-                if content_hash in seen_hashes:
-                    raise RuntimeError("自动修订出现循环, 已保存审核记录, 停止上传")
                 seen_hashes.add(content_hash)
                 preview_path = output_dir / f"{edition_id}.{content_hash[:12]}.reviewed.html"
                 safe_path = (
@@ -657,7 +700,13 @@ def _push_edition_draft_once(
                 "blocked",
                 "failed",
             ):
-                raise DraftReviewBlocked(review)
+                if not draft_first or review_bundle.ai.wechat_review != "auto_edit":
+                    raise DraftReviewBlocked(review)
+                pending_reason = pending_reason or (
+                    f"仍有 {review['blocking_count']} 项重大问题"
+                    if review["status"] == "blocked"
+                    else str(review.get("error") or "审稿未完成")
+                )
             _save_review_checkpoint(
                 session,
                 edition_id,
@@ -674,25 +723,41 @@ def _push_edition_draft_once(
                     "preview_safe_path": str(safe_path),
                     "reviewed_spec_path": str(reviewed_spec_path) if reviewed_spec_path else None,
                     "review": review,
-                    "completed": True,
+                    "completed": not pending_reason,
                 },
             )
-        cover_media_id = _resolve_cover_media_id(client, cover_candidates)
+        if pending_reason:
+            prefix = config.pending_review_prefix.strip()
+            if not prefix:
+                raise ValueError("待复核草稿必须有提示前缀")
+            article["title"] = prefix + compact_title(
+                article["title"], config.card.title_max_chars - len(prefix)
+            )
+            content_hash = fingerprint(article)
+        cover_media_id = _resolve_cover_media_id(
+            client, list(dict.fromkeys([*cover_candidates, *sorted(gallery_urls)]))
+        )
         if not cover_media_id:
             raise RuntimeError("没有可用的封面图片, 请配置 --cover-image-url 或确保 Edition 有配图")
 
         content = upload_template_assets(article["content"], assets, client)
+        omitted_images: list[dict[str, str]] = []
         if config.upload_inline_images or gallery_urls:
             content = _upload_inline_images(
                 content,
                 article_images if config.upload_inline_images else {},
                 client,
                 required_urls=gallery_urls,
+                omissions=omitted_images,
+                draft_first=draft_first,
             )
         article["content"] = content
         safe_path.write_text(content, encoding="utf-8")
         article["thumb_media_id"] = cover_media_id
         payload = _publication_payload(article, content_hash, preview_path)
+        payload["omitted_images"] = omitted_images
+        if pending_reason:
+            payload.update(needs_review=True, review_reason=pending_reason)
         payload["skipped_duplicate_photos"] = skipped_photos
         payload["account_fingerprint"] = client.account_fingerprint
         if content_hash != input_content_hash:
@@ -703,7 +768,11 @@ def _push_edition_draft_once(
             payload["copyedit_count"] = len(applied_edits)
             payload["applied_edits"] = applied_edits
             payload["review_artifact_ids"] = review_artifact_ids
-            payload["verification_method"] = review.get("verification_method", "whole_review")
+            payload["verification_method"] = (
+                "pending_review"
+                if pending_reason
+                else review.get("verification_method", "whole_review")
+            )
             if reviewed_spec_path:
                 payload["reviewed_spec_path"] = str(reviewed_spec_path)
         payload["delivery"] = save_manifest(output_dir, edition_id, article)
@@ -734,6 +803,9 @@ def _push_edition_draft_once(
             "digest": article["digest"],
             "preview_path": str(preview_path),
             "reused": False,
+            "omitted_images": omitted_images,
+            "needs_review": bool(pending_reason),
+            "review_reason": pending_reason,
             **(
                 {
                     "review_artifact_id": review["artifact_id"],
@@ -956,6 +1028,8 @@ def publish_edition_draft(
             raise RuntimeError("publishing 记录缺少 publish_id, 请先人工核对远端结果")
     elif record.status != "pushed":
         raise RuntimeError(f"草稿状态 {record.status} 不允许提交发布, 请先人工核对")
+    elif record.payload.get("needs_review"):
+        raise RuntimeError("待复核草稿禁止正式发布, 请完成审核并生成新的已审版本")
     media_id = record.external_id
 
     own_client = client is None
@@ -1133,19 +1207,30 @@ def _apply_defaults(article: dict[str, Any], config: WechatConfig) -> None:
     article.setdefault("only_fans_can_comment", defaults.only_fans_can_comment)
 
 
+_IMAGE_REJECTIONS = {40004, 40005, 40009}
+
+
 def _resolve_cover_media_id(client: WechatClient, candidates: list[str]) -> str | None:
+    last_rejection = None
     for url in candidates:
         try:
             content, filename, content_type = _download_image(url)
         except httpx.HTTPError:
             continue
         try:
-            return client.upload_thumb_image(content, filename, content_type).media_id
-        except WechatApiError:
+            media_id = client.upload_thumb_image(content, filename, content_type).media_id
+            if media_id:
+                return media_id
+        except WechatApiError as exc:
+            if exc.errcode in _IMAGE_REJECTIONS:
+                last_rejection = exc
+                continue
             # 微信接口拒绝不能伪装成图片缺失, 尤其是 IP 白名单/密钥/权限错误。
             raise
         except Exception:
             continue
+    if last_rejection:
+        raise last_rejection
     return None
 
 
@@ -1155,22 +1240,44 @@ def _upload_inline_images(
     client: WechatClient,
     *,
     required_urls: set[str] | None = None,
+    omissions: list[dict[str, str]] | None = None,
+    draft_first: bool = False,
 ) -> str:
     result = html_text
     for original_url in sorted(set(article_images.values()) | (required_urls or set())):
         if not original_url:
             continue
-        try:
-            content, filename, content_type = _download_image(original_url)
-            uploaded_url = client.upload_inline_image(content, filename, content_type)
+        source = html.escape(original_url, quote=True)
+        for attempt in range(2):
+            try:
+                content, filename, content_type = _download_image(original_url)
+                uploaded_url = client.upload_inline_image(content, filename, content_type)
+            except (httpx.HTTPError, WechatApiError) as exc:
+                if isinstance(exc, WechatApiError) and exc.errcode not in _IMAGE_REJECTIONS:
+                    raise
+                if not attempt and isinstance(exc, httpx.HTTPError):
+                    continue
+                required = original_url in (required_urls or set())
+                if required and not draft_first:
+                    raise
+                # 清单只包含实际能上传的图。只删除对应标签, 不替换正文里的同名链接。
+                pattern = r'<img\b[^>]*?\ssrc="' + re.escape(source) + r'"[^>]*>'
+                result, removed = re.subn(pattern, "", result)
+                if not removed and source in result:
+                    raise
+                if omissions is not None and removed:
+                    omissions.append(
+                        {
+                            "url": original_url,
+                            "kind": "gallery" if required else "illustration",
+                            "reason": type(exc).__name__,
+                        }
+                    )
+                break
             result = result.replace(
-                html.escape(original_url, quote=True), html.escape(uploaded_url, quote=True)
+                f'src="{source}"', f'src="{html.escape(uploaded_url, quote=True)}"'
             )
-        except Exception:
-            if original_url in (required_urls or set()):
-                raise
-            # 图片上传失败不应中断整篇草稿; 保留原 URL, 由人工复核。
-            continue
+            break
     return result
 
 

@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -21,8 +22,19 @@ from club_news.wechat.delivery import (
     reconcile_uncertain,
     save_manifest,
 )
-from club_news.wechat.publisher import _claim_submission, push_edition_draft
-from club_news.wechat.review import DraftReviewBlocked, _review_batch, list_draft_reviews
+from club_news.wechat.publisher import (
+    _claim_submission,
+    _resolve_cover_media_id,
+    _upload_inline_images,
+    publish_edition_draft,
+    push_edition_draft,
+)
+from club_news.wechat.review import (
+    DraftReviewBlocked,
+    _repair_batches,
+    _review_batch,
+    list_draft_reviews,
+)
 from tests.test_wechat import _base_config, _FakeClient, _seed_edition, _session_factory
 from tests.test_wechat_review import _auto_review_bundle, _seed_review_input
 
@@ -265,6 +277,129 @@ def test_submission_claim_is_atomic_across_sessions(tmp_db_url: str) -> None:
             and record.payload["title"] == "original"
             and record.attempt_count == 1
         )
+
+
+def test_repair_budget_counts_serialized_proposals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("club_news.wechat.review.MAX_BATCH_CHARS", 500)
+    items = [{"id": "1", "body": "a" * 200}, {"id": "card"}]
+    edits: dict[str, Any] = {
+        str(i): {"item_id": "1", "issue": {"explanation": "b" * n}}
+        for i, n in enumerate([150, 150, 600])
+    }
+    batches = _repair_batches(items, edits)
+    assert [list(batch) for batch, _ in batches] == [["0"], ["1"]]
+    for _, payload in batches:
+        assert len(payload) <= 500 and json.loads(payload)["items"] == [items[0]]
+    assert edits["2"]["issue"]["repair_rejected"] == "input_budget"
+
+
+def test_cover_replaces_bad_file_but_propagates_ip_rejection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"image", url, "image/jpeg")
+    )
+    client = _FakeClient()
+    upload = client.upload_thumb_image
+
+    def send(content: bytes, filename: str, content_type: str) -> Any:
+        if filename != "good":
+            raise WechatApiError("rejected", errcode=int(filename))
+        return upload(content, filename, content_type)
+
+    monkeypatch.setattr(client, "upload_thumb_image", send)
+    assert _resolve_cover_media_id(cast(WechatClient, client), ["40005", "good"]) == "thumb-media-1"
+    with pytest.raises(WechatApiError) as error:
+        _resolve_cover_media_id(cast(WechatClient, client), ["40164", "good"])
+    assert error.value.errcode == 40164
+
+
+def test_omit_only_unavailable_photo(monkeypatch: pytest.MonkeyPatch) -> None:
+    failed = "https://example.com/missing.jpg?a=1&b=2"
+    good = "https://example.com/good.jpg"
+    source = '<img src="https://example.com/missing.jpg?a=1&amp;b=2" alt="news">'
+    markup = f'甲{source}乙<img src="{good}">丙'
+
+    def download(url: str) -> tuple[bytes, str, str]:
+        if url == failed:
+            raise httpx.ConnectError("offline")
+        return b"image", "a.jpg", "image/jpeg"
+
+    class Client(_FakeClient):
+        def upload_inline_image(self, *_args: Any) -> str:
+            return "https://mmbiz.qpic.cn/a/0"
+
+    monkeypatch.setattr("club_news.wechat.publisher._download_image", download)
+    omitted: list[dict[str, str]] = []
+    output = _upload_inline_images(
+        markup,
+        {},
+        cast(WechatClient, Client()),
+        required_urls={failed, good},
+        omissions=omitted,
+        draft_first=True,
+    )
+    assert output == '甲乙<img src="https://mmbiz.qpic.cn/a/0">丙'
+    assert [item["url"] for item in omitted] == [failed]
+
+
+@pytest.mark.parametrize("all_down", [False, True])
+def test_ordered_fallback_and_draft_only_recovery(
+    tmp_db_url: str,
+    tmp_config_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    all_down: bool,
+) -> None:
+    bundle = _auto_review_bundle(tmp_config_dir)
+    for name in ("first", "second", "last"):
+        bundle.ai.connections[name] = bundle.ai.connections["qc"].model_copy(update={"model": name})
+    bundle.ai.review_fallback_connection = "first"
+    bundle.ai.review_additional_fallbacks = ["second", "last"]
+    calls = []
+
+    def model(connection: Any, prompt: str, payload: str) -> dict[str, Any]:
+        calls.append(connection.model)
+        if all_down or connection.model != "second":
+            raise RuntimeError("timeout")
+        return {"checks": [{"id": i["id"], "issues": []} for i in json.loads(payload)["items"]]}
+
+    monkeypatch.setattr("club_news.wechat.review.request_review_json", model)
+    monkeypatch.setattr(
+        "club_news.wechat.publisher._download_image", lambda url: (b"image", "a.jpg", "image/jpeg")
+    )
+    client = _FakeClient()
+    with _session_factory(tmp_db_url)() as session:
+        eid = _seed_review_input(session, "正文").id
+
+        def push() -> dict[str, Any]:
+            return push_edition_draft(
+                session,
+                edition_id=eid,
+                config=_base_config(cover_image_url="https://example.com/a.jpg", draft_first=True),
+                config_root=tmp_config_dir,
+                outputs_root=tmp_path,
+                review_bundle=bundle,
+                client=cast(WechatClient, client),
+            )
+
+        result = push()
+        assert result["needs_review"] is all_down
+        assert push()["reused"] and len(client.added) == 1
+        report = list_draft_reviews(session, eid)[0]
+        if all_down:
+            assert calls == ["qc", "first", "second", "last", "qc"]
+            assert result["review_status"] == "failed" and result["title"].startswith("【待复核】")
+            with pytest.raises(RuntimeError, match="待复核"):
+                publish_edition_draft(
+                    session,
+                    edition_id=eid,
+                    config=_base_config(publish_mode="manual"),
+                    client=cast(WechatClient, client),
+                )
+        else:
+            assert calls == ["qc", "first", "second", "second"]
+            assert report["model_connection"] == "second" and len(report["model_attempts"]) == 3
 
 
 def test_primary_model_failure_uses_configured_backup_and_keeps_both_reviews(
@@ -523,6 +658,21 @@ def test_content_block_does_not_switch_models_to_obtain_a_pass(
                 client=cast(WechatClient, client),
             )
         assert error.value.report["status"] == "blocked" and not client.added
+        monkeypatch.setattr(
+            "club_news.wechat.publisher._download_image",
+            lambda url: (b"image", "a.jpg", "image/jpeg"),
+        )
+        result = push_edition_draft(
+            session,
+            edition_id=eid,
+            config=_base_config(cover_image_url="https://example.com/a.jpg", draft_first=True),
+            config_root=tmp_config_dir,
+            outputs_root=tmp_path,
+            review_bundle=bundle,
+            client=cast(WechatClient, client),
+        )
+        assert result["review_status"] == "blocked" and result["needs_review"]
+        assert client.added[0]["title"].startswith("【待复核】")
 
 
 @pytest.mark.parametrize("page_mode", ["second_page_match", "incomplete", "ambiguous"])

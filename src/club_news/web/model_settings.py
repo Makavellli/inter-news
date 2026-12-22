@@ -37,6 +37,7 @@ class ModelSettings(BaseModel):
     translation_connection: str | None = None
     review_connection: str | None = None
     review_fallback_connection: str | None = None
+    review_additional_fallbacks: list[str] = Field(default_factory=list, max_length=3)
     wechat_review: WechatReviewMode
 
 
@@ -69,6 +70,7 @@ def settings_view(ai: AIConfig, version: str) -> dict[str, Any]:
         "translation_connection": ai.translation_connection,
         "review_connection": ai.review_connection,
         "review_fallback_connection": ai.review_fallback_connection,
+        "review_additional_fallbacks": ai.review_additional_fallbacks,
         "wechat_review": ai.wechat_review,
         "available_review_modes": get_args(WechatReviewMode),
     }
@@ -132,6 +134,8 @@ def save_model_settings(
             changes.pop("default_max_tokens")
         if "review_fallback_connection" not in settings.model_fields_set:
             changes.pop("review_fallback_connection")
+        if "review_additional_fallbacks" not in settings.model_fields_set:
+            changes.pop("review_additional_fallbacks")
         proposed = AIConfig.model_validate(
             {
                 **current.model_dump(),
@@ -153,6 +157,7 @@ def save_model_settings(
             **settings.model_dump(mode="json", exclude={"version"}),
         }
         saved["review_fallback_connection"] = proposed.review_fallback_connection
+        saved["review_additional_fallbacks"] = proposed.review_additional_fallbacks
         if proposed.default_max_tokens is None:
             saved.pop("default_max_tokens")
         else:
@@ -169,6 +174,7 @@ def save_model_settings(
             "translation_connection",
             "review_connection",
             "review_fallback_connection",
+            "review_additional_fallbacks",
             "wechat_review",
         )
         audit = AuditEventRecord(

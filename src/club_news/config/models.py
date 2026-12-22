@@ -628,6 +628,7 @@ class AIConfig(BaseModel):
     translation_connection: str | None = None
     review_connection: str | None = None
     review_fallback_connection: str | None = None
+    review_additional_fallbacks: list[str] = Field(default_factory=list, max_length=3)
     wechat_review: WechatReviewMode = "off"
 
     @model_validator(mode="after")
@@ -649,6 +650,15 @@ class AIConfig(BaseModel):
             raise ValueError(f"未知备用审稿连接: {fallback}")
         if fallback is not None and self.for_wechat_review() == self.for_review_fallback():
             raise ValueError("备用审稿模型须与主审稿连接不同")
+        if self.review_additional_fallbacks and not fallback:
+            raise ValueError("请先配置第一备用审稿连接")
+        seen = [self.for_wechat_review(), self.for_review_fallback()]
+        for name in self.review_additional_fallbacks:
+            if name not in self.connections:
+                raise ValueError(f"未知备用审稿连接: {name}")
+            if self.connections[name] in seen:
+                raise ValueError(f"审稿连接重复: {name}")
+            seen.append(self.connections[name])
         return self
 
     def for_translation(self) -> AIConfig:
@@ -730,6 +740,8 @@ class WechatConfig(BaseModel):
     upload_inline_images: bool = True
     cover_image_url: str | None = None
     auto_push: bool = False
+    draft_first: bool = False
+    pending_review_prefix: str = Field(default="【待复核】", min_length=1, max_length=12)
     recovery_enabled: bool = True
     recovery_delays_seconds: list[int] = Field(default_factory=lambda: [60, 180, 600], max_length=5)
     reconciliation_grace_seconds: int = Field(default=60, ge=1, le=3600)

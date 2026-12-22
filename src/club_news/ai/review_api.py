@@ -23,7 +23,8 @@ def request_review_json(
             api_key=key,
             base_url=connection.base_url,
             timeout=connection.timeout_seconds,
-            max_retries=1,
+            # 由审稿层统一切换连接及重试, 避免单个超时接口占满投递窗口。
+            max_retries=0,
             http_client=httpx.Client(follow_redirects=False),
         ) as client:
             feedback = ""

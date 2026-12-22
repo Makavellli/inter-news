@@ -204,6 +204,7 @@ function DraftReview({ review }: { review: Json }) {
   return <details className="review-details">
     <summary>{reviewLabels[review.status] ?? review.status} · {review.model ?? "模型未配置"}{review.reviewed_at && ` · ${fmtTime(review.reviewed_at)}`}</summary>
     <p>规则版本 {review.prompt_version ?? "—"} · 已检查 {review.checked_count} 项</p>
+    {review.model_attempts?.length > 1 && <p>共尝试 {review.model_attempts.length} 次 · 已完成批次使用 {Array.from(new Set<string>(review.batch_models ?? [])).join("、") || "暂无"}</p>}
     {review.verification_method && <p>已依据原文逐项确认并应用修订，审核与修改确认记录均已保留。</p>}
     {review.model_role === "fallback" && <p>主模型未完成，已由备用连接「{review.model_connection === "$default" ? "默认模型" : review.model_connection}」接手，主模型失败记录保留。</p>}
     {review.error && <p className="bad">{review.error}</p>}
@@ -218,6 +219,7 @@ function DraftReview({ review }: { review: Json }) {
       <strong>{issue.severity === "block" ? "须修订" : "建议"} · {issue.item_title} · {reviewLocations[issue.location]}</strong>
       <blockquote>{issue.excerpt}</blockquote>
       <p>{issue.explanation}</p><p>建议改法 · {issue.suggestion}</p>
+      {issue.repair_rejected && <small>保留原文 · {issue.repair_rejected === "input_budget" ? "单项材料超过修订预算" : "修订与上下文重复"}</small>}
       {issue.evidence_quote && <p>原文依据 · {issue.evidence_quote}</p>}
       {issue.evidence?.length > 0 && <ul>{issue.evidence.map((ref: Json) => <li key={ref.id}>
         {typeof ref.url === "string" && /^https?:\/\//i.test(ref.url)
@@ -232,8 +234,11 @@ function WechatDrafts({ publications, editions, onAction }: { publications: Json
     <Panel title="公众号草稿推送记录" className="list-panel" aside={<span className="hint">{publications.length} 条</span>}>
       <div className="rows">
         {publications.map(row => <div className="row selectable" key={row.id}>
-          <div><strong>{row.business_date} · {shortId(row.edition_id)}</strong><small>{row.external_id ? `草稿 ${row.external_id}` : "尚未推送"} · 尝试 {row.attempt_count}{row.payload?.delivery_verification?.passed && " · 已回读验收"}</small>{row.last_error && <small className="bad">{row.last_error}</small>}{row.payload?.applied_edits?.length > 0 && <details className="review-details"><summary>已自动修订 {row.payload.applied_edits.length} 处并完成复审</summary>{row.payload.applied_edits.map((edit: Json, index: number) => <article key={index}><strong>第 {edit.round} 轮 · {edit.item_id === "card" ? "分享信息" : `第 ${edit.item_id} 条`} · {reviewLocations[edit.location]}</strong><p>修改前 · {edit.before}</p><p>修改后 · {edit.after}</p><small>{edit.reason}</small></article>)}</details>}</div>
-          <div className="action-bar"><Status value={row.display_status ?? row.status} /><button onClick={() => onAction("wechat.preview", { edition_id: row.edition_id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: row.edition_id })}>推送</button>{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.publish", { edition_id: row.edition_id })}>正式群发</button>}{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.delete", { media_id: row.external_id })}>删除草稿</button>}</div>
+          <div><strong>{row.business_date} · {shortId(row.edition_id)}</strong><small>{row.external_id ? `草稿 ${row.external_id}` : "尚未推送"} · 尝试 {row.attempt_count}{row.payload?.delivery_verification?.passed && " · 已回读验收"}</small>{row.last_error && <small className="bad">{row.last_error}</small>}
+            {row.payload?.needs_review && <small className="bad">待复核，禁止正式发布 · {row.payload.review_reason}</small>}
+            {row.payload?.omitted_images?.length > 0 && <details className="review-details"><summary>未能上传 {row.payload.omitted_images.length} 张配图</summary>{row.payload.omitted_images.map((image: Json) => <p key={image.url}>{image.reason} · {image.url}</p>)}</details>}
+            {row.payload?.applied_edits?.length > 0 && <details className="review-details"><summary>已自动修订 {row.payload.applied_edits.length} 处</summary>{row.payload.applied_edits.map((edit: Json, index: number) => <article key={index}><strong>第 {edit.round} 轮 · {edit.item_id === "card" ? "分享信息" : `第 ${edit.item_id} 条`} · {reviewLocations[edit.location]}</strong><p>修改前 · {edit.before}</p><p>修改后 · {edit.after}</p><small>{edit.reason}</small></article>)}</details>}</div>
+          <div className="action-bar"><Status value={row.display_status ?? row.status} /><button onClick={() => onAction("wechat.preview", { edition_id: row.edition_id })}>预览</button><button onClick={() => onAction("wechat.push", { edition_id: row.edition_id })}>推送</button>{row.external_id && !row.payload?.needs_review && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.publish", { edition_id: row.edition_id })}>正式群发</button>}{row.external_id && row.status !== "published" && <button className="danger" onClick={() => onAction("wechat.delete", { media_id: row.external_id })}>删除草稿</button>}</div>
         </div>)}
       </div>
       {!publications.length && <Empty>还没有公众号草稿推送记录, 可从下方 Edition 发起</Empty>}

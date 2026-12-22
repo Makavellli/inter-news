@@ -13,6 +13,7 @@ type Assignments = {
   translation_connection: string | null;
   review_connection: string | null;
   review_fallback_connection: string | null;
+  review_additional_fallbacks: string[];
   wechat_review: "off" | "observe" | "enforce" | "auto_edit";
 };
 
@@ -43,7 +44,7 @@ const newConnection: ModelConnection = {
 const tasks = [
   { key: "translation_connection", label: "翻译与润色", description: "翻译原文、润色中文和撰写归并稿。" },
   { key: "review_connection", label: "公众号审稿", description: "上传草稿前检查正文及分享卡片。" },
-  { key: "review_fallback_connection", label: "备用审稿", description: "主审稿模型调用或输出校验持续失败时接手，保留两次审核记录。" },
+  { key: "review_fallback_connection", label: "备用审稿", description: "主审技术失败时依次接手，保留每次审核记录。" },
 ] as const;
 
 const reviewModes = {
@@ -58,6 +59,7 @@ function getAssignments(settings: Settings): Assignments {
     translation_connection: settings.translation_connection,
     review_connection: settings.review_connection,
     review_fallback_connection: settings.review_fallback_connection ?? null,
+    review_additional_fallbacks: settings.review_additional_fallbacks ?? [],
     wechat_review: settings.wechat_review,
   };
 }
@@ -202,6 +204,8 @@ export function ModelSettings({ request }: { request: Request }) {
         translation_connection: replace(current.translation_connection),
         review_connection: replace(current.review_connection),
         review_fallback_connection: replace(current.review_fallback_connection),
+        review_additional_fallbacks: replace(current.review_fallback_connection)
+          ? current.review_additional_fallbacks.map(replace).filter((v): v is string => !!v) : [],
       };
     }
     const saved = await save(remap(getAssignments(settings)), connections);
@@ -279,7 +283,7 @@ export function ModelSettings({ request }: { request: Request }) {
 
   const options = Object.entries(settings.connections);
   const assignmentChanged = Object.keys(assignments).some(key =>
-    settings[key as keyof Assignments] !== assignments[key as keyof Assignments]);
+    JSON.stringify(settings[key as keyof Assignments]) !== JSON.stringify(assignments[key as keyof Assignments]));
   const defaultOutputChanged = defaultOutput !== (settings.default_max_tokens ?? null);
   const defaultLabel = `默认模型 · ${settings.default_model}`;
   const availableModes = settings.available_review_modes ?? ["enforce", "observe", "off"];
@@ -356,7 +360,8 @@ export function ModelSettings({ request }: { request: Request }) {
         return <div className="model-task-row" key={key}>
           <div><strong>{label}</strong><small>{description}</small><span className="model-current">当前使用 · {key === "review_fallback_connection" ? (current === "$default" ? defaultLabel : current ?? "未启用") : current ?? defaultLabel}</span></div>
           <label><span>分配给{label}的连接</span>
-            <select value={assignments[key] ?? ""} onChange={event => setAssignments({ ...assignments, [key]: event.target.value || null })} disabled={busy}>
+            <select value={assignments[key] ?? ""} onChange={event => setAssignments({ ...assignments, [key]: event.target.value || null,
+              ...(key === "review_fallback_connection" && !event.target.value && { review_additional_fallbacks: [] }) })} disabled={busy}>
               <option value="">{key === "review_fallback_connection" ? "未启用备用模型" : defaultLabel}</option>
               {key === "review_fallback_connection" && <option value="$default">{defaultLabel}</option>}
               {options.map(([name, connection]) => <option value={name} key={name}>{name} · {connection.model}</option>)}
@@ -364,6 +369,22 @@ export function ModelSettings({ request }: { request: Request }) {
           </label>
         </div>;
       })}
+      {assignments.review_fallback_connection && Array.from({ length: Math.min(3, assignments.review_additional_fallbacks.length + 1) }, (_, index) => (
+        <div className="model-task-row" key={index}>
+          <div><strong>备用审稿 {index + 2}</strong><small>仅在前一个接口发生技术故障时使用。</small></div>
+          <label><span>第 {index + 2} 备用连接</span>
+            <select disabled={busy} value={assignments.review_additional_fallbacks[index] ?? ""} onChange={event => {
+              const next = [...assignments.review_additional_fallbacks];
+              if (event.target.value) next[index] = event.target.value;
+              else next.splice(index, 1);
+              setAssignments({ ...assignments, review_additional_fallbacks: next });
+            }}>
+              <option value="">不使用此连接</option>
+              {options.map(([name, connection]) => <option value={name} key={name}>{name} · {connection.model}</option>)}
+            </select>
+          </label>
+        </div>
+      ))}
       <div className="model-task-row">
         <div><strong>审核模式</strong><small>控制审核结果是否影响草稿上传。</small><span className="model-current">当前使用 · {reviewModes[settings.wechat_review]}</span></div>
         <label><span>选择模式</span>

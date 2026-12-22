@@ -58,6 +58,7 @@ AI_MODEL_FIELDS = {
     "translation_connection",
     "review_connection",
     "review_fallback_connection",
+    "review_additional_fallbacks",
     "wechat_review",
     "default_max_tokens",
 }

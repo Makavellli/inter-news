@@ -335,7 +335,8 @@ def test_auto_repair_can_unify_foreign_name_without_changing_identity(
 
 
 @pytest.mark.parametrize(
-    "outcome", ["passed", "card", "format", "history", "unrepairable", "invalid", "cycle"]
+    "outcome",
+    ["passed", "card", "format", "history", "unrepairable", "invalid", "cycle", "cycle_draft"],
 )
 def test_auto_repairs_facts_and_title_then_rechecks_before_any_upload(
     tmp_db_url: str,
@@ -344,6 +345,9 @@ def test_auto_repairs_facts_and_title_then_rechecks_before_any_upload(
     monkeypatch: pytest.MonkeyPatch,
     outcome: str,
 ) -> None:
+    draft_first = outcome == "cycle_draft"
+    if draft_first:
+        outcome = "cycle"
     bundle = load_config(tmp_config_dir)
     bundle.ai = AIConfig(
         connections={
@@ -461,7 +465,10 @@ def test_auto_repairs_facts_and_title_then_rechecks_before_any_upload(
         return {"checks": checks}
 
     def download(_url: str) -> tuple[bytes, str, str]:
-        assert final_checked, "必须先复审修订后稿件才能开始上传"
+        if draft_first:
+            assert not final_checked, "循环回退只能保留待复核稿"
+        else:
+            assert final_checked, "必须先复审修订后稿件才能开始上传"
         return b"img", "cover.jpg", "image/jpeg"
 
     monkeypatch.setattr("club_news.wechat.review.request_review_json", model)
@@ -503,7 +510,7 @@ def test_auto_repairs_facts_and_title_then_rechecks_before_any_upload(
             return push_edition_draft(
                 session,
                 edition_id=edition.id,
-                config=_base_config(),
+                config=_base_config(draft_first=draft_first),
                 config_root=tmp_config_dir,
                 outputs_root=tmp_path,
                 review_bundle=bundle,
@@ -518,6 +525,13 @@ def test_auto_repairs_facts_and_title_then_rechecks_before_any_upload(
             assert initial["status"] == "blocked" and not initial["edits"]
             phase = "fresh"
             bundle.prompts[COPYEDIT_PROMPT_ID].version = "2"
+        if draft_first:
+            result = push()
+            assert result["needs_review"] and "循环" in result["review_reason"]
+            assert client.added[0]["title"].startswith("【待复核】")
+            assert "斯图加特" in client.added[0]["content"]
+            assert len(client.added) == 1 and story.body == original_body
+            return
         if outcome not in ("passed", "card", "format", "history"):
             expected_error = RuntimeError if outcome == "cycle" else DraftReviewBlocked
             with pytest.raises(expected_error):

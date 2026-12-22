@@ -38,6 +38,9 @@ typography:
 upload_inline_images: true
 cover_image_url: null
 auto_push: true
+# 仅草稿模式。审稿未完成或重大问题未解决时保留警示，禁止程序正式发布。
+draft_first: true
+pending_review_prefix: "【待复核】"
 
 # 正式图文发布闸门(ADR-0020): draft=只允许推草稿; manual=允许 `wechat publish` 人工触发发布。
 # freepublish 不等同于向订阅者群发消息; 没有全自动正式发布模式。

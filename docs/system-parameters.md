@@ -1,5 +1,7 @@
 # 系统参数与自我进化机制说明
 
+2026-12-22 新增 `wechat.draft_first`（缺省关闭，当前开启）、`wechat.pending_review_prefix`（默认【待复核】）及 `ai-models.yaml.review_additional_fallbacks`（第一备用之后的连接名列表，缺省为空，最多三个）。内容待复核稿只能在自动修订和仅草稿模式下保留，严禁程序正式发布。见 [ADR-0032](adr/0032-draft-first.md)。
+
 2026-12-05：`ai-models.yaml.review_fallback_connection` 指定备用审稿连接，null关闭、`$default`使用默认API。`wechat.recovery_enabled` 默认true；`recovery_delays_seconds` 默认[60,180,600]，表示失败后的三次补推等待秒数；`reconciliation_grace_seconds` 默认60。次数和等待时间持久化，Web Worker执行，接口权限/白名单问题不会被重试绕过。
 
 2026-11-05：`editorial.coverage`控制事件选稿开关、历史天数、Prompt、体裁栏目映射和新进展保护词；当前启用、回看7天，综合Profile v4、polish v6。仅新稿生效，显式旧快照重放保持原内容。选稿计划与历史依据另存快照，详见[ADR-0025](adr/0025-event-coverage-and-byline.md)。

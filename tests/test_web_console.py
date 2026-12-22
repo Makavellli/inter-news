@@ -40,21 +40,27 @@ def test_backup_assignment_is_saved_and_older_clients_do_not_clear_it(tmp_config
         current = client.get(endpoint).json()
         settings = {
             "version": current["version"],
-            "connections": {"主审": primary, "备用": backup},
+            "connections": {"主审": primary, "备用": backup, "次选": {**backup, "model": "third"}},
             "review_connection": "主审",
             "review_fallback_connection": "备用",
+            "review_additional_fallbacks": ["次选"],
             "wechat_review": "auto_edit",
         }
         response = client.post(endpoint, json=settings)
         assert response.status_code == 200, response.text
         assert response.json()["review_fallback_connection"] == "备用"
         settings.pop("review_fallback_connection")
+        settings.pop("review_additional_fallbacks")
         settings["version"] = response.json()["version"]
         response = client.post(endpoint, json=settings)
         assert (
             response.status_code == 200 and response.json()["review_fallback_connection"] == "备用"
         )
         settings["version"] = response.json()["version"]
+        assert response.json()["review_additional_fallbacks"] == ["次选"]
+        settings["review_additional_fallbacks"] = ["备用"]
+        assert client.post(endpoint, json=settings).status_code == 400
+        settings.pop("review_additional_fallbacks")
         settings["review_fallback_connection"] = "主审"
         assert client.post(endpoint, json=settings).status_code == 400
 

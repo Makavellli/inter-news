@@ -36,3 +36,4 @@
 - [ADR-0029 整期去重与审稿纠错记录](0029-editorial-recurrence.md)
 - [ADR-0030 公众号审稿按批续接](0030-review-batch-recovery.md)
 - [ADR-0031 拒绝重复替换并保留原问题](0031-repeated-copyedit.md)
+- [ADR-0032 草稿优先与多模型接手](0032-draft-first.md)

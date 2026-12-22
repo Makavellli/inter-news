@@ -163,6 +163,12 @@ T1/T2 已修复并通过离线回归；本地凭据与草稿箱查询已验证�
 
 ### 审稿接口切换
 
+2026-12-22 起按 [ADR-0032](../adr/0032-draft-first.md) 执行。控制台的模型设置中先选择主审和第一备用，再依次添加后续备用。建议先用一条历史稿验证原文引文、中文改写、整批 JSON、耗时与失败切换。连接测试只验证短请求。未获准使用的新服务不要分配真实稿件。
+
+`config/ai-models.yaml` 中 `review_fallback_connection` 保留第一备用，`review_additional_fallbacks` 是后续最多三个已注册连接名。推荐试用顺序为 DeepSeek、百炼 qwen-plus、智谱 glm-5.3-flashx、Gemini。百炼使用控制台对应工作空间的兼容地址和独立的 DASHSCOPE_API_KEY，智谱使用开放平台兼容地址和 ZHIPU_API_KEY。只将变量名填入控制台。新增密钥后重启服务。参考[百炼结构化输出](https://help.aliyun.com/zh/model-studio/qwen-structured-output)及[智谱模型说明](https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash)。
+
+草稿列表显示「待复核」时，查看审核原因、遗漏图片和修订历史。已送达只表示微信回读成功。需修正的稿件请核实原文后生成新的已审版本，重复推送同一版本会复用原回执。微信后台不会自动阻止人工发布，请勿直接发布带警示的稿件。
+
 若审核问题中出现 `repair_rejected=repeated_context`，该替换会重复片段外的文字，系统已保留原句。按原问题严重程度处理，重大问题仍须修正，普通提示无需因此重跑整期。
 
 在审核记录中核对 model_attempts、batch_models、checked_count 和 blocking_count。技术失败按主审、备用、可重试主审的顺序续接，同次调用保留已复核批次。检查数含分享卡片。模型连接测试只能验证小请求，遇到引文错误先查看稿件编号和依据字段，严禁跳过内容阻断。详见 [ADR-0030](../adr/0030-review-batch-recovery.md)。

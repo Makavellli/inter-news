@@ -31,7 +31,7 @@ PROMPT_ID = "wechat.review.v1"
 CONFIRM_PROMPT_ID = "wechat.review.confirm.v1"
 COPYEDIT_PROMPT_ID = "wechat.review.copyedit.v1"
 ARTIFACT_TYPE = "wechat_review"
-CONTRACT_VERSION = "15"
+CONTRACT_VERSION = "16"
 MAX_BATCH_CHARS = 32_000
 MAX_BATCH_ITEMS = 5
 ReviewStatus = Literal["passed", "warnings", "blocked", "failed"]
@@ -416,6 +416,38 @@ def repeats_context(original: str, before: str, after: str) -> bool:
     return False
 
 
+def _repair_batches(
+    items: list[dict[str, Any]], candidates: dict[str, dict[str, Any]]
+) -> list[tuple[dict[str, dict[str, Any]], str]]:
+    """按实际序列化长度拆分修订, 每批保留对应稿件和完整证据。"""
+    batches: list[tuple[dict[str, dict[str, Any]], str]] = []
+
+    def pack(edits: dict[str, dict[str, Any]]) -> None:
+        if not edits:
+            return
+        ids = {edit["item_id"] for edit in edits.values()}
+        payload = json.dumps(
+            {"items": [item for item in items if item["id"] in ids], "proposed_edits": edits},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        if len(payload) <= MAX_BATCH_CHARS:
+            batches.append((edits, payload))
+        elif len(edits) == 1:
+            # 不截断证据。原问题仍参加阻断判定。
+            next(iter(edits.values()))["issue"]["repair_rejected"] = "input_budget"
+        else:
+            pairs = list(edits.items())
+            middle = len(pairs) // 2
+            pack(dict(pairs[:middle]))
+            pack(dict(pairs[middle:]))
+
+    for group in _batches(items[:-1], items[-1]):
+        ids = {item["id"] for item in group}
+        pack({key: edit for key, edit in candidates.items() if edit["item_id"] in ids})
+    return batches
+
+
 def _confirm_copyedits(
     connection: OpenAICompatAIConfig,
     prompt: PromptConfig,
@@ -471,25 +503,7 @@ def _confirm_copyedits(
 
     approved: list[dict[str, Any]] = []
     used_spans: dict[tuple[str, str], list[tuple[int, int]]] = {}
-    for group in _batches(items[:-1], items[-1]):
-        batch = {item["id"]: item for item in group}
-        edits = {key: edit for key, edit in candidates.items() if edit["item_id"] in batch}
-        if not edits:
-            continue
-        # 每项附带整篇正文和拟替换片段, 供复核上下文及原文。
-        payload = json.dumps(
-            {
-                "items": [
-                    item
-                    for item in batch.values()
-                    if any(edit["item_id"] == item["id"] for edit in edits.values())
-                ],
-                "proposed_edits": edits,
-            },
-            ensure_ascii=False,
-        )
-        if len(payload) > MAX_BATCH_CHARS:
-            raise ValueError("自动修订超出输入预算")
+    for edits, payload in _repair_batches(items, candidates):
         feedback = ""
         for attempt in range(2):
             try:
@@ -650,16 +664,20 @@ def review_draft(
     fallback = ai.for_review_fallback()
     if primary["status"] != "failed" or fallback is None:
         return primary
-    fallback_ai = ai.model_copy(
-        update={
-            "provider": "openai_compat",
-            "openai_compat": fallback,
-            "review_connection": None,
-            "review_fallback_connection": None,
-        }
-    )
-    result = _review_draft_once(session, ai=fallback_ai, **arguments)
-    attempts = [primary["artifact_id"], result["artifact_id"]]
+    attempts = [primary["artifact_id"]]
+    result = primary
+    for name in [ai.review_fallback_connection, *ai.review_additional_fallbacks]:
+        fallback_ai = ai.model_copy(
+            update={
+                "review_connection": None if name == "$default" else name,
+                "review_fallback_connection": None,
+                "review_additional_fallbacks": [],
+            }
+        )
+        result = _review_draft_once(session, ai=fallback_ai, **arguments)
+        attempts.append(result["artifact_id"])
+        if result["status"] != "failed":
+            break
     role = "fallback"
     if result["status"] == "failed" and primary["retryable"]:
         arguments["force"] = True
@@ -673,9 +691,7 @@ def review_draft(
             if key not in ("artifact_id", "reviewed_at", "reused")
         },
         "attempt_id": uuid4().hex,
-        "model_connection": ai.review_fallback_connection
-        if role == "fallback"
-        else ai.review_connection,
+        "model_connection": name if role == "fallback" else ai.review_connection,
         "model_role": role,
         "fallback_from": primary["artifact_id"],
         "model_attempts": attempts,

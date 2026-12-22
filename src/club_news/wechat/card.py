@@ -27,7 +27,7 @@ def build_card_metadata(
             if not title or key in seen:
                 continue
             seen.add(key)
-            titles.append(_compact(title, policy.item_max_chars))
+            titles.append(compact_title(title, policy.item_max_chars))
 
     heading = _plain(brand)
     if policy.include_date:
@@ -38,21 +38,24 @@ def build_card_metadata(
     title_topics = _join_topics(titles, policy.title_max_items, title_budget - len(heading) - 1)
     title = title_prefix + heading + ("｜" + title_topics if title_topics else "")  # noqa: RUF001
     digest = _join_topics(titles, policy.digest_max_items, policy.digest_max_chars)
-    return {"title": title, "digest": digest or _compact(_plain(fallback), policy.digest_max_chars)}
+    return {
+        "title": title,
+        "digest": digest or compact_title(_plain(fallback), policy.digest_max_chars),
+    }
 
 
 def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _compact(text: str, limit: int) -> str:
+def compact_title(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     if text.startswith("【") and "】" in text:
         end = text.index("】") + 1
         if limit - end < 4:
             raise ValueError("分享卡片长度不足, 无法完整保留确定性标签")
-        return text[:end] + _compact(text[end:], limit - end)
+        return text[:end] + compact_title(text[end:], limit - end)
     # 优先保留完整首句/首个新闻要点; 冒号保留, 避免删除说话人或报道归属。
     first = re.split(r"[，；。！？]|[,;!?](?:\s|$)", text, maxsplit=1)[0].strip()  # noqa: RUF001
     if first and len(first) <= limit:
@@ -66,5 +69,5 @@ def _join_topics(titles: list[str], count: int, limit: int) -> str:
         remaining = limit - sum(len(part) for part in parts) - len(parts)
         if remaining < 12 and parts:
             break
-        parts.append(_compact(title, remaining))
+        parts.append(compact_title(title, remaining))
     return "；".join(parts)  # noqa: RUF001
